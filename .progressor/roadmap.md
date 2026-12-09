@@ -12,3 +12,8 @@
   - waiting on: hand tests
   - added: 2026-12-09T09:56:04.417Z by AI
   - updated: 2026-12-09T12:01:08.080Z by AI
+- [/] [Settings and add-ons come from Hermes](goals/hermes-settings-addons.md) ^hermes-settings-addons
+  - outcome: Every backend setting (model and provider, memory, approvals, scheduled tasks) and every add-on (plugins, skills, MCP servers, toolsets) in Odysseus is read from and written to Hermes; settings.json keeps only frontend settings.
+  - claimed by: s-bc2cad (pid 20964) on homepc since 2026-12-09T12:07:26.075Z
+  - added: 2026-12-09T12:07:26.070Z by AI
+  - updated: 2026-12-09T12:07:26.075Z by AI
