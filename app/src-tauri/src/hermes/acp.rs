@@ -1126,4 +1126,77 @@ mod tests {
             link.rpc().shutdown(Duration::from_secs(2)).await;
         });
     }
+
+    /// The thinking level against a real `hermes-acp`: cycling it, then a changed config default
+    /// on a resumed and on a new thread. Run by hand like `live_hermes_round_trip`, with
+    /// `ODYSSEUS_TEST_HERMES_HOME` set to a scratch home (no credentials needed).
+    #[test]
+    #[ignore]
+    fn live_thinking_level() {
+        use std::time::Duration;
+        let home = std::path::PathBuf::from(
+            std::env::var("ODYSSEUS_TEST_HERMES_HOME").expect("ODYSSEUS_TEST_HERMES_HOME"),
+        );
+        let path = std::env::var_os("PATH");
+        let local = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from);
+        let program = crate::hermes::install::find_hermes_acp(path.as_deref(), local.as_deref())
+            .expect("hermes-acp");
+        let data = tempfile::tempdir().unwrap();
+        let start = |label: &'static str| {
+            let emit: EmitFn = Box::new(move |event| {
+                if let Event::ThinkingChanged { level, .. } = event {
+                    println!("{label} THINKING {level}");
+                }
+            });
+            let (program, home, data) = (program.clone(), home.clone(), data.path().to_path_buf());
+            async move {
+                let link = Link::start(emit, &program, &home, &data, &data)
+                    .await
+                    .unwrap();
+                link.initialize().await.unwrap();
+                link.open_first_thread().await.unwrap();
+                link
+            }
+        };
+        tauri::async_runtime::block_on(async {
+            let link = start("first").await;
+            for _ in 0..3 {
+                let (level, levels) = {
+                    let st = link.lock();
+                    (
+                        st.thinking_level.clone().unwrap(),
+                        st.thinking_levels.clone(),
+                    )
+                };
+                let i = levels.iter().position(|l| *l == level).unwrap_or(0);
+                let next = levels[(i + 1) % levels.len()].clone();
+                println!("SET {next}");
+                link.handle(&Command::SetThinking { level: next })
+                    .await
+                    .unwrap();
+                tokio::time::sleep(Duration::from_millis(500)).await;
+            }
+            link.rpc().shutdown(Duration::from_secs(2)).await;
+
+            let config = home.join("config.yaml");
+            let text = std::fs::read_to_string(&config).unwrap_or_default();
+            // The default config has `agent:` with `  reasoning_effort: ...` in it.
+            let text = match text.lines().find(|l| l.starts_with("  reasoning_effort:")) {
+                Some(line) => text.replacen(line, "  reasoning_effort: \"high\"", 1),
+                None => format!(
+                    "{text}
+agent:
+  reasoning_effort: \"high\"
+"
+                ),
+            };
+            std::fs::write(&config, text).unwrap();
+            println!("CONFIG agent.reasoning_effort = high");
+            let link = start("resumed").await;
+            link.handle(&Command::Clear).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            println!("NEW THREAD {:?}", link.lock().thinking_level);
+            link.rpc().shutdown(Duration::from_secs(2)).await;
+        });
+    }
 }

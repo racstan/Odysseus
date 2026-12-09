@@ -333,6 +333,9 @@ export function createMockShell(): ShellImpl {
 
 	const handleCall = (message: Command): unknown => {
 		switch (message.type) {
+			case "set_thinking":
+				handleSend(message);
+				return null;
 			case "transcript":
 				return params.has("long") ? [...SAMPLE_TRANSCRIPT, { kind: "assistant", id: "long", text: LONG_REPLY, at: now }] : SAMPLE_TRANSCRIPT;
 			case "history_list":

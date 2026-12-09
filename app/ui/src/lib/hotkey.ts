@@ -33,3 +33,32 @@ export function duplicates(bindings: string[]): Set<string> {
 	}
 	return dupes;
 }
+
+const MODIFIERS = new Set(["ctrl", "control", "alt", "option", "shift", "super", "win", "meta", "cmd", "command"]);
+const parts = (binding: string) => binding.split("+").map((t) => t.trim()).filter(Boolean);
+const isCtrl = (t: string) => ["ctrl", "control"].includes(t.toLowerCase());
+const isAlt = (t: string) => ["alt", "option"].includes(t.toLowerCase());
+
+/** The keys a binding really takes once the leader key is applied, as the shell registers them
+ *  (hotkeys.rs `resolve`): the leader replaces Ctrl+Alt. A leader of modifiers joins with "+";
+ *  an ordinary key (F13) is held first, written "F13, then 1". */
+export function effectiveBinding(binding: string, leader: string | null | undefined): string {
+	const keys = parts(binding);
+	const lead = leader?.trim();
+	if (!lead || !keys.some(isCtrl) || !keys.some(isAlt)) return binding;
+	const rest = keys.filter((t) => !isCtrl(t) && !isAlt(t)).join("+");
+	return parts(lead).every((t) => MODIFIERS.has(t.toLowerCase())) ? `${lead}+${rest}` : `${lead}, then ${rest}`;
+}
+
+/** A binding pressed in Settings, as stored: pressing the leader's modifiers with a key stores
+ *  Ctrl+Alt+key, so the leader still applies to it (and changing the leader moves it too). */
+export function storedBinding(pressed: string, leader: string | null | undefined): string {
+	const lead = parts(leader?.trim() ?? "");
+	if (lead.length === 0 || !lead.every((t) => MODIFIERS.has(t.toLowerCase()))) return pressed;
+	const keys = parts(pressed);
+	const mods = keys.filter((t) => MODIFIERS.has(t.toLowerCase())).map((t) => t.toLowerCase());
+	const rest = keys.filter((t) => !MODIFIERS.has(t.toLowerCase()));
+	const want = lead.map((t) => t.toLowerCase());
+	const same = mods.length === want.length && want.every((m) => mods.includes(m));
+	return same && rest.length > 0 ? ["Ctrl", "Alt", ...rest].join("+") : pressed;
+}

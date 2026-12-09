@@ -422,13 +422,18 @@ export class MainState {
 		this.showToast("Started a new thread");
 	}
 
-	/** The thinking level button and Ctrl+Alt+T: the next level Hermes offered. */
+	/** The thinking level button and its hotkey: the next level Hermes offered. The chip changes
+	 *  when Hermes confirms it (`thinking_changed`); a refusal (Hermes is busy with a reply) says why. */
 	async cycleThinking() {
 		const levels = this.thinkingLevels;
 		if (this.thinkingLevel === null || levels.length < 2) return;
 		const next = levels[(levels.indexOf(this.thinkingLevel) + 1) % levels.length] ?? levels[0];
 		if (next === undefined) return;
-		await shell.send({ type: "set_thinking", level: next }).catch(() => {});
+		try {
+			await shell.call({ type: "set_thinking", level: next });
+		} catch (error) {
+			this.showToast(`Couldn't change the thinking level: ${String(error)}`);
+		}
 	}
 
 	/** Answer a permission prompt: an option's id, or null for dismissed. */
