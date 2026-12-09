@@ -1,5 +1,6 @@
-# sherpa-onnx's prebuilt Windows libraries (onnxruntime and friends) are built with /MT, the
-# static C runtime. Link the whole app the same way so MSVC doesn't see two runtimes.
+# Link the C runtime statically, so the app needs no Visual C++ redistributable on the user's
+# computer. (It was needed to match the speech libraries the old engine linked; kept for the
+# redistributable.)
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
 
