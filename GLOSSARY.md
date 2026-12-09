@@ -58,6 +58,10 @@ _Avoid_: Engine, server, backend (in user-facing text)
 Something that gives Hermes more to work with: a Hermes plugin, skill, MCP server or toolset. Settings > Add-ons lists them; Hermes installs and runs them.
 _Avoid_: Extension, integration, module
 
+**Computer use**:
+Hermes looking at the screen and clicking and typing in the user's apps, through its own `computer_use` toolset and driver (cua-driver). Odysseus only switches it on and shows it.
+_Avoid_: Desktop control, automation, computer control
+
 **Hermes home**:
 The Hermes Agent data folder Odysseus uses (its `config.yaml`, sessions, skills and add-ons), kept apart from any Hermes setup the user has of their own.
 _Avoid_: Profile, data dir (in user-facing text), Hermes config (that is one file inside it)

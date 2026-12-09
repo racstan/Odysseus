@@ -151,7 +151,9 @@ Settings for all of it are in `config.yaml` in the Hermes home. Settings > Model
 
 - **Model:** the provider and model Hermes uses by default (also applied to the current thread when Hermes offers it there), a Sign in button for a provider Hermes has no key for (opens Hermes's own sign-in in a console window; Odysseus never shows a key), the Memory switch, and Permission prompts: Ask every time, Ask when risky, Never ask (`approvals.mode` `manual`, `smart`, `off`).
 - **Tasks:** Hermes's scheduled tasks with their schedule and next run, Pause or Resume, and Remove (with a confirm). Tasks are made by asking in the bar.
-- **Add-ons:** tabs for Plugins, Skills, MCP servers and Toolsets, each row with an on-off switch and, for what the user installed, Remove (with a confirm). Plugins have an install field (catalog name or `owner/repo`); Skills and MCP servers have "Browse" for the skills hub (search, pages) and the MCP catalog, with Install. Toolsets can only be turned on or off.
+- **Add-ons:** tabs for Plugins, Skills, MCP servers and Toolsets, each row with an on-off switch and, for what the user installed, Remove (with a confirm). Plugins have an install field (catalog name or `owner/repo`); Skills and MCP servers have "Browse" for the skills hub (search, pages) and the MCP catalog, with Install. Toolsets can only be turned on or off. Above the tabs, **Computer use**: a switch that lets Hermes use the computer (its own `computer_use` toolset), the state of Hermes's cua-driver, and an Install button (`hermes computer-use install`) that shows Hermes's progress lines and its error when the driver is missing.
+
+While Hermes uses the computer, the eyes have their own look, each step shows in the bubble as a row with a small screenshot when Hermes saved one, Hermes's approval prompts show in the bubble as usual, Esc or cancel stops it, and Odysseus' windows are left out of Hermes's screenshots.
 
 Every Hermes call shows as busy and fails inline. A change is read from the next reply on: Hermes is reloaded once nothing is running ([ARCHITECTURE](ARCHITECTURE.md), the admin bridge).
 
@@ -183,7 +185,6 @@ Dropped until Hermes offers them:
 - Model and provider settings, provider extensions, and web search keys.
 - Voice: talk and speech. It comes back through Hermes's speech support.
 - Winku's scheduler. Hermes's own cron does tasks.
-- Computer use.
 - "Ask before running" and the Always allowed list. Hermes's `approvals.mode` takes their place.
 - A notch pill on macOS.
 - Code signing.

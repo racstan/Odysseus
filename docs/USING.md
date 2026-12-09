@@ -58,6 +58,8 @@ Right-click the eyes > Settings, then the **Hermes** group on the left.
 - **Tasks.** The things Hermes does on a schedule, such as a reminder every morning. Ask for one in the bar ("remind me every weekday at 9 to stand up"). Here you can Pause, Resume or Remove it. Hermes runs tasks while Odysseus is running.
 - **Add-ons.** Plugins, skills, MCP servers and toolsets. Each has a switch. Ones you installed have a Remove button. For skills and MCP servers, "Browse" opens Hermes's hub or catalog: search, page through and Install. For plugins, type a catalog name or `owner/repo` and press Install.
 
+- **Computer use** (top of Add-ons). Lets Hermes look at your screen and click and type in your apps, in the background (it doesn't take your mouse). It needs Hermes's driver, cua-driver: if it is missing, press "Install cua-driver" and wait a few minutes. Then ask in the bar, for example "open Notepad and type hello". While Hermes works the eyes look focused, each step shows in the bubble with a small picture of what Hermes saw, and Hermes asks before it clicks or types (unless Permission prompts is "never"). Press Esc to stop it. Odysseus hides itself from Hermes's screenshots while it works.
+
 Changes apply from the next reply: Odysseus waits until nothing is running, then restarts Hermes for a moment (the eyes show that Hermes is starting) and carries on with the same thread.
 
 ## The right-click menu
