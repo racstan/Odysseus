@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { AddonHit, ProviderInfo, TaskInfo } from "../src/lib/protocol.ts";
-import { APPROVAL_CHOICES, driverNeedsInstall, driverText, errorText, hitLabel, modelChoices, nextRunText, pageText, progressTail, providerOptions, taskLine } from "../src/lib/adminview.ts";
+import { APPROVAL_CHOICES, driverNeedsInstall, driverText, errorText, hitLabel, modelChoices, nextRunText, pageText, progressTail, providerOptions, taskLine, modelName, threadModelNote } from "../src/lib/adminview.ts";
 
 const provider = (slug: string, authenticated: boolean, models: string[] = []): ProviderInfo => ({ slug, name: slug.toUpperCase(), authenticated, current: false, models });
 
@@ -66,4 +66,15 @@ test("the computer-use driver reads in plain words", () => {
 	expect(driverNeedsInstall({ installed: true, version: "1", problem: null })).toBe(false);
 	expect(progressTail(["a", "b", "c", "d", "e"])).toEqual(["c", "d", "e"]);
 	expect(progressTail(["a"])).toEqual(["a"]);
+});
+
+test("the thread's model shows without its provider, and Settings notes when it is not the default", () => {
+	expect(modelName("nous:kimi-k3")).toBe("kimi-k3");
+	expect(modelName("openrouter:x/y:free")).toBe("x/y:free");
+	expect(modelName("plain")).toBe("plain");
+	expect(modelName("")).toBe("");
+	expect(threadModelNote("nous:kimi-k3", "opencode-go", "glm-5.4")).toBe("This chat uses kimi-k3; new chats use glm-5.4.");
+	expect(threadModelNote("opencode-go:glm-5.4", "opencode-go", "glm-5.4")).toBeNull();
+	expect(threadModelNote(undefined, "opencode-go", "glm-5.4")).toBeNull();
+	expect(threadModelNote("nous:kimi-k3", "nous", "")).toBeNull();
 });

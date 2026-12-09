@@ -16,7 +16,7 @@
 	import { defaultSettings } from "../lib/defaults.ts";
 	import type { Settings } from "../lib/settings.ts";
 	import { admin } from "../lib/admin.ts";
-	import { ADDON_TABS, APPROVAL_CHOICES, approvalHint, driverNeedsInstall, driverText, errorText, hitLabel, modelChoices, pageText, progressTail, providerOptions, taskLine } from "../lib/adminview.ts";
+	import { ADDON_TABS, APPROVAL_CHOICES, THINKING_CHOICES, threadModelNote, approvalHint, driverNeedsInstall, driverText, errorText, hitLabel, modelChoices, pageText, progressTail, providerOptions, taskLine } from "../lib/adminview.ts";
 	import { type AltGrReport, type HotkeysStatus, onHermes, onHermesChanged, onHotkeysStatus, onSettingsChanged, onUi, onUpdateStatus, shell, type UpdateStatus } from "../lib/shell.ts";
 
 	const OUTPUTS: { value: ActionSpec["output"]; label: string }[] = [
@@ -290,6 +290,7 @@
 	let installError = $state("");
 	const tabInfo = $derived(ADDON_TABS.find((t) => t.kind === tab) ?? ADDON_TABS[0]!);
 	const draftProviderInfo = $derived(hs?.providers.find((p) => p.slug === draftProvider));
+	const threadNote = $derived(hs ? threadModelNote(hs.threadModel, hs.model.provider, hs.model.model) : null);
 	const modelDirty = $derived(!!hs && (draftProvider !== hs.model.provider || draftModel.trim() !== hs.model.model));
 
 	/** Runs one Hermes call; its failure shows on the page. */
@@ -324,6 +325,22 @@
 				draftModel = fresh.model.model;
 			}
 		});
+	}
+
+	/** The Refresh button: Hermes asks the providers for their model lists again. */
+	let refreshing = $state(false);
+	async function refreshModels() {
+		refreshing = true;
+		await run(async () => {
+			const fresh = await admin.refreshModels();
+			const keep = untrack(() => modelDirty);
+			hs = fresh;
+			if (!keep) {
+				draftProvider = fresh.model.provider;
+				draftModel = fresh.model.model;
+			}
+		});
+		refreshing = false;
 	}
 
 	/** A change to Hermes, then a fresh read: after a failed change too, as Hermes may have done half of it. */
@@ -648,13 +665,22 @@
 							<div class="label">
 								<span class="title">Model</span>
 								<span class="desc">Pick one from the list or type a model name.</span>
+								{#if threadNote}<span class="desc">{threadNote}</span>{/if}
 							</div>
 							<div class="inline end">
 								{#if modelDirty}
 									<button type="button" class="btn" disabled={working > 0 || !draftProviderInfo?.authenticated || !draftModel.trim()} onclick={applyModel}>Use this model</button>
 								{/if}
+								<button type="button" class="btn" title="Ask the providers for their model lists again" disabled={working > 0} onclick={refreshModels}>{refreshing ? "Refreshing…" : "Refresh"}</button>
 								<Combobox label="Model" bind:value={draftModel} options={modelChoices(draftProviderInfo, draftProvider === hs.model.provider ? hs.model.model : "")} placeholder="Model name" />
 							</div>
+						</div>
+						<div class="row">
+							<div class="label">
+								<span class="title">Thinking</span>
+								<span class="desc">How hard Hermes thinks before it answers: new threads start here, and the current one follows when it is idle.</span>
+							</div>
+							<Select label="Thinking" options={THINKING_CHOICES.map((level) => ({ value: level, label: level }))} value={hs.thinking} disabled={working > 0} onchange={(level) => change(() => admin.setThinkingDefault(level), loadModel)} />
 						</div>
 						<div class="row">
 							<div class="label">

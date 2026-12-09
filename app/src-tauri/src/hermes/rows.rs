@@ -174,6 +174,28 @@ pub fn approval_mode(output: &str) -> ApprovalMode {
     }
 }
 
+/// The thinking levels Hermes knows (`hermes_constants.VALID_REASONING_EFFORTS`, and "none").
+pub const THINKING_LEVELS: [&str; 8] = [
+    "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra",
+];
+
+/// `config get agent.reasoning_effort --json`: the level, "none" when YAML turned it into
+/// `false`, and Hermes's own default "medium" when it is empty, unset or not a known level.
+pub fn thinking_default(output: &str) -> String {
+    match parse_json(output) {
+        Some(Value::Bool(false)) => "none".to_string(),
+        Some(Value::String(level)) => {
+            let level = level.trim().to_lowercase();
+            if THINKING_LEVELS.contains(&level.as_str()) {
+                level
+            } else {
+                "medium".to_string()
+            }
+        }
+        _ => "medium".to_string(),
+    }
+}
+
 /// The default model, from the gateway's `model.options` (its `model` and `provider`), else from
 /// `config get model --json` (`{default, provider}`, or a bare model name).
 pub fn model_choice(options: &Value, config: Option<&Value>) -> ModelChoice {
@@ -483,6 +505,16 @@ mod tests {
         assert_eq!(approval_mode("\"off\"\n"), ApprovalMode::Off);
         assert_eq!(approval_mode("\"manual\""), ApprovalMode::Manual);
         assert_eq!(approval_mode("Config key not set"), ApprovalMode::Manual);
+    }
+
+    #[test]
+    fn thinking_default_falls_back_to_medium() {
+        assert_eq!(thinking_default("\"high\""), "high");
+        assert_eq!(thinking_default("\"XHigh\"\n"), "xhigh");
+        assert_eq!(thinking_default("false"), "none");
+        assert_eq!(thinking_default("\"\""), "medium");
+        assert_eq!(thinking_default("\"hgih\""), "medium");
+        assert_eq!(thinking_default("Config key not set"), "medium");
     }
 
     #[test]

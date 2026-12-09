@@ -539,7 +539,8 @@
 	}
 	.field {
 		flex: 1;
-		min-width: 0;
+		/* Room for "Ask anything": the meta's model chip gives way first. */
+		min-width: 8em;
 		display: grid;
 		gap: 7px;
 	}
@@ -587,7 +588,8 @@
 		outline: none;
 	}
 	.meta {
-		flex: none;
+		flex: 0 1 auto;
+		min-width: 0;
 		align-self: flex-start;
 		height: var(--pill-h);
 		display: flex;

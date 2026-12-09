@@ -93,6 +93,8 @@ export class MainState {
 	/** The thread's reasoning effort and the choices Hermes offers; null until `thinking_changed`. */
 	thinkingLevel: ThinkingLevel | null = $state(null);
 	thinkingLevels: ThinkingLevel[] = $state([]);
+	/** The model the thread uses, as `provider:model`; empty until Hermes says (`model_changed`). */
+	threadModel = $state("");
 	mode: WindowMode = $state("pill");
 	/** An auto-collapse fold is playing: slower close, and the eyes settle. */
 	folding = $state(false);
@@ -642,6 +644,14 @@ export class MainState {
 				}
 				break;
 			}
+			case "learned":
+				// Hermes saved something after the turn: a toast and a small nod from the eyes.
+				this.eyes.noted();
+				this.showToast(`Hermes learned: ${message.text}`);
+				break;
+			case "model_changed":
+				this.threadModel = message.model;
+				break;
 			case "thinking_changed":
 				this.thinkingLevel = message.level;
 				this.thinkingLevels = message.levels;

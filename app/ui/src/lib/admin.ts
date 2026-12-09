@@ -5,11 +5,13 @@ import { shell } from "./shell.ts";
 
 export const admin = {
 	settings: () => shell.call<HermesSettings>({ type: "hermes_settings" }),
+	refreshModels: () => shell.call<HermesSettings>({ type: "models_refresh" }),
 	setModel: (provider: string, model: string) => shell.call<void>({ type: "model_set", provider, model }),
 	/** Opens Hermes's own sign-in in a console window; resolves at once. */
 	signIn: (provider: string) => shell.call<void>({ type: "sign_in", provider }),
 	setMemory: (on: boolean) => shell.call<void>({ type: "memory_set", on }),
 	setApprovals: (mode: ApprovalMode) => shell.call<void>({ type: "approvals_set", mode }),
+	setThinkingDefault: (level: string) => shell.call<void>({ type: "thinking_default_set", level }),
 	computerUse: () => shell.call<ComputerUseInfo>({ type: "computer_use" }),
 	setComputerUse: (on: boolean) => shell.call<void>({ type: "computer_use_set", on }),
 	/** Resolves with the driver's new state; the lines Hermes prints arrive as `install_progress` events. */

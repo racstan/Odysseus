@@ -90,7 +90,8 @@ impl Admin<'_> {
     /// Runs one command and gives its data.
     pub async fn run(&self, command: &Command) -> Result<Value, String> {
         match command {
-            Command::HermesSettings => self.settings().await,
+            Command::HermesSettings => self.settings(false).await,
+            Command::ModelsRefresh => self.settings(true).await,
             Command::ModelSet { provider, model } => {
                 self.config_set("model.provider", provider, false).await?;
                 self.config_set("model.default", model, false).await?;
@@ -111,6 +112,21 @@ impl Admin<'_> {
             Command::ApprovalsSet { mode } => {
                 self.config_set("approvals.mode", mode.config_value(), false)
                     .await?;
+                Ok(Value::Null)
+            }
+            Command::ThinkingDefaultSet { level } => {
+                if !rows::THINKING_LEVELS.contains(&level.as_str()) {
+                    return Err(format!("{level} is not a thinking level"));
+                }
+                // Hermes reads the key but does not list it: if it refuses, say --force.
+                if self
+                    .config_set("agent.reasoning_effort", level, false)
+                    .await
+                    .is_err()
+                {
+                    self.config_set("agent.reasoning_effort", level, true)
+                        .await?;
+                }
                 Ok(Value::Null)
             }
             Command::ComputerUse => self.computer_use().await,
@@ -196,12 +212,20 @@ impl Admin<'_> {
         self.computer_use().await
     }
 
-    async fn settings(&self) -> Result<Value, String> {
-        let (options, memory, approvals, model) = tokio::join!(
-            self.rpc("model.options", json!({ "include_unconfigured": true })),
+    /// The Settings page's state; `refresh` has Hermes fetch each provider's model list again
+    /// (it asks the providers, so it gets the long wait).
+    async fn settings(&self, refresh: bool) -> Result<Value, String> {
+        let (options, memory, approvals, model, thinking) = tokio::join!(
+            self.gateway.call(
+                self.ctx,
+                "model.options",
+                json!({ "include_unconfigured": true, "refresh": refresh }),
+                if refresh { LONG } else { QUICK },
+            ),
             self.config_json("memory.memory_enabled"),
             self.config_json("approvals.mode"),
             self.config_json("model"),
+            self.config_json("agent.reasoning_effort"),
         );
         let options = options?;
         let model = model.and_then(|out| rows::parse_json(&out));
@@ -210,6 +234,8 @@ impl Admin<'_> {
             providers: rows::providers(&options),
             memory: memory.is_none_or(|out| rows::bool_config(&out, true)),
             approvals: rows::approval_mode(&approvals.unwrap_or_default()),
+            thinking: rows::thinking_default(&thinking.unwrap_or_default()),
+            thread_model: None,
         })
     }
 

@@ -95,6 +95,14 @@ pub enum Event {
         level: String,
         levels: Vec<String>,
     },
+    /// The model the current thread uses (`provider:model`); empty when Hermes names none.
+    ModelChanged {
+        model: String,
+    },
+    /// Hermes's background review saved something (a memory, a skill): its summary.
+    Learned {
+        text: String,
+    },
     Thinking {
         id: String,
     },
@@ -225,6 +233,8 @@ pub enum Command {
     CredentialsCopy,
     Restart,
     HermesSettings,
+    /// The Settings read again with Hermes's model lists fetched afresh (`HermesSettings`).
+    ModelsRefresh,
     ModelSet {
         provider: String,
         model: String,
@@ -237,6 +247,10 @@ pub enum Command {
     },
     ApprovalsSet {
         mode: ApprovalMode,
+    },
+    /// The thinking level new threads start with (`agent.reasoning_effort`).
+    ThinkingDefaultSet {
+        level: String,
     },
     ComputerUse,
     ComputerUseSet {
@@ -280,10 +294,12 @@ impl Command {
         matches!(
             self,
             Command::HermesSettings
+                | Command::ModelsRefresh
                 | Command::ModelSet { .. }
                 | Command::SignIn { .. }
                 | Command::MemorySet { .. }
                 | Command::ApprovalsSet { .. }
+                | Command::ThinkingDefaultSet { .. }
                 | Command::ComputerUse
                 | Command::ComputerUseSet { .. }
                 | Command::ComputerUseInstall
@@ -303,6 +319,7 @@ impl Command {
             && !matches!(
                 self,
                 Command::HermesSettings
+                    | Command::ModelsRefresh
                     | Command::TasksList
                     | Command::ComputerUse
                     | Command::ComputerUseInstall
@@ -313,9 +330,14 @@ impl Command {
     }
 
     /// Whether the agent only reads the change when it starts: Hermes is reloaded. A task
-    /// is run by the gateway as it is, so pausing one needs no reload.
+    /// is run by the gateway as it is, so pausing one needs no reload; the default thinking level
+    /// is set on the live thread through the link, and a new thread reads it as it opens.
     pub fn needs_reload(&self) -> bool {
-        self.changes_settings() && !matches!(self, Command::TaskSet { .. })
+        self.changes_settings()
+            && !matches!(
+                self,
+                Command::TaskSet { .. } | Command::ThinkingDefaultSet { .. }
+            )
     }
 
     /// Whether the command needs the ACP link (a running Hermes agent).
@@ -420,6 +442,16 @@ pub struct HermesSettings {
     pub providers: Vec<ProviderInfo>,
     pub memory: bool,
     pub approvals: ApprovalMode,
+    /// The thinking level new threads start with; "medium" when Hermes has none set.
+    pub thinking: String,
+    /// The model the current thread uses (`provider:model`), when Hermes names one; filled from
+    /// the ACP link, not from the config.
+    #[serde(
+        default,
+        rename = "threadModel",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub thread_model: Option<String>,
 }
 
 /// One scheduled task, as `tasks_list` answers (`TaskInfo`).
@@ -668,6 +700,12 @@ mod tests {
                 mode: ApprovalMode::Smart
             }
         );
+        let thinking: Command =
+            serde_json::from_value(json!({ "type": "thinking_default_set", "level": "high" }))
+                .unwrap();
+        assert!(thinking.is_admin() && thinking.changes_settings() && !thinking.needs_reload());
+        let refresh: Command = serde_json::from_value(json!({ "type": "models_refresh" })).unwrap();
+        assert!(refresh.is_admin() && !refresh.changes_settings());
         let browse: Command = serde_json::from_value(
             json!({ "type": "addon_browse", "kind": "mcp", "query": "wiki" }),
         )

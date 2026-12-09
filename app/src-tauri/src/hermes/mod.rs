@@ -66,6 +66,9 @@ pub struct Hermes {
     installing: AtomicBool,
     /// Odysseus' windows are hidden from screen capture while Hermes uses the computer.
     capture_hidden: AtomicBool,
+    /// The current thread's session id, none while Hermes is not up: what the review-summary
+    /// viewer (`admin::follow_reviews`) follows.
+    thread: tokio::sync::watch::Sender<Option<String>>,
 }
 
 impl Hermes {
@@ -109,6 +112,14 @@ impl Hermes {
 pub fn emit(app: &AppHandle, event: &Event) {
     if let Event::Status(state) = event {
         app.state::<Hermes>().remember(state);
+        if !matches!(state, HermesState::Ready { .. }) {
+            app.state::<Hermes>().thread.send_replace(None);
+        }
+    }
+    if let Event::ThreadChanged { session_id, .. } = event {
+        app.state::<Hermes>()
+            .thread
+            .send_replace(Some(session_id.clone()));
     }
     if let Ok(value) = serde_json::to_value(event) {
         crate::eventlog::record("in", &value);
@@ -157,6 +168,7 @@ fn emit_status(app: &AppHandle, state: HermesState) {
 pub fn start(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(reload_loop(app.clone()));
+    tauri::async_runtime::spawn(learned_loop(app.clone()));
     tauri::async_runtime::spawn(supervise(app));
 }
 
@@ -179,6 +191,18 @@ async fn reload_loop(app: AppHandle) {
         hermes.reload_gateway.store(true, Ordering::SeqCst);
         hermes.restart.notify_one();
     }
+}
+
+/// Tells the windows what Hermes's background review saved, as it publishes it (`Event::Learned`).
+async fn learned_loop(app: AppHandle) {
+    let thread = app.state::<Hermes>().thread.subscribe();
+    let ctx_app = app.clone();
+    admin::follow_reviews(
+        move || admin_ctx(&ctx_app),
+        thread,
+        |text| emit(&app, &Event::Learned { text }),
+    )
+    .await;
 }
 
 fn find_cli(app: &AppHandle) -> Option<std::path::PathBuf> {
@@ -443,11 +467,22 @@ async fn admin_command(app: &AppHandle, command: &Command) -> Result<Value, Stri
     } else {
         admin.run(command).await
     };
+    // Settings shows which model the current thread uses, which only the link knows.
+    let result = match (command, result) {
+        (Command::HermesSettings | Command::ModelsRefresh, Ok(settings)) => Ok(with_thread_model(
+            settings,
+            hermes.link().and_then(|l| l.thread_model()),
+        )),
+        (_, result) => result,
+    };
     if command.changes_settings() {
         // A half-done change (the first of two writes) still changed something.
         if result.is_ok() {
             if let (Command::ModelSet { provider, model }, Some(link)) = (command, hermes.link()) {
                 link.set_model(provider, model).await;
+            }
+            if let (Command::ThinkingDefaultSet { level }, Some(link)) = (command, hermes.link()) {
+                link.set_thinking_default(level).await;
             }
         }
         if command.needs_reload() {
@@ -456,6 +491,14 @@ async fn admin_command(app: &AppHandle, command: &Command) -> Result<Value, Stri
         emit(app, &Event::SettingsChanged);
     }
     result
+}
+
+/// The Settings answer with `threadModel` set when the thread's model is known.
+fn with_thread_model(mut settings: Value, model: Option<String>) -> Value {
+    if let (Some(object), Some(model)) = (settings.as_object_mut(), model) {
+        object.insert("threadModel".into(), Value::String(model));
+    }
+    settings
 }
 
 /// Odysseus' Hermes home and the user's own, if it can be found.

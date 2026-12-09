@@ -142,6 +142,20 @@ pub fn thinking_from_options(options: &Value) -> Option<(String, Vec<String>)> {
     Some((level, levels))
 }
 
+/// The model the thread uses, from ACP config options: the "model" select's current value
+/// (an id like `provider:model`); none when Hermes offers no such option or it is empty.
+pub fn model_from_options(options: &Value) -> Option<String> {
+    options
+        .as_array()?
+        .iter()
+        .find(|o| o.get("id").and_then(Value::as_str) == Some("model"))?
+        .get("currentValue")?
+        .as_str()
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .map(str::to_string)
+}
+
 /// The value of the "model" config option that stands for `provider`'s `model`: the id
 /// `provider:model` when Hermes lists it, else a value ending in `:model` from that provider.
 pub fn model_option_value(options: &Value, provider: &str, model: &str) -> Option<String> {
@@ -168,6 +182,13 @@ pub fn model_option_value(options: &Value, provider: &str, model: &str) -> Optio
     values
         .into_iter()
         .find(|v| v.starts_with(&format!("{provider}:")) && v.ends_with(&suffix))
+}
+
+/// The model event for a config-option list; the model is empty when Hermes names none.
+pub fn model_event(options: &Value) -> Event {
+    Event::ModelChanged {
+        model: model_from_options(options).unwrap_or_default(),
+    }
 }
 
 /// The thinking event for a config-option list, if Hermes offers a reasoning effort.
@@ -496,6 +517,7 @@ impl SessionView {
             Some("config_option_update") => {
                 if let Some(options) = update.get("configOptions") {
                     events.extend(thinking_event(options));
+                    events.push(model_event(options));
                 }
             }
             // available_commands_update, current_mode_update, plan: nothing to show.
@@ -1060,12 +1082,26 @@ mod tests {
             Some(("medium".into(), vec!["default".into(), "medium".into()]))
         );
         assert_eq!(thinking_from_options(&json!([{ "id": "model" }])), None);
+        let with_model = json!([
+            { "id": "model", "type": "select", "currentValue": "nous:kimi-k3", "options": [] }
+        ]);
+        assert_eq!(model_from_options(&with_model), Some("nous:kimi-k3".into()));
+        assert_eq!(model_from_options(&options), Some("x".into()));
+        assert_eq!(
+            model_from_options(&json!([{ "id": "reasoning_effort" }])),
+            None
+        );
+        assert_eq!(
+            model_from_options(&json!([{ "id": "model", "currentValue": " " }])),
+            None
+        );
         let changed = view.apply(
             &json!({ "sessionUpdate": "config_option_update", "configOptions": options }),
             &Sink::Quiet,
             1,
         );
         assert!(matches!(changed[0], Event::ThinkingChanged { .. }));
+        assert!(matches!(changed[1], Event::ModelChanged { .. }));
         assert!(view
             .apply(
                 &json!({ "sessionUpdate": "available_commands_update" }),

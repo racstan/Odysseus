@@ -214,3 +214,18 @@ test("Hermes going away while it uses the computer clears the eyes", async () =>
 	hermes({ type: "status", state: "failed", message: "boom", retryInMs: null });
 	expect(app.eyes.activity).toBe("idle");
 });
+
+test("what Hermes learned shows as a toast", async () => {
+	const app = await ready();
+	hermes({ type: "learned", text: "Memory updated" });
+	expect(app.toast?.text).toBe("Hermes learned: Memory updated");
+});
+
+test("the thread's model is kept from model_changed", async () => {
+	const app = await ready();
+	expect(app.threadModel).toBe("");
+	hermes({ type: "model_changed", model: "nous:kimi-k3" });
+	expect(app.threadModel).toBe("nous:kimi-k3");
+	hermes({ type: "model_changed", model: "" });
+	expect(app.threadModel).toBe("");
+});

@@ -364,9 +364,253 @@ pub async fn restart_gateway(gateway: &Gateway, ctx: &Ctx) {
     let _ = cli(ctx, &["gateway", "restart", "--detach"]).await;
 }
 
+/// What a gateway frame says about a finished background review: the text of a `review.summary`
+/// event for `session_id` (Hermes's "Self-improvement review" line, its marker and label taken
+/// off), none for any other frame, another session, an answer (it has an `id`) or an empty text.
+pub fn review_text(frame: &Value, session_id: &str) -> Option<String> {
+    if frame.get("id").is_some() {
+        return None;
+    }
+    let params = frame.get("params")?;
+    if params.get("type").and_then(Value::as_str) != Some("review.summary")
+        || params.get("session_id").and_then(Value::as_str) != Some(session_id)
+    {
+        return None;
+    }
+    let text = params.get("payload")?.get("text")?.as_str()?;
+    let text = text
+        .trim()
+        .trim_start_matches(|c: char| !c.is_alphanumeric())
+        .trim();
+    let text = match text.get(..SUMMARY_LABEL.len()) {
+        Some(head) if head.eq_ignore_ascii_case(SUMMARY_LABEL) => {
+            text[SUMMARY_LABEL.len()..].trim()
+        }
+        _ => text,
+    };
+    (!text.is_empty()).then(|| text.to_string())
+}
+
+/// How Hermes's English locale starts the line (`display.review.summary_callback`); Odysseus
+/// words it as "Hermes learned", so the label would say it twice.
+const SUMMARY_LABEL: &str = "Self-improvement review:";
+
+/// The `subscription_id` of a `session.resume` answer: what `session.detach` needs.
+fn subscription_id(result: &Value) -> Option<String> {
+    result
+        .get("subscription_id")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+}
+
+/// How long the viewer waits before it connects again after the socket was lost: 1 s, then 5 s,
+/// then 30 s.
+fn reconnect_wait(failures: u32) -> Duration {
+    Duration::from_secs(match failures {
+        0 | 1 => 1,
+        2 => 5,
+        _ => 30,
+    })
+}
+
+/// The thread this viewer is attached to: its session id and the subscription Hermes gave.
+struct Attached {
+    session_id: String,
+    subscription_id: String,
+}
+
+/// Follows Hermes's own review summaries for the current thread (`thread` carries its session
+/// id, none while there is no thread). Hermes publishes `review.summary` on the gateway's event
+/// stream for every viewer of a session, but `hermes-acp` does not forward it; so this attaches
+/// to the thread as one more viewer on a socket of its own (`session.resume`, the way Hermes's
+/// own command line does), never the shared `Gateway`, whose calls skip events. `on_text` gets
+/// each summary. It reconnects when the socket is lost and follows the thread as it changes;
+/// it runs until the sender of `thread` is dropped.
+pub async fn follow_reviews(
+    ctx: impl Fn() -> Result<Ctx, String>,
+    mut thread: tokio::sync::watch::Receiver<Option<String>>,
+    mut on_text: impl FnMut(String),
+) {
+    let mut failures = 0u32;
+    loop {
+        // Nothing to follow until there is a thread.
+        while thread.borrow_and_update().is_none() {
+            if thread.changed().await.is_err() {
+                return;
+            }
+        }
+        let attempt = async {
+            let ctx = ctx()?;
+            connect(&ctx).await
+        };
+        let mut socket = match attempt.await {
+            Ok(socket) => socket,
+            Err(_) => {
+                failures += 1;
+                tokio::time::sleep(reconnect_wait(failures)).await;
+                continue;
+            }
+        };
+        failures = 0;
+        let mut attached: Option<Attached> = None;
+        // The session id a failed resume was for: not asked again until the thread changes.
+        let mut refused: Option<String> = None;
+        let mut next_id = 0u64;
+        loop {
+            let wanted = thread.borrow_and_update().clone();
+            let held = attached.as_ref().map(|a| a.session_id.clone());
+            if refused.is_some() && refused != wanted {
+                refused = None;
+            }
+            if held != wanted && refused != wanted {
+                if let Some(old) = attached.take() {
+                    next_id += 1;
+                    let request = json!({ "jsonrpc": "2.0", "id": next_id, "method": "session.detach",
+                        "params": { "session_id": old.session_id, "subscription_id": old.subscription_id } });
+                    if socket
+                        .send(Message::text(request.to_string()))
+                        .await
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+                if let Some(session_id) = wanted {
+                    next_id += 1;
+                    match resume(&mut socket, next_id, &session_id, &mut on_text).await {
+                        Ok(Some(subscription_id)) => {
+                            attached = Some(Attached {
+                                session_id,
+                                subscription_id,
+                            });
+                        }
+                        // Hermes does not know the session by that id (not_found, or an alias
+                        // ACP keeps): no summaries for this thread; Odysseus builds no mapping.
+                        Ok(None) => refused = Some(session_id),
+                        Err(()) => break,
+                    }
+                }
+                continue;
+            }
+            tokio::select! {
+                changed = thread.changed() => {
+                    if changed.is_err() {
+                        return;
+                    }
+                }
+                frame = socket.next() => match frame {
+                    Some(Ok(Message::Text(text))) => {
+                        let Ok(frame) = serde_json::from_str::<Value>(text.as_str()) else { continue };
+                        if let Some(a) = &attached {
+                            if let Some(line) = review_text(&frame, &a.session_id) {
+                                on_text(line);
+                            }
+                        }
+                    }
+                    Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
+                    Some(Ok(_)) => {}
+                },
+            }
+        }
+        failures += 1;
+        tokio::time::sleep(reconnect_wait(failures)).await;
+    }
+}
+
+/// `session.resume` for `session_id` on the viewer's socket, with no transcript asked for. The
+/// subscription Hermes gives; none when Hermes answered with an error. Events that arrive while
+/// waiting go to `on_text`. `Err` when the socket is lost.
+async fn resume(
+    socket: &mut Socket,
+    id: u64,
+    session_id: &str,
+    on_text: &mut impl FnMut(String),
+) -> Result<Option<String>, ()> {
+    let request = json!({ "jsonrpc": "2.0", "id": id, "method": "session.resume",
+        "params": { "session_id": session_id, "omit_messages": true } });
+    socket
+        .send(Message::text(request.to_string()))
+        .await
+        .map_err(drop)?;
+    let read = async {
+        loop {
+            match socket.next().await {
+                Some(Ok(Message::Text(text))) => {
+                    let Ok(frame) = serde_json::from_str::<Value>(text.as_str()) else {
+                        continue;
+                    };
+                    if frame.get("id").and_then(Value::as_u64) == Some(id) {
+                        return Ok(answer(&frame).ok().and_then(|r| subscription_id(&r)));
+                    }
+                    if let Some(line) = review_text(&frame, session_id) {
+                        on_text(line);
+                    }
+                }
+                Some(Ok(Message::Close(_))) | Some(Err(_)) | None => return Err(()),
+                Some(Ok(_)) => {}
+            }
+        }
+    };
+    tokio::time::timeout(QUICK, read).await.unwrap_or(Err(()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn review_summaries_are_read_from_event_frames() {
+        let frame = |kind: &str, session: &str, text: &str| {
+            json!({ "jsonrpc": "2.0", "method": "event", "params": {
+                "type": kind, "session_id": session, "payload": { "text": text } } })
+        };
+        assert_eq!(
+            review_text(
+                &frame(
+                    "review.summary",
+                    "s1",
+                    "\u{1F4BE} Self-improvement review: Memory updated"
+                ),
+                "s1"
+            ),
+            Some("Memory updated".into())
+        );
+        assert_eq!(
+            review_text(&frame("review.summary", "s1", "  Skill 'x' created "), "s1"),
+            Some("Skill 'x' created".into())
+        );
+        // Another session, another kind, no text, and an answer are not summaries.
+        assert_eq!(review_text(&frame("review.summary", "s2", "a"), "s1"), None);
+        assert_eq!(review_text(&frame("message.delta", "s1", "a"), "s1"), None);
+        assert_eq!(
+            review_text(&frame("review.summary", "s1", " \u{1F4BE} "), "s1"),
+            None
+        );
+        assert_eq!(review_text(&json!({ "id": 3, "result": {} }), "s1"), None);
+        assert_eq!(
+            review_text(
+                &json!({ "id": 3, "params": { "type": "review.summary", "session_id": "s1",
+                "payload": { "text": "a" } } }),
+                "s1"
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_resume_answer_carries_the_subscription() {
+        assert_eq!(
+            subscription_id(&json!({ "subscription_id": "sub-1", "session_id": "s1" })),
+            Some("sub-1".into())
+        );
+        assert_eq!(subscription_id(&json!({})), None);
+    }
+
+    #[test]
+    fn reconnecting_backs_off_to_thirty_seconds() {
+        let waits: Vec<u64> = (1..=5).map(|n| reconnect_wait(n).as_secs()).collect();
+        assert_eq!(waits, [1, 5, 30, 30, 30]);
+    }
 
     #[test]
     fn answers_unwrap_result_or_error() {

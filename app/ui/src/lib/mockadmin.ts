@@ -32,6 +32,7 @@ export function createMockAdmin(changed: () => void, progress: (line: string) =>
 	let model = { provider: "opencode-go", model: "glm-5.4" };
 	let memory = true;
 	let approvals: HermesSettings["approvals"] = "smart";
+	let thinking: HermesSettings["thinking"] = "medium";
 	let computer: ComputerUseInfo = { on: false, driver: params.has("nodriver") ? { installed: false, version: null, problem: null } : { installed: true, version: "0.52.0", problem: null } };
 	const signedIn = new Set(["opencode-go"]);
 	const providers = (): ProviderInfo[] =>
@@ -65,14 +66,15 @@ export function createMockAdmin(changed: () => void, progress: (line: string) =>
 
 	return (message: Command): unknown => {
 		const admin = [
-			"hermes_settings", "model_set", "sign_in", "memory_set", "approvals_set", "computer_use", "computer_use_set", "computer_use_install", "tasks_list", "task_set",
+			"hermes_settings", "models_refresh", "model_set", "sign_in", "memory_set", "approvals_set", "thinking_default_set", "computer_use", "computer_use_set", "computer_use_install", "tasks_list", "task_set",
 			"addons_list", "addon_set", "addon_remove", "addon_browse", "addon_install",
 		];
 		if (!admin.includes(message.type)) return undefined;
 		if (params.has("hermesdown")) throw "Hermes is not installed";
 		switch (message.type) {
 			case "hermes_settings":
-				return { model, providers: providers(), memory, approvals } satisfies HermesSettings;
+			case "models_refresh":
+				return { model, providers: providers(), memory, approvals, thinking, threadModel: "opencode-go:glm-5.4" } satisfies HermesSettings;
 			case "model_set":
 				model = { provider: message.provider, model: message.model };
 				break;
@@ -88,6 +90,9 @@ export function createMockAdmin(changed: () => void, progress: (line: string) =>
 				break;
 			case "approvals_set":
 				approvals = message.mode;
+				break;
+			case "thinking_default_set":
+				thinking = message.level;
 				break;
 			case "computer_use":
 				return computer;
