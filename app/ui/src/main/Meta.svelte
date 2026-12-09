@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The context meter and thinking level, with what else is pending: an update to install. In the bar until the message reaches them; then
+	// New chat and History, the context meter and thinking level, with what else is pending: an update to install. In the bar until the message reaches them; then
 	// they float off it so the message has the whole bar: as pills of their own in the
 	// strip on the pill's far side ("pills"), or, when the pill is against that screen edge, as
 	// one pill beside the attachments ("merged").
@@ -13,6 +13,7 @@
 
 	// The chip's tooltip names the real keys: the binding with the leader key applied.
 	const thinkingKey = $derived(app.settings?.hotkeys.cycleThinking ? effectiveBinding(app.settings.hotkeys.cycleThinking, app.settings.leaderKey) : "");
+	const clearKey = $derived(app.settings?.hotkeys.clear ? effectiveBinding(app.settings.hotkeys.clear, app.settings.leaderKey) : "");
 	const ctx = $derived(app.contextPercent === null ? null : Math.round(app.contextPercent));
 </script>
 
@@ -22,6 +23,11 @@
 		<button type="button" class="mono item level stop" title="Stop (Esc)" onmousedown={(event) => event.preventDefault()} onclick={() => app.stop()}>
 			<span class="square" aria-hidden="true"></span>Stop
 		</button>
+	{/if}
+	{#if !app.busy}
+		<!-- A new thread, and the history window where an old one is restored. -->
+		<button type="button" class="mono item level" title={clearKey ? `New chat (${clearKey})` : "New chat"} onmousedown={(event) => event.preventDefault()} onclick={() => app.clear()}>New chat</button>
+		<button type="button" class="mono item level" title="Chat history" onclick={() => shell.openWindow("history")}>History</button>
 	{/if}
 	{#if app.updateReady}
 		<button type="button" class="mono item level" title="Install Odysseus {app.updateReady} and restart" onclick={() => shell.updateRestart()}>Restart to update</button>
