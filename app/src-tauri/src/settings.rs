@@ -403,6 +403,54 @@ impl Settings {
     }
 }
 
+/// Backend settings that earlier builds (Winku, Achilles) kept in `settings.json`. Hermes keeps
+/// them now, so they are moved once (`hermes::migrate_legacy`) and then dropped from the file.
+pub const LEGACY_BACKEND_KEYS: [&str; 12] = [
+    "provider",
+    "main",
+    "quick",
+    "contextLimit",
+    "compactionReserveTokens",
+    "askBeforeRunning",
+    "alwaysAllow",
+    "assistantStyle",
+    "voiceProfiles",
+    "voice",
+    "memory",
+    "search",
+];
+
+/// What from the leftover backend keys has a Hermes setting of the same meaning.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LegacyBackend {
+    /// Both memory recall and tidying were off: Hermes's memory goes off.
+    pub memory_off: bool,
+    /// "Ask before running" was on: Hermes asks every time. When it was off nothing is
+    /// carried over: Hermes keeps its own default.
+    pub manual_approvals: bool,
+}
+
+/// The settings to carry over, or none when the file holds no leftover backend key. The model,
+/// provider, keys, voice and search are not carried over: Hermes has its own.
+pub fn legacy_backend(extra: &Extra) -> Option<LegacyBackend> {
+    if !LEGACY_BACKEND_KEYS.iter().any(|k| extra.contains_key(*k)) {
+        return None;
+    }
+    let memory = extra.get("memory");
+    let off = |key: &str| memory.and_then(|m| m.get(key)).and_then(Value::as_bool) == Some(false);
+    Some(LegacyBackend {
+        memory_off: off("recall") && off("tidy"),
+        manual_approvals: extra.get("askBeforeRunning").and_then(Value::as_bool) == Some(true),
+    })
+}
+
+/// Removes every leftover backend key.
+pub fn strip_legacy(extra: &mut Extra) {
+    for key in LEGACY_BACKEND_KEYS {
+        extra.remove(key);
+    }
+}
+
 pub fn path(data_dir: &Path) -> PathBuf {
     data_dir.join(FILE_NAME)
 }
@@ -550,6 +598,52 @@ impl Store {
 #[allow(clippy::field_reassign_with_default)]
 mod tests {
     use serde_json::json;
+
+    #[test]
+    fn leftover_backend_keys_are_read_then_dropped() {
+        let mut s = Settings::default();
+        assert_eq!(legacy_backend(&s.extra), None);
+        s.extra.insert("future".into(), json!("kept"));
+        assert_eq!(legacy_backend(&s.extra), None);
+
+        s.extra
+            .insert("provider".into(), json!({ "kind": "x", "key": "secret" }));
+        assert_eq!(
+            legacy_backend(&s.extra),
+            Some(LegacyBackend {
+                memory_off: false,
+                manual_approvals: false
+            })
+        );
+        s.extra
+            .insert("memory".into(), json!({ "recall": false, "tidy": false }));
+        s.extra.insert("askBeforeRunning".into(), json!(true));
+        assert_eq!(
+            legacy_backend(&s.extra),
+            Some(LegacyBackend {
+                memory_off: true,
+                manual_approvals: true
+            })
+        );
+        // Only one of the two switched off: Hermes's memory stays on. "Don't ask" carries nothing.
+        s.extra
+            .insert("memory".into(), json!({ "recall": false, "tidy": true }));
+        s.extra.insert("askBeforeRunning".into(), json!(false));
+        assert_eq!(
+            legacy_backend(&s.extra),
+            Some(LegacyBackend {
+                memory_off: false,
+                manual_approvals: false
+            })
+        );
+
+        for key in LEGACY_BACKEND_KEYS {
+            s.extra.insert(key.into(), json!(1));
+        }
+        strip_legacy(&mut s.extra);
+        assert_eq!(s.extra.keys().collect::<Vec<_>>(), vec!["future"]);
+        assert_eq!(legacy_backend(&s.extra), None);
+    }
 
     /// Settings > Actions offers "Reset to default" using the UI's copy of the defaults
     /// (`app/ui/src/lib/defaults.ts`). Keep the two in step.

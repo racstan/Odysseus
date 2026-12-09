@@ -6,14 +6,22 @@
 //! The shell runs `hermes-acp` (found by `install`) with Odysseus' own Hermes home (`home`) and
 //! talks ACP to it (`rpc`, `acp`, `translate`). This file holds the managed state, the Tauri
 //! commands and the supervisor that starts Hermes and starts it again when it exits.
+//!
+//! Settings (model, memory, approvals, tasks, add-ons) go through the admin bridge (`admin`,
+//! `manage`, `rows`): Hermes's own `hermes` command and gateway, never `hermes-acp`. After a
+//! change, `reload_loop` waits for a quiet moment, then restarts the agent so the change is read.
 
 mod acp;
+mod admin;
 mod home;
 mod install;
+mod manage;
 pub mod protocol;
+mod rows;
 mod rpc;
 mod translate;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -33,6 +41,9 @@ const FIRST_BACKOFF: Duration = Duration::from_secs(1);
 const MAX_BACKOFF: Duration = Duration::from_secs(60);
 /// A run this long counts as healthy: the next failure starts the backoff over.
 const HEALTHY: Duration = Duration::from_secs(5 * 60);
+/// Several changes within this long make one reload.
+const RELOAD_DEBOUNCE: Duration = Duration::from_millis(1500);
+const RELOAD_POLL: Duration = Duration::from_millis(500);
 
 /// Managed state: the one Hermes bridge. It remembers the last status so a window that opens
 /// later (Settings, or the main window loading after the shell started) can ask for it.
@@ -44,9 +55,20 @@ pub struct Hermes {
     /// The process, from its start (for shutdown).
     process: Mutex<Option<Arc<Rpc>>>,
     restart: Notify,
+    /// The admin bridge's gateway connection (Settings).
+    gateway: admin::Gateway,
+    /// A Settings change was made: `reload_loop` reloads Hermes when it is quiet.
+    changed: Notify,
+    /// The next start of `hermes-acp` restarts Hermes's gateway first.
+    reload_gateway: AtomicBool,
 }
 
 impl Hermes {
+    /// A setting or add-on changed: Hermes is reloaded once nothing is running.
+    fn mark_changed(&self) {
+        self.changed.notify_one();
+    }
+
     fn remember(&self, state: &HermesState) {
         *self.status.lock().unwrap_or_else(|e| e.into_inner()) = Some(state.clone());
     }
@@ -97,7 +119,69 @@ fn emit_status(app: &AppHandle, state: HermesState) {
 /// Starts the supervisor: Hermes comes up in the background and the bar follows its status.
 pub fn start(app: &AppHandle) {
     let app = app.clone();
+    tauri::async_runtime::spawn(reload_loop(app.clone()));
     tauri::async_runtime::spawn(supervise(app));
+}
+
+/// Applies Settings changes: after the last change (debounced) and once no reply or action is
+/// running, the agent is stopped and started again, and `run_once` restarts Hermes's gateway
+/// in between. The saved thread is resumed by `open_first_thread`.
+async fn reload_loop(app: AppHandle) {
+    let hermes = app.state::<Hermes>();
+    loop {
+        hermes.changed.notified().await;
+        loop {
+            tokio::select! {
+                _ = hermes.changed.notified() => {}
+                _ = tokio::time::sleep(RELOAD_DEBOUNCE) => break,
+            }
+        }
+        while !hermes.link().is_some_and(|link| link.is_idle()) {
+            tokio::time::sleep(RELOAD_POLL).await;
+        }
+        hermes.reload_gateway.store(true, Ordering::SeqCst);
+        hermes.restart.notify_one();
+    }
+}
+
+fn find_cli(app: &AppHandle) -> Option<std::path::PathBuf> {
+    let path = std::env::var_os("PATH");
+    install::find_hermes(path.as_deref(), app.path().local_data_dir().ok().as_deref())
+}
+
+/// What the admin bridge needs, or why Settings can't be changed.
+fn admin_ctx(app: &AppHandle) -> Result<admin::Ctx, String> {
+    let program = find_cli(app).ok_or("Hermes is not installed")?;
+    Ok(admin::Ctx {
+        program,
+        home: home_dir(&app.state::<Store>()),
+    })
+}
+
+/// Backend settings an older Odysseus kept in `settings.json` move to Hermes once, then leave the
+/// file. Only memory and approvals have a Hermes setting of the same meaning; the rest (model,
+/// keys, voice, search) are Hermes's own already. A failed write keeps them for the next start.
+async fn migrate_legacy(app: &AppHandle, ctx: &admin::Ctx) {
+    let store = app.state::<Store>();
+    let Some(legacy) = crate::settings::legacy_backend(&store.get().extra) else {
+        return;
+    };
+    let hermes = app.state::<Hermes>();
+    let admin = manage::Admin {
+        gateway: &hermes.gateway,
+        ctx,
+    };
+    let mut done = true;
+    if legacy.memory_off {
+        done &= admin.run(&Command::MemorySet { on: false }).await.is_ok();
+    }
+    if legacy.manual_approvals {
+        let mode = protocol::ApprovalMode::Manual;
+        done &= admin.run(&Command::ApprovalsSet { mode }).await.is_ok();
+    }
+    if done {
+        let _ = store.update(|s| crate::settings::strip_legacy(&mut s.extra));
+    }
 }
 
 /// Stops the Hermes process when the app exits (its gateway daemon is left alone).
@@ -194,6 +278,12 @@ async fn run_once(app: &AppHandle) -> Outcome {
             first_run: home::is_first_run(&home),
         },
     );
+    if let Ok(ctx) = admin_ctx(app) {
+        migrate_legacy(app, &ctx).await;
+        if hermes.reload_gateway.swap(false, Ordering::SeqCst) {
+            admin::restart_gateway(&hermes.gateway, &ctx).await;
+        }
+    }
     let cwd = app.path().home_dir().unwrap_or_else(|_| home.clone());
     let emitter = app.clone();
     let emit_event: acp::EmitFn = Box::new(move |event| emit(&emitter, event));
@@ -266,11 +356,37 @@ pub async fn handle(app: &AppHandle, command: &Command) -> Result<Value, String>
         Command::Transcript | Command::HistoryList { .. } if hermes.link().is_none() => {
             Ok(json!([]))
         }
+        command if command.is_admin() => admin_command(app, command).await,
         other => {
             let link = hermes.link().ok_or(NOT_CONNECTED)?;
             link.handle(other).await
         }
     }
+}
+
+/// One Settings command through the admin bridge. A change tells open Settings windows and, for
+/// anything the agent reads when it starts, asks for a reload.
+async fn admin_command(app: &AppHandle, command: &Command) -> Result<Value, String> {
+    let hermes = app.state::<Hermes>();
+    let ctx = admin_ctx(app)?;
+    let admin = manage::Admin {
+        gateway: &hermes.gateway,
+        ctx: &ctx,
+    };
+    let result = admin.run(command).await;
+    if command.changes_settings() {
+        // A half-done change (the first of two writes) still changed something.
+        if result.is_ok() {
+            if let (Command::ModelSet { provider, model }, Some(link)) = (command, hermes.link()) {
+                link.set_model(provider, model).await;
+            }
+        }
+        if command.needs_reload() {
+            hermes.mark_changed();
+        }
+        emit(app, &Event::SettingsChanged);
+    }
+    result
 }
 
 /// Odysseus' Hermes home and the user's own, if it can be found.
@@ -286,11 +402,7 @@ fn homes(app: &AppHandle) -> (std::path::PathBuf, Option<std::path::PathBuf>) {
 /// Sends a command from Rust (the action hotkeys). It runs in the background; a failure there
 /// comes back as an `error` Event (and, for an action, an aborted `action_end`).
 pub fn send(app: &AppHandle, command: &Command) -> Result<(), String> {
-    let needs_link = !matches!(
-        command,
-        Command::Restart | Command::CredentialsOffer | Command::CredentialsCopy
-    );
-    if needs_link && app.state::<Hermes>().link().is_none() {
+    if command.needs_link() && app.state::<Hermes>().link().is_none() {
         if let Ok(value) = serde_json::to_value(command) {
             crate::eventlog::record("out", &value);
         }
