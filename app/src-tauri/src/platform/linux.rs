@@ -821,9 +821,6 @@ fn sequence() -> u32 {
     SEQUENCE.load(Ordering::SeqCst)
 }
 
-/// Changes another app made, for the history watcher.
-static CHANGES: OnceLock<Mutex<mpsc::Sender<()>>> = OnceLock::new();
-
 fn clip() -> Option<&'static Arc<Clip>> {
     static CLIP: OnceLock<Option<Arc<Clip>>> = OnceLock::new();
     CLIP.get_or_init(|| {
@@ -897,9 +894,6 @@ impl Clip {
                     // Odysseus' own takes are counted when they're made (`own`).
                     if change.owner != self.window {
                         SEQUENCE.fetch_add(1, Ordering::SeqCst);
-                        if let Some(changes) = CHANGES.get() {
-                            let _ = lock(changes).send(());
-                        }
                     }
                 }
                 Event::SelectionNotify(_) | Event::PropertyNotify(_) => {
@@ -1259,7 +1253,7 @@ impl Clip {
         }
         let targets = self.targets(a.CLIPBOARD);
         let marked = self.marked_private(&targets);
-        let kind = if crate::clipboard_history::with(|h| h.private(sequence(), marked)) {
+        let kind = if crate::clipboard::own_marks(|h| h.private(sequence(), marked)) {
             Kind::Private
         } else if targets.contains(&a.URI_LIST) || targets.contains(&a.GNOME_FILES) {
             Kind::Files
@@ -1335,7 +1329,7 @@ impl Saved {
     }
 }
 
-/// Marks Odysseus' own clipboard changes until dropped, so the history skips them.
+/// Marks Odysseus' own clipboard changes until dropped (`clipboard::OwnMarks`).
 struct OwnChanges {
     id: u64,
     private: bool,
@@ -1344,7 +1338,7 @@ struct OwnChanges {
 impl OwnChanges {
     fn begin() -> Self {
         Self {
-            id: crate::clipboard_history::with(|h| h.begin_own(sequence())),
+            id: crate::clipboard::own_marks(|h| h.begin_own(sequence())),
             private: false,
         }
     }
@@ -1353,7 +1347,7 @@ impl OwnChanges {
 impl Drop for OwnChanges {
     fn drop(&mut self) {
         let (id, private) = (self.id, self.private);
-        crate::clipboard_history::with(|h| h.end_own(id, sequence(), private));
+        crate::clipboard::own_marks(|h| h.end_own(id, sequence(), private));
     }
 }
 
@@ -1454,42 +1448,6 @@ pub fn paste_text(text: &str) -> Result<(), String> {
         }
     });
     sent
-}
-
-/// Starts the clipboard history listener: each change another app makes is read on a thread of
-/// its own and handed to the history (clipboard_history.rs). Safe to call once.
-pub fn watch_clipboard() {
-    let (tx, rx) = mpsc::channel();
-    if CHANGES.set(Mutex::new(tx)).is_err() {
-        return;
-    }
-    if clip().is_none() {
-        eprintln!("odysseus: no X11 display, no clipboard history");
-        return;
-    }
-    std::thread::spawn(move || {
-        while rx.recv().is_ok() {
-            // A burst of changes needs only one read: the newest content.
-            std::thread::sleep(Duration::from_millis(20));
-            while rx.try_recv().is_ok() {}
-            on_clipboard_change();
-        }
-    });
-}
-
-fn on_clipboard_change() {
-    use crate::clipboard_history::Change;
-    let Some(clip) = clip() else { return };
-    let seq = sequence();
-    let (kind, _) = clip.kind();
-    let change = match kind {
-        Kind::Private => Change::Private,
-        Kind::Text => clip
-            .text(clip.atoms.CLIPBOARD)
-            .map_or(Change::Other, Change::Text),
-        Kind::Files | Kind::Image | Kind::Empty => Change::Other,
-    };
-    crate::clipboard_history::with(|h| h.observe(seq, change, Instant::now()));
 }
 
 // ---------------------------------------------------------------------------------------------

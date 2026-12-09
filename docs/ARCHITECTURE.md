@@ -131,7 +131,6 @@ app/src-tauri/src/
   commands.rs    #[tauri::command] functions
   capture.rs     now line, screenshots
   clipboard.rs   selection copy and paste-back helpers
-  clipboard_history.rs  clipboard watch bookkeeping (nothing reads the history now; to be removed)
   platform/      foreground app, selection, paste, screenshot (windows.rs, linux.rs on X11, macos.rs, fallback.rs)
   eyes_fx.rs, gaze.rs, fullscreen.rs, drop.rs, update.rs, eventlog.rs, devmode.rs
 

@@ -1,7 +1,6 @@
 mod actions;
 mod capture;
 mod clipboard;
-mod clipboard_history;
 mod commands;
 mod devmode;
 mod drop;
@@ -74,7 +73,6 @@ pub fn run() {
             fullscreen::start(handle);
             hint::start(handle);
             eyes_fx::start(handle);
-            platform::watch_clipboard();
             update::start(handle);
             Ok(())
         })

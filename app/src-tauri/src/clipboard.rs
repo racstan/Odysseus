@@ -3,6 +3,9 @@
 //!
 //! The OS work is in `platform`; this module holds the pure parts.
 
+use std::collections::VecDeque;
+use std::sync::Mutex;
+
 /// What kind of thing is on the clipboard and how big, read without its contents.
 #[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,25 +27,6 @@ pub fn note(summary: Option<Summary>) -> Option<String> {
         Summary::Image(w, h) => format!("image, {w}×{h}"),
         Summary::Files(n) => format!("files, {}", plural(n, "file", "files")),
     })
-}
-
-/// The most clipboard text that goes into a tool result or the history, in characters.
-pub const MAX_TEXT_CHARS: usize = 50_000;
-
-/// `text` cut to `MAX_TEXT_CHARS` characters (on a character boundary) with a short note of the
-/// full length; unchanged when it fits.
-pub fn cap_text(text: String) -> String {
-    let Some((end, _)) = text.char_indices().nth(MAX_TEXT_CHARS) else {
-        return text;
-    };
-    let total = text.chars().count();
-    let mut out = text;
-    out.truncate(end);
-    out.push_str(&format!(
-        "
-(truncated, {total} characters in all)"
-    ));
-    out
 }
 
 fn u32_at(b: &[u8], at: usize) -> Option<u32> {
@@ -165,22 +149,107 @@ pub fn decode_hdrop(data: &[u8]) -> Vec<String> {
         .collect()
 }
 
+/// Odysseus' own clipboard changes. The selection capture and the paste-back leave content on the
+/// clipboard with the "exclude from history" mark (the one a password manager uses), even when
+/// it wasn't private before. These records let `private` tell that mark apart from a password
+/// manager's: each change Odysseus makes opens and closes a span of clipboard sequence numbers,
+/// and the last state Odysseus left is remembered with whether it was private before.
+#[derive(Debug, Default)]
+pub struct OwnMarks {
+    own: VecDeque<Own>,
+    next_id: u64,
+    left: Option<Left>,
+}
+
+/// Own spans kept for lookups after they close.
+const OWN_SPANS: usize = 8;
+
+/// Changes Odysseus makes itself: those with a sequence number after `after` and up to `until`
+/// (open while `until` is None).
+#[derive(Clone, Copy, Debug)]
+struct Own {
+    id: u64,
+    after: u32,
+    until: Option<u32>,
+    /// What Odysseus left on the clipboard was private before Odysseus touched it.
+    private: bool,
+}
+
+/// What Odysseus last left on the clipboard: its sequence number, and whether that content was
+/// private before Odysseus touched it.
+#[derive(Clone, Copy, Debug)]
+struct Left {
+    seq: u32,
+    private: bool,
+}
+
+impl OwnMarks {
+    /// Odysseus is about to change the clipboard; `seq` is the sequence number now. Returns an id
+    /// for `end_own`.
+    pub fn begin_own(&mut self, seq: u32) -> u64 {
+        self.next_id += 1;
+        self.own.push_back(Own {
+            id: self.next_id,
+            after: seq,
+            until: None,
+            private: false,
+        });
+        while self.own.len() > OWN_SPANS {
+            self.own.pop_front();
+        }
+        self.next_id
+    }
+
+    /// Odysseus is done; `seq` is the sequence number of what it left on the clipboard, and
+    /// `private` says whether that content was private before Odysseus touched it.
+    /// A span that changed nothing leaves the record of what Odysseus last left alone.
+    pub fn end_own(&mut self, id: u64, seq: u32, private: bool) {
+        let Some(span) = self.own.iter_mut().find(|s| s.id == id) else {
+            return;
+        };
+        span.until = Some(seq);
+        span.private = private;
+        if seq != span.after && self.left.is_none_or(|l| seq >= l.seq) {
+            self.left = Some(Left { seq, private });
+        }
+    }
+
+    /// Whether the content at `seq` is private, given whether it carries the exclude-from-history
+    /// mark (`marked`). A mark Odysseus put there itself counts only if the content was private
+    /// before Odysseus touched it; any other mark is a password manager's.
+    pub fn private(&self, seq: u32, marked: bool) -> bool {
+        if !marked {
+            return false;
+        }
+        match self.left {
+            Some(left) if left.seq == seq => left.private,
+            _ => self.own(seq) != Some(false),
+        }
+    }
+
+    /// Some(private) when the change at `seq` was Odysseus' own.
+    fn own(&self, seq: u32) -> Option<bool> {
+        self.own
+            .iter()
+            .find(|s| seq > s.after && s.until.is_none_or(|until| seq <= until))
+            .map(|s| s.private)
+    }
+}
+
+static OWN_MARKS: Mutex<OwnMarks> = Mutex::new(OwnMarks {
+    own: VecDeque::new(),
+    next_id: 0,
+    left: None,
+});
+
+/// Runs `f` on this run's record of Odysseus' own clipboard changes.
+pub fn own_marks<T>(f: impl FnOnce(&mut OwnMarks) -> T) -> T {
+    f(&mut OWN_MARKS.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn long_text_is_cut_on_a_char_boundary_with_a_note() {
-        let short = "héllo".to_string();
-        assert_eq!(cap_text(short.clone()), short);
-        let exact = "é".repeat(MAX_TEXT_CHARS);
-        assert_eq!(cap_text(exact.clone()), exact);
-        let long = "é".repeat(MAX_TEXT_CHARS + 5);
-        let out = cap_text(long);
-        assert!(out.starts_with(&"é".repeat(MAX_TEXT_CHARS)));
-        assert!(out.ends_with("(truncated, 50005 characters in all)"));
-        assert_eq!(out.chars().filter(|c| *c == 'é').count(), MAX_TEXT_CHARS);
-    }
 
     #[test]
     fn decodes_file_lists() {
@@ -240,5 +309,49 @@ mod tests {
         );
         assert_eq!(note(Some(Summary::Files(3))).unwrap(), "files, 3 files");
         assert_eq!(note(Some(Summary::Private)).unwrap(), "private");
+    }
+
+    #[test]
+    fn an_open_own_span_covers_every_later_change() {
+        let mut h = OwnMarks::default();
+        let span = h.begin_own(5);
+        assert_eq!(h.own(5), None);
+        assert_eq!(h.own(6), Some(false));
+        assert_eq!(h.own(60), Some(false));
+        h.end_own(span, 7, true);
+        assert_eq!(h.own(7), Some(true));
+        assert_eq!(h.own(8), None);
+    }
+
+    #[test]
+    fn a_restored_ordinary_copy_stays_readable_after_many_own_spans() {
+        let mut h = OwnMarks::default();
+        // A selection capture: the app's copy (11), Odysseus' restore (12) carries the mark.
+        let span = h.begin_own(10);
+        h.end_own(span, 12, false);
+        assert!(!h.private(12, true));
+        // Many captures that changed nothing, each seeing the mark Odysseus left.
+        for _ in 0..(OWN_SPANS + 2) {
+            let span = h.begin_own(12);
+            h.end_own(span, 12, true);
+        }
+        assert!(!h.private(12, true), "still the user's ordinary copy");
+    }
+
+    #[test]
+    fn password_manager_content_stays_private() {
+        let mut h = OwnMarks::default();
+        // Marked by a password manager, Odysseus never touched it.
+        assert!(h.private(20, true));
+        // A capture over it restores it private.
+        let span = h.begin_own(20);
+        h.end_own(span, 22, true);
+        assert!(h.private(22, true));
+        // An ordinary copy restored earlier doesn't excuse a later marked copy.
+        let span = h.begin_own(22);
+        h.end_own(span, 24, false);
+        assert!(h.private(25, true));
+        // Unmarked content is never private.
+        assert!(!h.private(25, false));
     }
 }

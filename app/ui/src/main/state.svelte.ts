@@ -723,6 +723,8 @@ export class MainState {
 				if (this.mode === "transcript") void this.loadTranscript();
 				break;
 			case "thread_changed":
+				// A new or resumed thread has its own context; Hermes reports it again on its next usage update.
+				this.contextPercent = null;
 				if (message.reason !== "clear") {
 					this.reply = null;
 					this.eyes.cleared();

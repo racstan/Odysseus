@@ -103,9 +103,6 @@ pub fn set_window_region(_window: WindowHandle, _rects: &[RoundRect]) {}
 
 const NO_CLIPBOARD: &str = "The clipboard isn't available on this system.";
 
-/// Starts the clipboard history listener. Windows only.
-pub fn watch_clipboard() {}
-
 /// Kind and size of what is on the clipboard, for the now line. Unknown here.
 pub fn clipboard_summary() -> Option<crate::clipboard::Summary> {
     None

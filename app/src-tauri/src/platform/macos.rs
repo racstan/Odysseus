@@ -578,7 +578,6 @@ const PASTE_RESTORE_DELAY: Duration = Duration::from_millis(500);
 /// Limits for saving the clipboard before a simulated copy or paste.
 const SAVE_BYTES_MAX: usize = 64 << 20;
 const SAVE_TIME_MAX: Duration = Duration::from_millis(1500);
-const POLL: Duration = Duration::from_millis(300);
 
 const CONCEALED: &str = "org.nspasteboard.ConcealedType";
 const TRANSIENT: &str = "org.nspasteboard.TransientType";
@@ -622,7 +621,7 @@ fn kind(pb: &NSPasteboard) -> Kind {
             NSPasteboardTypeTIFF,
         )
     };
-    if crate::clipboard_history::with(|h| h.private(seq, marked)) {
+    if crate::clipboard::own_marks(|h| h.private(seq, marked)) {
         Kind::Private
     } else if has(file) {
         Kind::Files
@@ -774,7 +773,7 @@ impl Saved {
     }
 }
 
-/// Marks Odysseus' own clipboard changes until dropped, so the history skips them.
+/// Marks Odysseus' own clipboard changes until dropped (`clipboard::OwnMarks`).
 struct OwnChanges {
     id: u64,
     private: bool,
@@ -783,7 +782,7 @@ struct OwnChanges {
 impl OwnChanges {
     fn begin() -> Self {
         Self {
-            id: crate::clipboard_history::with(|h| h.begin_own(sequence())),
+            id: crate::clipboard::own_marks(|h| h.begin_own(sequence())),
             private: false,
         }
     }
@@ -792,7 +791,7 @@ impl OwnChanges {
 impl Drop for OwnChanges {
     fn drop(&mut self) {
         let (id, private) = (self.id, self.private);
-        crate::clipboard_history::with(|h| h.end_own(id, sequence(), private));
+        crate::clipboard::own_marks(|h| h.end_own(id, sequence(), private));
     }
 }
 
@@ -893,44 +892,6 @@ pub fn paste_text(text: &str) -> Result<(), String> {
         autoreleasepool(|_| saved.restore(&pasteboard()));
     });
     sent
-}
-
-/// Starts the clipboard history listener: a thread checks the change count every 300 ms and
-/// hands each change another app made to the history (clipboard_history.rs). Safe to call once.
-pub fn watch_clipboard() {
-    static STARTED: std::sync::OnceLock<()> = std::sync::OnceLock::new();
-    if STARTED.set(()).is_err() {
-        return;
-    }
-    std::thread::Builder::new()
-        .name("odysseus-clipboard".into())
-        .spawn(|| {
-            let mut last = sequence();
-            loop {
-                std::thread::sleep(POLL);
-                let now = sequence();
-                if now != last {
-                    last = now;
-                    on_clipboard_change();
-                }
-            }
-        })
-        .ok();
-}
-
-fn on_clipboard_change() {
-    use crate::clipboard_history::Change;
-    let (seq, change) = autoreleasepool(|_| {
-        let pb = pasteboard();
-        let seq = pb.changeCount() as u32;
-        let change = match kind(&pb) {
-            Kind::Private => Change::Private,
-            Kind::Text => text(&pb).map_or(Change::Other, Change::Text),
-            Kind::Files | Kind::Image | Kind::Empty => Change::Other,
-        };
-        (seq, change)
-    });
-    crate::clipboard_history::with(|h| h.observe(seq, change, Instant::now()));
 }
 
 // ---------------------------------------------------------------------------------------------

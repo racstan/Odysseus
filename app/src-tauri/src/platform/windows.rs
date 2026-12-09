@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{CloseHandle, GlobalFree, HANDLE, HWND};
 use windows_sys::Win32::System::DataExchange::{
-    AddClipboardFormatListener, CloseClipboard, EmptyClipboard, EnumClipboardFormats,
-    GetClipboardData, GetClipboardSequenceNumber, IsClipboardFormatAvailable, OpenClipboard,
+    CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData,
+    GetClipboardSequenceNumber, IsClipboardFormatAvailable, OpenClipboard,
     RegisterClipboardFormatW, SetClipboardData,
 };
 use windows_sys::Win32::System::Memory::{
@@ -882,10 +882,10 @@ impl Saved {
 
 /// Private, unless the mark is Odysseus' own: its paste-back text and the clipboard it restores
 /// carry the "exclude from history" formats, but content that wasn't private before stays
-/// readable (clipboard_history.rs, `private`).
+/// readable (`clipboard::OwnMarks`).
 fn private_now(open: &Open) -> bool {
     let marked = open.is_private();
-    crate::clipboard_history::with(|h| h.private(sequence(), marked))
+    crate::clipboard::own_marks(|h| h.private(sequence(), marked))
 }
 
 /// What kind of content is on the clipboard, in the order every reader checks it: private
@@ -924,7 +924,7 @@ impl Open {
     }
 }
 
-/// Marks Odysseus' own clipboard changes until dropped, so the history skips them.
+/// Marks Odysseus' own clipboard changes until dropped (`clipboard::OwnMarks`).
 struct OwnChanges {
     id: u64,
     /// What Odysseus leaves on the clipboard was private before.
@@ -934,7 +934,7 @@ struct OwnChanges {
 impl OwnChanges {
     fn begin() -> Self {
         Self {
-            id: crate::clipboard_history::with(|h| h.begin_own(sequence())),
+            id: crate::clipboard::own_marks(|h| h.begin_own(sequence())),
             private: false,
         }
     }
@@ -943,7 +943,7 @@ impl OwnChanges {
 impl Drop for OwnChanges {
     fn drop(&mut self) {
         let (id, private) = (self.id, self.private);
-        crate::clipboard_history::with(|h| h.end_own(id, sequence(), private));
+        crate::clipboard::own_marks(|h| h.end_own(id, sequence(), private));
     }
 }
 
@@ -1057,94 +1057,6 @@ pub fn paste_text(text: &str) -> Result<(), String> {
         }
     });
     sent
-}
-
-/// Starts the clipboard history listener: a thread with a hidden message-only window registered
-/// with `AddClipboardFormatListener`, so it gets `WM_CLIPBOARDUPDATE` after every change. It
-/// reads the change and hands it to the history (clipboard_history.rs), which decides what to
-/// keep. Safe to call once.
-pub fn watch_clipboard() {
-    use windows_sys::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        DefWindowProcW, DispatchMessageW, GetMessageW, RegisterClassW, MSG, WM_CLIPBOARDUPDATE,
-        WNDCLASSW,
-    };
-
-    // SAFETY: called by the system on the listener thread with a valid window and message;
-    // it only reads the clipboard and passes the rest to DefWindowProcW.
-    unsafe extern "system" fn proc(
-        hwnd: HWND,
-        msg: u32,
-        wparam: WPARAM,
-        lparam: LPARAM,
-    ) -> LRESULT {
-        if msg == WM_CLIPBOARDUPDATE {
-            on_clipboard_change();
-            return 0;
-        }
-        DefWindowProcW(hwnd, msg, wparam, lparam)
-    }
-
-    static STARTED: std::sync::Once = std::sync::Once::new();
-    STARTED.call_once(|| {
-        std::thread::spawn(|| {
-            // SAFETY: the window belongs to this thread and is serviced by its message loop.
-            unsafe {
-                let class: Vec<u16> = "OdysseusClipboardWatch\0".encode_utf16().collect();
-                let wc = WNDCLASSW {
-                    lpfnWndProc: Some(proc),
-                    lpszClassName: class.as_ptr(),
-                    ..std::mem::zeroed()
-                };
-                RegisterClassW(&wc);
-                let hwnd = CreateWindowExW(
-                    0,
-                    class.as_ptr(),
-                    std::ptr::null(),
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    HWND_MESSAGE,
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    std::ptr::null(),
-                );
-                if hwnd.is_null() || AddClipboardFormatListener(hwnd) == 0 {
-                    eprintln!("odysseus: clipboard listener failed, no clipboard history");
-                    return;
-                }
-                let mut msg: MSG = std::mem::zeroed();
-                while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
-                    DispatchMessageW(&msg);
-                }
-            }
-        });
-    });
-}
-
-/// Reads what a clipboard change left: private, text, or something else (only its formats
-/// unless it is text).
-///
-/// The sequence number is read when the message is handled, with the clipboard open, so it
-/// belongs to the content read, not necessarily to the change the message announced: if more
-/// changes followed, only the newest is seen. Odysseus' own content is still recognised, since
-/// its spans cover every number up to what Odysseus left, and the history also remembers the last
-/// state Odysseus left after its span has been dropped. A copy the user makes just before Odysseus
-/// opens a span can be missed when its message is handled after the span has begun.
-fn on_clipboard_change() {
-    use crate::clipboard_history::Change;
-    let Ok(owner) = Owner::new() else { return };
-    let Ok(open) = Open::new(&owner) else { return };
-    let seq = sequence();
-    let change = match open.kind() {
-        Kind::Private => Change::Private,
-        Kind::Text => open.unicode_text().map_or(Change::Other, Change::Text),
-        Kind::Files | Kind::Image | Kind::Empty => Change::Other,
-    };
-    drop(open);
-    crate::clipboard_history::with(|h| h.observe(seq, change, Instant::now()));
 }
 
 // ---------------------------------------------------------------------------------------------

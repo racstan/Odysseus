@@ -492,7 +492,7 @@
 					<div class="row">
 						<div class="label">
 							<span class="title">Odysseus{version ? ` ${version}` : ""}</span>
-							<span class="desc">Open source under the MIT licence. No account, no telemetry.</span>
+							<span class="desc">Source available under the PolyForm Noncommercial licence 1.0.0. No account, no telemetry.</span>
 						</div>
 						<div class="inline end">
 							<button type="button" class="btn ghost" onclick={() => shell.openExternal("https://odysseus.ryder.pro")}>Website</button>

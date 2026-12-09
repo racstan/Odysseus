@@ -23,6 +23,8 @@ pub type EmitFn = Box<dyn Fn(&Event) + Send + Sync>;
 
 /// The most sessions History lists.
 const HISTORY_MAX: usize = 200;
+/// Pages of the session list read when looking for one thread's stored title.
+const HISTORY_PAGES_MAX: usize = 20;
 
 pub fn now_ms() -> u64 {
     SystemTime::now()
@@ -397,6 +399,18 @@ impl Link {
             st.turn = None;
             st.view.title.clone()
         };
+        // session/resume doesn't repeat the title; Hermes's session list has it.
+        let title = match (title, &how) {
+            (Some(t), _) if !t.trim().is_empty() => Some(t),
+            (_, Open::Resume(_)) => {
+                let stored = self.stored_title(&session_id).await;
+                if stored.is_some() {
+                    self.lock().view.title = stored.clone();
+                }
+                stored
+            }
+            (other, Open::New) => other,
+        };
         home::write_thread_id(&self.data_dir, &session_id);
         if let Some(options) = result.get("configOptions") {
             self.on_config_options(options);
@@ -447,6 +461,40 @@ impl Link {
             }
         }
         Ok(Value::Null)
+    }
+
+    /// The title Hermes stored for `session_id`, from its session list; None when it has none.
+    async fn stored_title(&self, session_id: &str) -> Option<String> {
+        let mut cursor: Option<String> = None;
+        for _ in 0..HISTORY_PAGES_MAX {
+            let mut params = json!({});
+            if let Some(c) = &cursor {
+                params["cursor"] = json!(c);
+            }
+            let result = self.rpc().call("session/list", params).await.ok()?;
+            let found = result
+                .get("sessions")
+                .and_then(Value::as_array)
+                .and_then(|list| {
+                    list.iter()
+                        .find(|s| s.get("sessionId").and_then(Value::as_str) == Some(session_id))
+                });
+            if let Some(session) = found {
+                return session
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|t| !t.is_empty())
+                    .map(str::to_string);
+            }
+            cursor = result
+                .get("nextCursor")
+                .and_then(Value::as_str)
+                .filter(|c| !c.is_empty())
+                .map(str::to_string);
+            cursor.as_ref()?;
+        }
+        None
     }
 
     async fn history_list(&self, query: Option<&str>) -> Result<Value, String> {
