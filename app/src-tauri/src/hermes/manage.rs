@@ -90,7 +90,8 @@ impl Admin<'_> {
     /// Runs one command and gives its data.
     pub async fn run(&self, command: &Command) -> Result<Value, String> {
         match command {
-            Command::HermesSettings => self.settings().await,
+            Command::HermesSettings => self.settings(false).await,
+            Command::ModelsRefresh => self.settings(true).await,
             Command::ModelSet { provider, model } => {
                 self.config_set("model.provider", provider, false).await?;
                 self.config_set("model.default", model, false).await?;
@@ -211,9 +212,16 @@ impl Admin<'_> {
         self.computer_use().await
     }
 
-    async fn settings(&self) -> Result<Value, String> {
+    /// The Settings page's state; `refresh` has Hermes fetch each provider's model list again
+    /// (it asks the providers, so it gets the long wait).
+    async fn settings(&self, refresh: bool) -> Result<Value, String> {
         let (options, memory, approvals, model, thinking) = tokio::join!(
-            self.rpc("model.options", json!({ "include_unconfigured": true })),
+            self.gateway.call(
+                self.ctx,
+                "model.options",
+                json!({ "include_unconfigured": true, "refresh": refresh }),
+                if refresh { LONG } else { QUICK },
+            ),
             self.config_json("memory.memory_enabled"),
             self.config_json("approvals.mode"),
             self.config_json("model"),

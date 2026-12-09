@@ -225,6 +225,8 @@ pub enum Command {
     CredentialsCopy,
     Restart,
     HermesSettings,
+    /// The Settings read again with Hermes's model lists fetched afresh (`HermesSettings`).
+    ModelsRefresh,
     ModelSet {
         provider: String,
         model: String,
@@ -284,6 +286,7 @@ impl Command {
         matches!(
             self,
             Command::HermesSettings
+                | Command::ModelsRefresh
                 | Command::ModelSet { .. }
                 | Command::SignIn { .. }
                 | Command::MemorySet { .. }
@@ -308,6 +311,7 @@ impl Command {
             && !matches!(
                 self,
                 Command::HermesSettings
+                    | Command::ModelsRefresh
                     | Command::TasksList
                     | Command::ComputerUse
                     | Command::ComputerUseInstall
@@ -684,6 +688,8 @@ mod tests {
             serde_json::from_value(json!({ "type": "thinking_default_set", "level": "high" }))
                 .unwrap();
         assert!(thinking.is_admin() && thinking.changes_settings() && !thinking.needs_reload());
+        let refresh: Command = serde_json::from_value(json!({ "type": "models_refresh" })).unwrap();
+        assert!(refresh.is_admin() && !refresh.changes_settings());
         let browse: Command = serde_json::from_value(
             json!({ "type": "addon_browse", "kind": "mcp", "query": "wiki" }),
         )

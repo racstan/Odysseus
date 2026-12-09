@@ -245,6 +245,8 @@ export type Command =
 	 */
 	| { type: "hermes_settings" }
 	/** The default model; also the current thread when Hermes offers it there. */
+	/** Result data: HermesSettings, with the model lists fetched afresh. */
+	| { type: "models_refresh" }
 	| { type: "model_set"; provider: string; model: string }
 	/**
 	 * Opens a console window where Hermes asks for the provider's key or opens its own browser

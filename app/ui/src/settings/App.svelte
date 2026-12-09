@@ -326,6 +326,22 @@
 		});
 	}
 
+	/** The Refresh button: Hermes asks the providers for their model lists again. */
+	let refreshing = $state(false);
+	async function refreshModels() {
+		refreshing = true;
+		await run(async () => {
+			const fresh = await admin.refreshModels();
+			const keep = untrack(() => modelDirty);
+			hs = fresh;
+			if (!keep) {
+				draftProvider = fresh.model.provider;
+				draftModel = fresh.model.model;
+			}
+		});
+		refreshing = false;
+	}
+
 	/** A change to Hermes, then a fresh read: after a failed change too, as Hermes may have done half of it. */
 	async function change(call: () => Promise<unknown>, reload: () => Promise<void>) {
 		const failed = !(await run(call));
@@ -653,6 +669,7 @@
 								{#if modelDirty}
 									<button type="button" class="btn" disabled={working > 0 || !draftProviderInfo?.authenticated || !draftModel.trim()} onclick={applyModel}>Use this model</button>
 								{/if}
+								<button type="button" class="btn" title="Ask the providers for their model lists again" disabled={working > 0} onclick={refreshModels}>{refreshing ? "Refreshing…" : "Refresh"}</button>
 								<Combobox label="Model" bind:value={draftModel} options={modelChoices(draftProviderInfo, draftProvider === hs.model.provider ? hs.model.model : "")} placeholder="Model name" />
 							</div>
 						</div>

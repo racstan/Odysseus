@@ -5,6 +5,7 @@ import { shell } from "./shell.ts";
 
 export const admin = {
 	settings: () => shell.call<HermesSettings>({ type: "hermes_settings" }),
+	refreshModels: () => shell.call<HermesSettings>({ type: "models_refresh" }),
 	setModel: (provider: string, model: string) => shell.call<void>({ type: "model_set", provider, model }),
 	/** Opens Hermes's own sign-in in a console window; resolves at once. */
 	signIn: (provider: string) => shell.call<void>({ type: "sign_in", provider }),

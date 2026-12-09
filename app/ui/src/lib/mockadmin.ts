@@ -66,13 +66,14 @@ export function createMockAdmin(changed: () => void, progress: (line: string) =>
 
 	return (message: Command): unknown => {
 		const admin = [
-			"hermes_settings", "model_set", "sign_in", "memory_set", "approvals_set", "thinking_default_set", "computer_use", "computer_use_set", "computer_use_install", "tasks_list", "task_set",
+			"hermes_settings", "models_refresh", "model_set", "sign_in", "memory_set", "approvals_set", "thinking_default_set", "computer_use", "computer_use_set", "computer_use_install", "tasks_list", "task_set",
 			"addons_list", "addon_set", "addon_remove", "addon_browse", "addon_install",
 		];
 		if (!admin.includes(message.type)) return undefined;
 		if (params.has("hermesdown")) throw "Hermes is not installed";
 		switch (message.type) {
 			case "hermes_settings":
+			case "models_refresh":
 				return { model, providers: providers(), memory, approvals, thinking } satisfies HermesSettings;
 			case "model_set":
 				model = { provider: message.provider, model: message.model };
