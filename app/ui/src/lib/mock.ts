@@ -113,8 +113,11 @@ const DEMO_ANSWER = "Here is what I found. Three of the four steps worked, and t
 
 type DemoBeat =
 	| { think: number }
-	| { tool: string; summary: string; ms: number; ok: boolean; failed?: string }
+	| { tool: string; summary: string; ms: number; ok: boolean; failed?: string; image?: string }
 	| { text: string; msPerWord: number };
+
+/** A stand-in for the thumbnail the shell sends under a computer-use step. */
+const SCREENSHOT = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#2b3340"/><rect x="24" y="20" width="200" height="120" rx="6" fill="#e8ecf2"/><rect x="24" y="20" width="200" height="16" rx="6" fill="#8fa3bf"/><rect x="236" y="20" width="60" height="120" rx="6" fill="#465266"/></svg>')}`;
 
 const DEMOS: Record<string, DemoBeat[]> = {
 	thinking: [{ think: 7000 }, { text: REPLY, msPerWord: 45 }],
@@ -127,6 +130,16 @@ const DEMOS: Record<string, DemoBeat[]> = {
 		{ tool: "read", summary: "C:\\Users\\Sam\\Pictures\\notes.txt", ms: 1100, ok: false, failed: "File not found: C:\\Users\\Sam\\Pictures\\notes.txt" },
 		{ think: 1600 },
 		{ text: DEMO_ANSWER, msPerWord: 40 },
+	],
+	// Hermes using the computer: the eyes look at the screen; the step carries a small screenshot.
+	computer: [
+		{ think: 1800 },
+		{ tool: "computer_use", summary: "capture", ms: 2200, ok: true, image: SCREENSHOT },
+		{ think: 1200 },
+		{ tool: "computer_use", summary: "click [412, 230]", ms: 1800, ok: true },
+		{ think: 1200 },
+		{ tool: "computer_use", summary: "type \"hello\"", ms: 1600, ok: true },
+		{ text: "I opened Notepad and typed it for you.", msPerWord: 60 },
 	],
 	reply: [{ think: 2200 }, { text: DEMO_ANSWER, msPerWord: 55 }],
 	long: [{ think: 30_000 }, { text: REPLY, msPerWord: 45 }],
@@ -175,7 +188,10 @@ export function createMockShell(): ShellImpl {
 						? { state: "failed", message: "hermes-acp exited unexpectedly (code 1).", retryInMs: 5000 }
 						: { state: "ready", version: "0.23.6" };
 	let credentialsCopied = false;
-	const settingsAdmin = createMockAdmin(() => emit("hermes", { type: "settings_changed" }));
+	const settingsAdmin = createMockAdmin(
+		() => emit("hermes", { type: "settings_changed" }),
+		(line) => emit("hermes", { type: "install_progress", line }),
+	);
 	let pendingAsk: ((optionId: string | null) => void) | null = null;
 
 	const ctx = Number(params.get("ctx") ?? "0.23");
@@ -274,7 +290,7 @@ export function createMockShell(): ShellImpl {
 				at(start, () => emit("hermes", { type: "tool_start", id, toolCallId, name: beat.tool, summary: beat.summary }));
 				t += beat.ms;
 				at(t, () => {
-					emit("hermes", { type: "tool_end", id, toolCallId, ok: beat.ok, summary: beat.failed ?? beat.summary });
+					emit("hermes", { type: "tool_end", id, toolCallId, ok: beat.ok, summary: beat.failed ?? beat.summary, image: beat.image });
 					emit("hermes", { type: "thinking", id });
 				});
 				t += 150;

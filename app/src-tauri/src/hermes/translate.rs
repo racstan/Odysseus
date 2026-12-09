@@ -599,10 +599,15 @@ impl SessionView {
         let finished = matches!(status, Some("completed" | "failed"));
         let ok = status == Some("completed");
         let mut newly_done = false;
+        let mut computer = false;
         if let Some(TranscriptItem::Tool {
-            ok: row_ok, detail, ..
+            name,
+            ok: row_ok,
+            detail,
+            ..
         }) = self.items.get_mut(index)
         {
+            computer = name == "computer_use";
             if !text.is_empty() {
                 *detail = Some(cap(&text, DETAIL_CAP));
             }
@@ -630,6 +635,12 @@ impl SessionView {
                 tool_call_id: call_id.to_string(),
                 ok,
                 summary: String::new(),
+                image: None,
+                image_path: if ok && computer {
+                    super::shot::screenshot_path(&text)
+                } else {
+                    None
+                },
             });
             events.push(Event::Thinking { id: reply.clone() });
         }
@@ -813,7 +824,9 @@ mod tests {
                     id: "p1".into(),
                     tool_call_id: "t1".into(),
                     ok: true,
-                    summary: String::new()
+                    summary: String::new(),
+                    image: None,
+                    image_path: None
                 },
                 Event::Thinking { id: "p1".into() }
             ]

@@ -1,6 +1,6 @@
 // What Settings > Model, Tasks and Add-ons show, apart from the calls (admin.ts): plain functions
 // of what Hermes answered, so they run in tests without the shell.
-import type { AddonHit, AddonKind, ApprovalMode, ProviderInfo, TaskInfo } from "./protocol.ts";
+import type { AddonHit, AddonKind, ApprovalMode, ComputerUseInfo, ProviderInfo, TaskInfo } from "./protocol.ts";
 
 /** Hermes's three approval modes, in plain words. */
 export const APPROVAL_CHOICES: { value: ApprovalMode; label: string; hint: string }[] = [
@@ -56,6 +56,19 @@ export const pageText = (page: number, total: number) => `Page ${page} of ${Math
 
 /** An add-on hit's button: Install, or a plain "Installed". */
 export const hitLabel = (hit: AddonHit) => (hit.installed ? "Installed" : "Install");
+
+/** One line about the computer-use driver, for the card in Settings > Add-ons. */
+export function driverText(driver: ComputerUseInfo["driver"]): string {
+	if (driver.problem) return `cua-driver needs attention: ${driver.problem}`;
+	if (!driver.installed) return "cua-driver is not installed";
+	return driver.version ? `cua-driver ${driver.version} is installed` : "cua-driver is installed";
+}
+
+/** Whether the card offers "Install cua-driver" (missing or broken). */
+export const driverNeedsInstall = (driver: ComputerUseInfo["driver"]) => !driver.installed;
+
+/** The last few progress lines of an install, oldest first. */
+export const progressTail = (lines: string[], count = 3) => lines.slice(-count);
 
 /** The message of a failed call, as one line. */
 export function errorText(error: unknown): string {

@@ -8,8 +8,14 @@ use std::collections::HashSet;
 use serde_json::Value;
 
 use super::protocol::{
-    AddonHit, AddonInfo, AddonPage, ApprovalMode, ModelChoice, ProviderInfo, TaskInfo,
+    AddonHit, AddonInfo, AddonPage, ApprovalMode, ComputerUseDriver, ModelChoice, ProviderInfo,
+    TaskInfo,
 };
+
+/// The toolset that lets Hermes use the computer; `hermes-acp` leaves it out.
+pub const COMPUTER_USE: &str = "computer_use";
+/// What Hermes uses for the agent link when `platform_toolsets.acp` isn't set.
+const ACP_DEFAULT: &str = "hermes-acp";
 
 /// How many rows one page of the skills hub or the MCP catalog shows.
 pub const PAGE_SIZE: usize = 20;
@@ -71,6 +77,85 @@ pub fn string_list(output: &str) -> Vec<String> {
             _ => None,
         })
         .unwrap_or_default()
+}
+
+/// The toolsets Hermes gives the agent link, from `config get platform_toolsets --json`: its
+/// `acp` list, or the default when there is none.
+pub fn acp_toolsets(output: &str) -> Vec<String> {
+    let list = parse_json(output)
+        .as_ref()
+        .and_then(|v| v.get("acp"))
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|i| i.as_str().map(str::to_string))
+                .collect::<Vec<_>>()
+        });
+    list.unwrap_or_else(|| vec![ACP_DEFAULT.to_string()])
+}
+
+pub fn computer_use_enabled(toolsets: &[String]) -> bool {
+    toolsets.iter().any(|t| t == COMPUTER_USE)
+}
+
+/// `toolsets` with `computer_use` added or removed; every other entry stays as it was.
+pub fn with_computer_use(toolsets: &[String], on: bool) -> Vec<String> {
+    let mut list: Vec<String> = toolsets
+        .iter()
+        .filter(|t| t.as_str() != COMPUTER_USE)
+        .cloned()
+        .collect();
+    if on {
+        list.push(COMPUTER_USE.to_string());
+    }
+    list
+}
+
+/// What `hermes computer-use status` printed (`success`: it exited 0) as the driver's state.
+pub fn computer_use_driver(output: &str, success: bool) -> ComputerUseDriver {
+    let line = output
+        .lines()
+        .map(str::trim)
+        .find(|l| l.starts_with("cua-driver:"))
+        .or_else(|| output.lines().map(str::trim).find(|l| !l.is_empty()));
+    let Some(line) = line else {
+        return ComputerUseDriver {
+            problem: (!success).then(|| "Hermes didn't report the driver's state".into()),
+            ..ComputerUseDriver::default()
+        };
+    };
+    let lower = line.to_lowercase();
+    let problem = |text: &str| ComputerUseDriver {
+        installed: false,
+        version: None,
+        problem: Some(text.to_string()),
+    };
+    if output.to_lowercase().contains("repair required") {
+        let repair = output
+            .lines()
+            .map(str::trim)
+            .find(|l| l.to_lowercase().contains("repair required"))
+            .unwrap_or(line);
+        return problem(&first_line(repair));
+    }
+    if lower.contains("not installed") {
+        return ComputerUseDriver::default();
+    }
+    if success && lower.contains("installed") {
+        let version = line.rfind('(').and_then(|open| {
+            let rest = &line[open + 1..];
+            rest.find(')')
+                .map(|close| rest[..close].trim().to_string())
+                .filter(|v| !v.is_empty())
+        });
+        return ComputerUseDriver {
+            installed: true,
+            version,
+            problem: None,
+        };
+    }
+    problem(&first_line(line))
 }
 
 /// `config get <key> --json` as a bool, `default` when it is not set.
@@ -554,5 +639,55 @@ mod tests {
         assert_eq!(page.items[1].identifier, "bare");
         let none = skills_page(&json!({}), &installed);
         assert_eq!((none.items.len(), none.page, none.total_pages), (0, 1, 1));
+    }
+
+    #[test]
+    fn the_acp_toolsets_default_and_edit() {
+        let default = acp_toolsets("{}");
+        assert_eq!(default, ["hermes-acp"]);
+        assert!(!computer_use_enabled(&default));
+        assert_eq!(acp_toolsets("not json"), ["hermes-acp"]);
+        let set = acp_toolsets(r#"{"cli": ["x"], "acp": ["hermes-acp", "web"]}"#);
+        assert_eq!(set, ["hermes-acp", "web"]);
+        let on = with_computer_use(&set, true);
+        assert_eq!(on, ["hermes-acp", "web", "computer_use"]);
+        assert!(computer_use_enabled(&on));
+        // Turning on twice adds it once; off keeps the rest.
+        assert_eq!(with_computer_use(&on, true), on);
+        assert_eq!(with_computer_use(&on, false), set);
+        assert_eq!(
+            with_computer_use(&default, true),
+            ["hermes-acp", "computer_use"]
+        );
+    }
+
+    #[test]
+    fn the_driver_status_is_read_from_hermes_text() {
+        let ok = computer_use_driver(
+            "cua-driver: installed at C:\\x\\cua-driver.exe (0.52.0)\n",
+            true,
+        );
+        assert!(ok.installed);
+        assert_eq!(ok.version.as_deref(), Some("0.52.0"));
+        assert_eq!(ok.problem, None);
+
+        let missing = computer_use_driver("cua-driver: not installed\n", false);
+        assert_eq!(missing, ComputerUseDriver::default());
+
+        let broken = computer_use_driver(
+            "cua-driver: installed at C:\\x (0.1)\nRepair required: the daemon is stale\n",
+            false,
+        );
+        assert!(!broken.installed);
+        assert_eq!(
+            broken.problem.as_deref(),
+            Some("Repair required: the daemon is stale")
+        );
+
+        let odd = computer_use_driver("Traceback boom\n", false);
+        assert!(!odd.installed);
+        assert_eq!(odd.problem.as_deref(), Some("Traceback boom"));
+        assert!(computer_use_driver("", false).problem.is_some());
+        assert_eq!(computer_use_driver("", true), ComputerUseDriver::default());
     }
 }

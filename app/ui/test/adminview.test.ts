@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { AddonHit, ProviderInfo, TaskInfo } from "../src/lib/protocol.ts";
-import { APPROVAL_CHOICES, errorText, hitLabel, modelChoices, nextRunText, pageText, providerOptions, taskLine } from "../src/lib/adminview.ts";
+import { APPROVAL_CHOICES, driverNeedsInstall, driverText, errorText, hitLabel, modelChoices, nextRunText, pageText, progressTail, providerOptions, taskLine } from "../src/lib/adminview.ts";
 
 const provider = (slug: string, authenticated: boolean, models: string[] = []): ProviderInfo => ({ slug, name: slug.toUpperCase(), authenticated, current: false, models });
 
@@ -55,4 +55,15 @@ test("an error shows as one line", () => {
 	expect(errorText(new Error("a\n  b"))).toBe("a b");
 	expect(errorText("Hermes took too long to answer")).toBe("Hermes took too long to answer");
 	expect(errorText("")).toBe("Something went wrong.");
+});
+
+test("the computer-use driver reads in plain words", () => {
+	expect(driverText({ installed: true, version: "0.52.0", problem: null })).toBe("cua-driver 0.52.0 is installed");
+	expect(driverText({ installed: true, version: null, problem: null })).toBe("cua-driver is installed");
+	expect(driverText({ installed: false, version: null, problem: null })).toBe("cua-driver is not installed");
+	expect(driverText({ installed: false, version: null, problem: "Repair required" })).toBe("cua-driver needs attention: Repair required");
+	expect(driverNeedsInstall({ installed: false, version: null, problem: "x" })).toBe(true);
+	expect(driverNeedsInstall({ installed: true, version: "1", problem: null })).toBe(false);
+	expect(progressTail(["a", "b", "c", "d", "e"])).toEqual(["c", "d", "e"]);
+	expect(progressTail(["a"])).toEqual(["a"]);
 });

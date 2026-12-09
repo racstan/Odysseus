@@ -137,6 +137,17 @@ export interface ProviderInfo {
 	models: string[];
 }
 
+/** The `computer_use` answer. */
+export interface ComputerUseInfo {
+	on: boolean;
+	driver: {
+		installed: boolean;
+		version: string | null;
+		/** Why the driver can't be used when it is neither plainly installed nor plainly missing. */
+		problem: string | null;
+	};
+}
+
 /** The `hermes_settings` answer. */
 export interface HermesSettings {
 	model: ModelChoice;
@@ -242,6 +253,18 @@ export type Command =
 	| { type: "memory_set"; on: boolean }
 	/** When Hermes asks before running something. */
 	| { type: "approvals_set"; mode: ApprovalMode }
+	/**
+	 * Result data: ComputerUseInfo. Whether Hermes may use the computer (its `computer_use`
+	 * toolset) and the state of its driver.
+	 */
+	| { type: "computer_use" }
+	/** Turns the toolset on or off; like memory_set it reloads Hermes. */
+	| { type: "computer_use_set"; on: boolean }
+	/**
+	 * Hermes installs its driver (can take minutes). Each line it prints arrives as an
+	 * `install_progress` Event; the result data is the new ComputerUseInfo. One at a time.
+	 */
+	| { type: "computer_use_install" }
 	/** Result data: TaskInfo[], including paused ones. */
 	| { type: "tasks_list" }
 	| { type: "task_set"; id: string; action: "pause" | "resume" | "remove" }
@@ -274,7 +297,10 @@ export type Event =
 	/** Reasoning text (ACP agent_thought_chunk): only for the bar's faint thinking preview. */
 	| { type: "thinking_delta"; id: string; delta: string }
 	| { type: "tool_start"; id: string; toolCallId: string; name: string; summary: string }
-	| { type: "tool_end"; id: string; toolCallId: string; ok: boolean; summary: string }
+	/** `image`: a small screenshot of what Hermes saw (computer use), a `data:image/png` URL. */
+	| { type: "tool_end"; id: string; toolCallId: string; ok: boolean; summary: string; image?: string }
+	/** One line Hermes printed while installing the computer-use driver. */
+	| { type: "install_progress"; line: string }
 	| { type: "reply_end"; id: string; text: string; aborted: boolean }
 	/** ACP usage_update. */
 	| { type: "context"; tokens: number; contextWindow: number; percent: number }

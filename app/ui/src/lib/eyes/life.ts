@@ -6,7 +6,7 @@
 /** A gesture the face can make now and then. */
 export type Gesture = "wander" | "squint" | "blink" | "sway" | "brow" | "mouth" | "nod" | "lean" | "glance-up" | "peek";
 
-export type LifeState = "thinking" | "working" | "listening" | "speaking" | "drawing";
+export type LifeState = "thinking" | "working" | "listening" | "speaking" | "drawing" | "operating";
 
 export interface Profile {
 	/** Gap between gestures, ms: `[min, min + span]`, before the speed and jitter. */
@@ -42,6 +42,13 @@ export const PROFILES: Record<LifeState, Profile> = {
 		gestures: [["nod", 5], ["brow", 3], ["blink", 3], ["sway", 2], ["mouth", 1]],
 		breath: { low: 0.92, ms: 2200 },
 	},
+	// Operating (using the computer): watches the screen: quick looks, short blinks, a squint, the
+	// odd nod, no mouth play.
+	operating: {
+		gap: [700, 1300],
+		gestures: [["peek", 4], ["blink", 2], ["squint", 2], ["nod", 2], ["brow", 1]],
+		breath: { low: 0.88, ms: 2100 },
+	},
 	// Drawing: concentrates: squints at the page, tiny glances, tongue-side mouth shift.
 	drawing: {
 		gap: [1000, 1800],
@@ -53,7 +60,7 @@ export const PROFILES: Record<LifeState, Profile> = {
 /** The life state for an eye look; `working` marks a tool run. Null: no life of its own. */
 export function lifeState(expression: string, working: boolean): LifeState | null {
 	if (expression === "thinking") return working ? "working" : "thinking";
-	if (expression === "listening" || expression === "speaking" || expression === "drawing") return expression;
+	if (expression === "listening" || expression === "speaking" || expression === "drawing" || expression === "operating") return expression;
 	return null;
 }
 

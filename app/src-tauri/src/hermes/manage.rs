@@ -8,8 +8,8 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
-use super::admin::{self, cli, Ctx, Gateway, LONG, QUICK};
-use super::protocol::{AddonKind, Command, HermesSettings};
+use super::admin::{self, cli, cli_status, cli_stream, Ctx, Gateway, LONG, QUICK};
+use super::protocol::{AddonKind, Command, ComputerUseDriver, ComputerUseInfo, HermesSettings};
 use super::rows;
 
 /// What an admin command needs: Hermes's two doors.
@@ -113,6 +113,13 @@ impl Admin<'_> {
                     .await?;
                 Ok(Value::Null)
             }
+            Command::ComputerUse => self.computer_use().await,
+            Command::ComputerUseSet { on } => {
+                let current = self.computer_use_toolsets().await;
+                let list = rows::with_computer_use(&current, *on);
+                self.config_set_list("platform_toolsets.acp", &list).await?;
+                Ok(Value::Null)
+            }
             Command::TasksList => {
                 let result = self
                     .rpc(
@@ -159,6 +166,34 @@ impl Admin<'_> {
             }
             _ => Err("Not a Settings command".into()),
         }
+    }
+
+    async fn computer_use_toolsets(&self) -> Vec<String> {
+        let out = self.config_json("platform_toolsets").await;
+        rows::acp_toolsets(out.as_deref().unwrap_or(""))
+    }
+
+    async fn computer_use_driver(&self) -> Result<ComputerUseDriver, String> {
+        let (success, text) = cli_status(self.ctx, &["computer-use", "status"]).await?;
+        Ok(rows::computer_use_driver(&text, success))
+    }
+
+    async fn computer_use(&self) -> Result<Value, String> {
+        let (toolsets, driver) =
+            tokio::join!(self.computer_use_toolsets(), self.computer_use_driver());
+        to_value(&ComputerUseInfo {
+            on: rows::computer_use_enabled(&toolsets),
+            driver: driver?,
+        })
+    }
+
+    /// Hermes installs the driver, each line it prints going to `on_line`; then the new state.
+    pub async fn computer_use_install(
+        &self,
+        on_line: &mut (dyn FnMut(&str) + Send),
+    ) -> Result<Value, String> {
+        cli_stream(self.ctx, &["computer-use", "install"], on_line).await?;
+        self.computer_use().await
     }
 
     async fn settings(&self) -> Result<Value, String> {

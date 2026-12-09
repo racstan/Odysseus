@@ -1,6 +1,6 @@
 // Settings > Model, Tasks and Add-ons: typed calls to the shell's admin bridge, which asks Hermes
 // itself (docs/ARCHITECTURE.md, "Settings"). The display helpers are in adminview.ts.
-import type { AddonInfo, AddonKind, AddonPage, ApprovalMode, HermesSettings, TaskInfo } from "./protocol.ts";
+import type { AddonInfo, AddonKind, AddonPage, ApprovalMode, ComputerUseInfo, HermesSettings, TaskInfo } from "./protocol.ts";
 import { shell } from "./shell.ts";
 
 export const admin = {
@@ -10,6 +10,10 @@ export const admin = {
 	signIn: (provider: string) => shell.call<void>({ type: "sign_in", provider }),
 	setMemory: (on: boolean) => shell.call<void>({ type: "memory_set", on }),
 	setApprovals: (mode: ApprovalMode) => shell.call<void>({ type: "approvals_set", mode }),
+	computerUse: () => shell.call<ComputerUseInfo>({ type: "computer_use" }),
+	setComputerUse: (on: boolean) => shell.call<void>({ type: "computer_use_set", on }),
+	/** Resolves with the driver's new state; the lines Hermes prints arrive as `install_progress` events. */
+	installDriver: () => shell.call<ComputerUseInfo>({ type: "computer_use_install" }),
 	tasks: () => shell.call<TaskInfo[]>({ type: "tasks_list" }),
 	setTask: (id: string, action: "pause" | "resume" | "remove") => shell.call<void>({ type: "task_set", id, action }),
 	addons: (kind: AddonKind) => shell.call<AddonInfo[]>({ type: "addons_list", kind }),

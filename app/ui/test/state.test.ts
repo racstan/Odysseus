@@ -170,3 +170,30 @@ test("a message sent while a reply runs steers it: the reply keeps its id", asyn
 	expect(app.reply?.done).toBe(true);
 	expect(app.busy).toBe(false);
 });
+
+test("a computer-use step puts the eyes in operating, shows its screenshot, and the end of the reply clears it", async () => {
+	const app = await ready();
+	app.reply = { id: "p1", kind: "prompt", text: "", done: false, aborted: false, tools: [] };
+	hermes({ type: "tool_start", id: "p1", toolCallId: "c1", name: "terminal", summary: "dir" });
+	expect(app.eyes.activity).toBe("thinking");
+	hermes({ type: "tool_start", id: "p1", toolCallId: "c2", name: "computer_use", summary: "capture" });
+	expect(app.eyes.activity).toBe("operating");
+	hermes({ type: "tool_end", id: "p1", toolCallId: "c2", ok: true, summary: "", image: "data:image/png;base64,AAAA" });
+	expect(app.reply?.tools[1]?.image).toBe("data:image/png;base64,AAAA");
+	expect(app.reply?.tools[1]?.summary).toBe("capture");
+	// Between steps Hermes is thinking again.
+	hermes({ type: "thinking", id: "p1" });
+	expect(app.eyes.activity).toBe("thinking");
+	hermes({ type: "tool_start", id: "p1", toolCallId: "c3", name: "computer_use", summary: "click [1, 2]" });
+	hermes({ type: "reply_end", id: "p1", text: "", aborted: true });
+	expect(app.eyes.activity).toBe("idle");
+});
+
+test("Hermes going away while it uses the computer clears the eyes", async () => {
+	const app = await ready();
+	app.reply = { id: "p1", kind: "prompt", text: "", done: false, aborted: false, tools: [] };
+	hermes({ type: "tool_start", id: "p1", toolCallId: "c1", name: "computer_use", summary: "capture" });
+	expect(app.eyes.activity).toBe("operating");
+	hermes({ type: "status", state: "failed", message: "boom", retryInMs: null });
+	expect(app.eyes.activity).toBe("idle");
+});

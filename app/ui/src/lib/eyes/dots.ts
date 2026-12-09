@@ -75,11 +75,11 @@ export interface Field {
 	eyes?: number;
 }
 
-export type DotLoop = "listening" | "thinking" | "speaking" | "drawing" | "steam";
+export type DotLoop = "listening" | "thinking" | "speaking" | "drawing" | "operating" | "steam";
 export type DotBurst = "happy" | "hearts" | "surprised" | "sad" | "error" | "cleared" | "level" | "calm" | "hover" | "puff" | "laugh" | "sparkle" | "swirl";
 
 export function dotLoopFor(state: EyeState): DotLoop | null {
-	return state === "listening" || state === "thinking" || state === "speaking" || state === "drawing" ? state : null;
+	return state === "listening" || state === "thinking" || state === "speaking" || state === "drawing" || state === "operating" ? state : null;
 }
 
 /** The burst when the eyes change to a state, if any. */
@@ -227,6 +227,20 @@ export function loopField(kind: DotLoop, ax: number, ay: number, t: number, f: F
 			const head = -6 - phase * f.half * 1.9;
 			const tail = ay - head;
 			return tail >= 0 && tail < 16 ? clamp((1 - tail / 16) * (1 - phase * 0.7) * 0.9 * (0.4 + 0.6 * f.strength)) : 0;
+		}
+		// Using the computer: a bright column of dots sweeps along the bar and back, like a scan
+		// line over a screen, with a fading trail behind it.
+		case "operating": {
+			const start = (f.eyes ?? f.half) + 8;
+			const end = f.length - 8;
+			if (end <= start) return 0;
+			const p = (t % 2.4) / 2.4;
+			const head = start + (end - start) * (p < 0.5 ? p * 2 : 2 - p * 2);
+			const dir = p < 0.5 ? 1 : -1;
+			const behind = (head - ax) * dir;
+			if (ax < start || behind < -PITCH || behind > 22) return 0;
+			if (Math.abs(ay) > f.half - 6) return 0;
+			return clamp(behind < 0 ? 0.5 : (1 - behind / 22) * (0.55 + 0.45 * hash(Math.round(ay / PITCH), 3)));
 		}
 		// Drawing a visual: bars of dots rise from the bottom one after another along the bar, like
 		// a chart being plotted, hold a moment, then fade, every 3 s.

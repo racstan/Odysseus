@@ -117,6 +117,16 @@ pub enum Event {
         tool_call_id: String,
         ok: bool,
         summary: String,
+        /// A small screenshot of what Hermes saw (a `data:image/png;base64,` URL).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        image: Option<String>,
+        /// Where Hermes saved that screenshot; the shell turns it into `image` before sending.
+        #[serde(skip)]
+        image_path: Option<String>,
+    },
+    /// One line Hermes printed while installing the computer-use driver.
+    InstallProgress {
+        line: String,
     },
     ReplyEnd {
         id: String,
@@ -228,6 +238,11 @@ pub enum Command {
     ApprovalsSet {
         mode: ApprovalMode,
     },
+    ComputerUse,
+    ComputerUseSet {
+        on: bool,
+    },
+    ComputerUseInstall,
     TasksList,
     TaskSet {
         id: String,
@@ -269,6 +284,9 @@ impl Command {
                 | Command::SignIn { .. }
                 | Command::MemorySet { .. }
                 | Command::ApprovalsSet { .. }
+                | Command::ComputerUse
+                | Command::ComputerUseSet { .. }
+                | Command::ComputerUseInstall
                 | Command::TasksList
                 | Command::TaskSet { .. }
                 | Command::AddonsList { .. }
@@ -286,6 +304,8 @@ impl Command {
                 self,
                 Command::HermesSettings
                     | Command::TasksList
+                    | Command::ComputerUse
+                    | Command::ComputerUseInstall
                     | Command::AddonsList { .. }
                     | Command::AddonBrowse { .. }
                     | Command::SignIn { .. }
@@ -306,6 +326,23 @@ impl Command {
                 Command::Restart | Command::CredentialsOffer | Command::CredentialsCopy
             ))
     }
+}
+
+/// The computer-use driver (`cua-driver`) as Hermes reports it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ComputerUseDriver {
+    pub installed: bool,
+    pub version: Option<String>,
+    /// Why it can't be used when it is neither plainly installed nor plainly missing.
+    pub problem: Option<String>,
+}
+
+/// The answer to `computer_use` / `computer_use_install`: whether Hermes may use the computer
+/// and the state of its driver.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ComputerUseInfo {
+    pub on: bool,
+    pub driver: ComputerUseDriver,
 }
 
 /// When Hermes asks before running something (`approvals.mode`).
@@ -717,5 +754,45 @@ mod tests {
         let answer: Answer =
             serde_json::from_value(json!({ "requestId": "r", "optionId": null })).unwrap();
         assert_eq!(answer.option_id, None);
+    }
+}
+
+#[cfg(test)]
+mod computer_use_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn computer_use_commands_are_admin_and_only_the_switch_reloads() {
+        let ask: Command = serde_json::from_value(json!({ "type": "computer_use" })).unwrap();
+        let set: Command =
+            serde_json::from_value(json!({ "type": "computer_use_set", "on": true })).unwrap();
+        let install: Command =
+            serde_json::from_value(json!({ "type": "computer_use_install" })).unwrap();
+        assert!(ask.is_admin() && !ask.changes_settings() && !ask.needs_link());
+        assert!(set.changes_settings() && set.needs_reload());
+        assert!(install.is_admin() && !install.changes_settings());
+    }
+
+    #[test]
+    fn a_tool_end_carries_its_picture_but_never_its_path() {
+        let event = Event::ToolEnd {
+            id: "p".into(),
+            tool_call_id: "c".into(),
+            ok: true,
+            summary: String::new(),
+            image: Some("data:image/png;base64,AA".into()),
+            image_path: Some("C:\\secret.png".into()),
+        };
+        assert_eq!(
+            serde_json::to_value(&event).unwrap(),
+            json!({ "type": "tool_end", "id": "p", "toolCallId": "c", "ok": true, "summary": "",
+                    "image": "data:image/png;base64,AA" })
+        );
+        let line = Event::InstallProgress { line: "x".into() };
+        assert_eq!(
+            serde_json::to_value(&line).unwrap(),
+            json!({ "type": "install_progress", "line": "x" })
+        );
     }
 }

@@ -577,7 +577,7 @@ fn to_info(m: &tauri::Monitor) -> MonitorInfo {
     }
 }
 
-fn handle(window: &WebviewWindow) -> Option<crate::platform::WindowHandle> {
+pub(crate) fn handle(window: &WebviewWindow) -> Option<crate::platform::WindowHandle> {
     #[cfg(windows)]
     {
         window

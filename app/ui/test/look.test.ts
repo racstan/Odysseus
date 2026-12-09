@@ -53,7 +53,7 @@ describe("lidFor", () => {
 });
 
 describe("lookFor", () => {
-	const states: EyeState[] = ["idle", "listening", "thinking", "speaking", "happy", "hearts", "sad", "surprised", "pondering", "error", "cleared", "sleeping", "drawing"];
+	const states: EyeState[] = ["idle", "listening", "thinking", "speaking", "happy", "hearts", "sad", "surprised", "pondering", "error", "cleared", "sleeping", "drawing", "operating"];
 	test("state colours from the spec take over from the tint", () => {
 		expect(lookFor("listening", TINTS.max).colour).toBe("#4CFFE3");
 		expect(lookFor("thinking", TINTS.max).colour).toBe("#FFD56A");
@@ -67,10 +67,10 @@ describe("lookFor", () => {
 	test("medium is the spec's cyan", () => {
 		expect(TINTS.medium).toBe("#5EF6F0");
 	});
-	test("only listening, speaking and drawing loop", () => {
+	test("only listening, speaking, drawing and operating loop", () => {
 		for (const s of states) {
 			const loop = lookFor(s, TINTS.medium).loop;
-			expect(loop === "none").toBe(s !== "listening" && s !== "speaking" && s !== "drawing");
+			expect(loop === "none").toBe(s !== "listening" && s !== "speaking" && s !== "drawing" && s !== "operating");
 		}
 	});
 	test("drawing: one eye grows like a magnifier and the pair plots", () => {
@@ -78,6 +78,12 @@ describe("lookFor", () => {
 		expect(look.loop).toBe("plot");
 		const [left, right] = look.scales ?? [1, 1];
 		expect(right).toBeGreaterThan(left);
+	});
+	test("operating: focused eyes scan the screen, in their own colour", () => {
+		const look = lookFor("operating", TINTS.medium);
+		expect(look.loop).toBe("scan");
+		expect(look.colour).toBe("#7CC8FF");
+		expect(look.open).toBeLessThan(1);
 	});
 	test("every state looks different", () => {
 		const keys = states.map((s) => JSON.stringify(lookFor(s, TINTS.medium)));
@@ -162,7 +168,7 @@ describe("the everyday emotions", () => {
 		for (const s of [...MOOD_LOOKS, ...SHAKE_STATES, "idle", "hover", "squint", "sleeping"] as const) expect(lookFor(s, red).colour, s).toBe(red);
 	});
 	test("only activity has a signal colour of its own", () => {
-		for (const s of ["listening", "thinking", "speaking", "error", "cleared", "drawing"] as const) expect(lookFor(s, "#FF3030").colour).not.toBe("#FF3030");
+		for (const s of ["listening", "thinking", "speaking", "error", "cleared", "drawing", "operating"] as const) expect(lookFor(s, "#FF3030").colour).not.toBe("#FF3030");
 	});
 });
 

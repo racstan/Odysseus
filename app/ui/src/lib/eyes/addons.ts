@@ -116,6 +116,8 @@ export function browPose(expression: EyeState, shape: LashShape, side = 0): { dy
 			return { dy: 5, angle: -4 };
 		case "drawing":
 			return side === 1 ? { dy: -1, angle: -3 } : { dy: 2, angle: 3 };
+		case "operating":
+			return { dy: 1.5, angle: side === 1 ? 2 : -2 };
 		default:
 			return { dy: 0, angle: 0 };
 	}

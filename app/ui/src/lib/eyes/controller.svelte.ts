@@ -14,7 +14,7 @@ import { BIG_SACCADE, blinkGap, blinkKind, distance, gazeToward, type Vec } from
 import { pickVariant } from "./life.ts";
 import { afterReply, type EyeState, HeartsGate, isTired, type MoodLook, moodLook, shakeLook } from "./look.ts";
 
-export type Activity = "idle" | "listening" | "thinking" | "speaking" | "drawing" | "error";
+export type Activity = "idle" | "listening" | "thinking" | "speaking" | "drawing" | "operating" | "error";
 type Transient = MoodLook | "cleared" | "squint";
 /** A point in window px. */
 export type Point = { x: number; y: number };

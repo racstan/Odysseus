@@ -46,6 +46,7 @@ const POSES: Record<EyeState, Partial<MouthPose>> = {
 	thinking: { smile: -0.05, wave: 0.5, width: 0.6, skew: 0.2, dx: 2 },
 	speaking: { smile: 0.3, open: 0.45, width: 0.72, round: 0.4, talk: true },
 	drawing: { smile: 0.2, open: 0.12, width: 0.42, skew: 0.5, dx: 2, tongue: true },
+	operating: { smile: 0, width: 0.5, skew: 0.15, dx: 1 },
 	happy: { smile: 1, open: 0.32, width: 1 },
 	hearts: { smile: 0.9, open: 0.14, width: 0.9 },
 	sad: { smile: -0.85, width: 0.72 },

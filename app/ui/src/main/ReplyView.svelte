@@ -5,6 +5,7 @@
 	import Reasoning from "./Reasoning.svelte";
 	import Working from "./Working.svelte";
 	import type { MainState, Reply } from "./state.svelte.ts";
+	import { toolVerb } from "./tools.ts";
 
 	let { app, reply }: { app: MainState; reply: Reply } = $props();
 
@@ -47,11 +48,12 @@
 	{#each reply.tools as tool (tool.toolCallId)}
 		<details class="tool way-{toolWay(tool.toolCallId)}" class:failed={tool.ok === false} class:running={tool.ok === null}>
 			<summary title={tool.summary}>
-				<span class="verb" class:shimmer={tool.ok === null && !asking}>{tool.ok === null ? (asking ? "Wants to run" : "Running") : tool.ok ? "Ran" : "Failed"} {tool.name}</span>
+				<span class="verb" class:shimmer={tool.ok === null && !asking}>{toolVerb(tool.name, tool.ok, asking)}</span>
 				<span class="arg mono">{tool.summary}</span>
 			</summary>
 			<pre>{tool.summary}</pre>
 		</details>
+		{#if tool.image}<img class="shot" src={tool.image} alt="What Hermes saw on the screen" />{/if}
 	{/each}
 
 	{#if showWorking}
@@ -158,6 +160,14 @@
 		color: var(--muted);
 	}
 	/* A tool call: what it did, then the command in a mono chip. Click for the whole command. */
+	.shot {
+		display: block;
+		max-width: min(320px, 100%);
+		height: auto;
+		margin: 2px 0 6px;
+		border-radius: 8px;
+		border: 1px solid rgba(127, 127, 127, 0.3);
+	}
 	.tool {
 		min-width: 0;
 		max-width: 100%;
