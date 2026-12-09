@@ -678,7 +678,7 @@
 						<div class="row">
 							<div class="label">
 								<span class="title">Thinking</span>
-								<span class="desc">How hard Hermes thinks before it answers, in new threads. The bar's level changes the current one.</span>
+								<span class="desc">How hard Hermes thinks before it answers: new threads start here, and the current one follows when it is idle.</span>
 							</div>
 							<Select label="Thinking" options={THINKING_CHOICES.map((level) => ({ value: level, label: level }))} value={hs.thinking} disabled={working > 0} onchange={(level) => change(() => admin.setThinkingDefault(level), loadModel)} />
 						</div>

@@ -32,7 +32,7 @@ const engine = (page, event) => page.evaluate((e) => window.__odysseusMock.herme
 const cases = [
 	{ name: "pill", path: "/", ready: "role=button[name='Open Odysseus']" },
 	{ name: "pill-full-context", path: "/?ctx=0.95&thinking=high", ready: "role=button[name='Open Odysseus']" },
-	{ name: "bar", path: "/", ready: "text=23% ctx", prepare: summon },
+	{ name: "bar", path: "/", ready: "text=23%", prepare: summon },
 	{
 		name: "reply",
 		path: "/",
@@ -57,7 +57,7 @@ const cases = [
 			await page.waitForTimeout(400);
 		},
 	},
-	{ name: "bar-large", path: "/?size=large", ready: "text=23% ctx", prepare: summon },
+	{ name: "bar-large", path: "/?size=large", ready: "text=23%", prepare: summon },
 	{
 		name: "pill-update",
 		path: "/?update=1",
