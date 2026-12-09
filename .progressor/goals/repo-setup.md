@@ -56,14 +56,19 @@
   - finished: 2026-12-09T09:34:14.986Z
   - added: 2026-12-09T09:29:14.480Z by AI
   - updated: 2026-12-09T09:34:16.005Z by AI
-- [/] Verify and publish on GitHub ^t5
+- [x] Verify and publish on GitHub ^t5
   - summary: UI build, cargo check, grep for leftovers, create public repo racstan/Achilles, check the Actions run.
   - code: `.`
+  - commits: 9a000d5
+  - branch: main
+  - tests: UI check 0 errors, 270 UI tests, 243 shell tests, clippy clean, CI green
+  - uncommitted: yes
   - estimate: 45m
-  - timing since: 2026-12-09T09:34:14.986Z
+  - time spent: 16m
   - started: 2026-12-09T09:34:14.986Z
+  - finished: 2026-12-09T09:50:36.151Z
   - added: 2026-12-09T09:29:14.480Z by AI
-  - updated: 2026-12-09T09:34:14.987Z by AI
+  - updated: 2026-12-09T09:50:36.314Z by AI
 
 ## Decisions
 
@@ -71,3 +76,8 @@
   - added: 2026-12-09T09:34:16.010Z by AI
 - UI message types moved from engine/src/protocol.ts to app/ui/src/lib/protocol.ts until Goal 2 replaces them. ^c2
   - added: 2026-12-09T09:34:16.015Z by AI
+
+## Hand tests
+
+- [ ] Install or run Achilles next to Winku: both start, Achilles keeps its data in %APPDATA%\achilles, and note which hotkeys clash. ^h1
+  - added: 2026-12-09T09:50:36.363Z by AI
