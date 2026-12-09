@@ -707,7 +707,7 @@
 						<div class="row">
 							<div class="label">
 								<span class="title">Computer use</span>
-								<span class="desc">Let Hermes look at your screen and click and type for you. It asks before it acts, and Odysseus hides itself from what Hermes sees while it works.</span>
+								<span class="desc">Let Hermes look at your screen and click and type for you. Hermes asks before it clicks or types unless Permission prompts is set to Never ask, and Odysseus hides itself from what Hermes sees while it works.</span>
 							</div>
 							<div class="inline end"><Switch label="Computer use" checked={computer.on} disabled={working > 0} onchange={(on) => change(() => admin.setComputerUse(on), loadComputer)} /></div>
 						</div>
