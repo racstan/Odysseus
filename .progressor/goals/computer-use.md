@@ -1,0 +1,118 @@
+# Hermes uses the computer
+
+## Tasks
+
+- [x] Read Hermes's computer use ^t1
+  - summary: Hermes computer use runs on Windows via cua-driver (already installed, 0.52.0). On for ACP = computer_use added to platform_toolsets.acp; approvals arrive as ACP request_permission; ACP sends text only, with the saved screenshot path in the step text.
+  - code: `C:/Programming/hermes-agent/tools/computer_use/`
+  - code: `C:/Programming/hermes-agent/plugins/computer_use/`
+  - branch: main
+  - estimate: 45m
+  - time spent: 3m
+  - started: 2026-12-09T13:25:46.789Z
+  - finished: 2026-12-09T13:28:39.247Z
+  - added: 2026-12-09T13:25:43.987Z by AI
+  - updated: 2026-12-09T13:28:39.398Z by AI
+- [x] Computer use switch and install ^t2
+  - summary: Add-ons page switch that turns the computer-use toolset on/off, and a button running hermes computer-use install with progress and errors.
+  - code: `app/src-tauri/src/hermes/`
+  - code: `app/ui/src/lib/settings/`
+  - code: `app/src-tauri/src/hermes/manage.rs`
+  - code: `app/src-tauri/src/hermes/admin.rs`
+  - code: `app/src-tauri/src/hermes/rows.rs`
+  - code: `app/ui/src/settings/App.svelte`
+  - helper: Sonnet
+  - commits: d86b92a 3d14b6c
+  - branch: main
+  - tests: 268 UI, 181 shell passed
+  - estimate: 2h
+  - time spent: 15m
+  - started: 2026-12-09T13:28:39.247Z
+  - finished: 2026-12-09T13:43:44.687Z
+  - added: 2026-12-09T13:25:43.987Z by AI
+  - updated: 2026-12-09T13:43:44.876Z by AI
+- [x] Show computer actions while Hermes acts ^t3
+  - summary: Eyes state, steps and screenshot thumbnails in the bubble, cancel, approvals in the bar, keep Odysseus windows out of the way if possible.
+  - code: `app/ui/src/lib/`
+  - code: `app/src-tauri/src/hermes/`
+  - code: `app/src-tauri/src/hermes/shot.rs`
+  - code: `app/src-tauri/src/hermes/mod.rs`
+  - code: `app/src-tauri/src/platform/windows.rs`
+  - code: `app/ui/src/lib/eyes/`
+  - code: `app/ui/src/main/state.svelte.ts`
+  - code: `app/ui/src/main/ReplyView.svelte`
+  - branch: main
+  - tests: 268 UI, 181 shell passed
+  - estimate: 2h
+  - finished: 2026-12-09T13:43:44.687Z
+  - added: 2026-12-09T13:25:43.987Z by AI
+  - updated: 2026-12-09T13:43:44.991Z by AI
+- [x] Docs ^t4
+  - summary: Document computer use.
+  - code: `docs/ARCHITECTURE.md`
+  - code: `docs/SPEC.md`
+  - code: `docs/USING.md`
+  - code: `CHANGELOG.md`
+  - code: `GLOSSARY.md`
+  - commits: c5e056f
+  - branch: main
+  - estimate: 30m
+  - started: 2026-12-09T13:43:44.688Z
+  - finished: 2026-12-09T13:44:11.834Z
+  - added: 2026-12-09T13:25:43.987Z by AI
+  - updated: 2026-12-09T13:44:11.985Z by AI
+- [x] Check, run and merge ^t5
+  - summary: Tests, clippy, fmt, real-app run on DISPLAY2, merge, push, CI.
+  - code: `app/src-tauri/src/hermes/translate.rs`
+  - code: `app/ui/src/settings/App.svelte`
+  - commits: 3984b26
+  - branch: main
+  - tests: 268 UI, 182 shell passed; clippy, fmt clean; CI green
+  - estimate: 1h 30m
+  - time spent: 16m
+  - started: 2026-12-09T13:44:11.835Z
+  - finished: 2026-12-09T14:00:10.856Z
+  - added: 2026-12-09T13:25:43.987Z by AI
+  - updated: 2026-12-09T14:00:11.026Z by AI
+
+## Decisions
+
+- Computer use is switched on by adding computer_use to Hermes's platform_toolsets.acp list (hermes-acp leaves it out); off removes it. ^c1
+  - added: 2026-12-09T13:28:39.402Z by AI
+- Screenshot thumbnails come from the path Hermes prints in the step text ('shareable screenshot saved to ...' under the Hermes home cache), since ACP sends no image content. ^c2
+  - added: 2026-12-09T13:28:39.405Z by AI
+- Odysseus windows are kept out of Hermes's screenshots with Windows exclude-from-capture while a computer_use step runs (no Hermes hook exists; tool events drive it). cua-driver clicks in the background, so nothing needs moving. ^c3
+  - added: 2026-12-09T13:28:39.408Z by AI
+
+## Hand tests
+
+- [x] Settings > Add-ons: turn Computer use on, then off. The card shows "cua-driver 0.52.0 is installed", and Hermes's platform_toolsets.acp becomes ["hermes-acp","computer_use"] and then ["hermes-acp"] again after Hermes reloads. ^h1
+  - task: ^t2
+  - note: In the dev app on DISPLAY2: the switch wrote acp ["hermes-acp","computer_use"], Hermes reloaded, the card read it back as on; switching off wrote ["hermes-acp"].
+  - by: AI
+  - marked: 2026-12-09T13:58:16.358Z
+  - seen: yes
+  - added: 2026-12-09T13:58:09.525Z by AI
+  - updated: 2026-12-09T13:58:16.359Z by AI
+- [-] With Computer use on, ask in the bar: "open Notepad and type Hello from Hermes, don't save". Check: the eyes take the light-blue focused computer-use look; each step shows in the bubble as "Using the computer <action>" with a small screenshot under capture steps; Hermes's approval for clicking/typing shows in the bubble; Notepad gets the line. ^h2
+  - task: ^t3
+  - note: Typing into the bar needs Multimouse's Keyboard (beta), which is off; auto-approving Hermes's real desktop actions from a script was refused. Needs the Developer.
+  - by: AI
+  - marked: 2026-12-09T13:58:16.442Z
+  - seen: yes
+  - added: 2026-12-09T13:58:09.570Z by AI
+  - updated: 2026-12-09T13:58:16.442Z by AI
+- [ ] While Hermes is using the computer, press Esc: the reply stops at once and the eyes go back to rest. Also check that the screenshot thumbnail Hermes took does not show the Odysseus bar or bubble (they are hidden from capture while it works). ^h3
+  - task: ^t3
+  - added: 2026-12-09T13:58:09.611Z by AI
+- [ ] On a computer without cua-driver (or a fresh Hermes home), Settings > Add-ons shows "cua-driver is not installed" and an Install cua-driver button; press it and watch Hermes's progress lines, then the card says it is installed (or shows Hermes's error inline). ^h4
+  - task: ^t2
+  - added: 2026-12-09T13:58:09.648Z by AI
+- [x] Hermes's computer use works on this Windows machine through hermes-acp with Odysseus's Hermes home: asked for one screenshot, it took a full-screen capture via cua-driver and named the saved file in the step text. ^h5
+  - task: ^t1
+  - note: Drove hermes-acp directly over ACP (prompts answered deny, no clicks or typing): capture mode=vision 1920x1080 via cua-driver 0.52.0; text had "shareable screenshot saved to ...cache\images\computer_use_<hex>.png". That text is now a unit test. Screenshot file deleted afterwards.
+  - by: AI
+  - marked: 2026-12-09T13:58:16.408Z
+  - seen: yes
+  - added: 2026-12-09T13:58:09.684Z by AI
+  - updated: 2026-12-09T13:58:16.409Z by AI
