@@ -27,3 +27,8 @@
   - estimate: 6h
   - updated from: Winku-main at 2026-12-09T13:23:11.900Z
   - added: 2026-12-09T13:23:11.906Z by AI
+- [/] [Fixes from first real use](goals/first-use-fixes.md) ^first-use-fixes
+  - outcome: The five bugs found when 1.0.0 was first used by hand are fixed or explained.
+  - waiting on: hand tests
+  - added: 2026-12-09T14:57:06.251Z by AI
+  - updated: 2026-12-09T15:08:35.149Z by AI

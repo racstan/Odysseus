@@ -166,3 +166,10 @@
   - added: 2026-12-09T10:06:41.655Z by AI
 - Product renamed Achilles -> Odysseus (repo racstan/Odysseus, identifier com.racstan.odysseus, data %APPDATA%\odysseus, Hermes home %APPDATA%\odysseus\hermes). The rename commit goes right after helper phase 1 is merged and before the phase 2 ACP bridge. ^c6
   - added: 2026-12-09T10:11:13.343Z by AI
+
+## Notes
+
+- [x] Found in the installed app 2026-12-09: (1) the thinking chip cycles the level on click but doesn't redraw until Odysseus restarts; (2) a thread keeps the thinking level it started with, so changing agent.reasoning_effort in config doesn't reach the open thread; (3) a mouse click on the eyes doesn't open the bar (only the accessibility invoke does); (4) Settings > Actions shows Ctrl+Alt+1 while the real keys use the Ctrl+Alt+Shift leader; (5) the first Odysseus window opens on the main monitor, not where Winku sits. ^n1
+  - updated from: Winku-main at 2026-12-09T14:53:49.462Z
+  - added: 2026-12-09T14:53:49.463Z by AI
+  - updated: 2026-12-09T15:08:35.057Z by AI
