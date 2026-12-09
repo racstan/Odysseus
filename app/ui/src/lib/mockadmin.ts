@@ -2,7 +2,9 @@
 // mock.ts. It keeps its answers in memory so every control can be tried in the browser.
 //   ?hermesdown=1   every Settings call fails, as when Hermes isn't installed
 //   ?notasks=1      no scheduled tasks
-import type { AddonHit, AddonInfo, AddonKind, AddonPage, Command, HermesSettings, ProviderInfo, TaskInfo } from "./protocol.ts";
+//   ?nodriver=1     the computer-use driver is not installed (installing it works after a few lines)
+//   ?driverfail=1   installing the driver fails
+import type { AddonHit, AddonInfo, AddonKind, AddonPage, Command, ComputerUseInfo, HermesSettings, ProviderInfo, TaskInfo } from "./protocol.ts";
 
 const params = new URLSearchParams(location.search);
 const PAGE = 20;
@@ -26,10 +28,11 @@ const CATALOG: AddonHit[] = [
 ].map(([name, description]) => ({ name: name as string, description: description as string, identifier: name as string, installed: false }));
 
 /** Returns the answer to an admin Command, or `undefined` for one that isn't an admin command. */
-export function createMockAdmin(changed: () => void) {
+export function createMockAdmin(changed: () => void, progress: (line: string) => void = () => {}) {
 	let model = { provider: "opencode-go", model: "glm-5.4" };
 	let memory = true;
 	let approvals: HermesSettings["approvals"] = "smart";
+	let computer: ComputerUseInfo = { on: false, driver: params.has("nodriver") ? { installed: false, version: null, problem: null } : { installed: true, version: "0.52.0", problem: null } };
 	const signedIn = new Set(["opencode-go"]);
 	const providers = (): ProviderInfo[] =>
 		[
@@ -62,7 +65,7 @@ export function createMockAdmin(changed: () => void) {
 
 	return (message: Command): unknown => {
 		const admin = [
-			"hermes_settings", "model_set", "sign_in", "memory_set", "approvals_set", "tasks_list", "task_set",
+			"hermes_settings", "model_set", "sign_in", "memory_set", "approvals_set", "computer_use", "computer_use_set", "computer_use_install", "tasks_list", "task_set",
 			"addons_list", "addon_set", "addon_remove", "addon_browse", "addon_install",
 		];
 		if (!admin.includes(message.type)) return undefined;
@@ -86,6 +89,22 @@ export function createMockAdmin(changed: () => void) {
 			case "approvals_set":
 				approvals = message.mode;
 				break;
+			case "computer_use":
+				return computer;
+			case "computer_use_set":
+				computer = { ...computer, on: message.on };
+				break;
+			case "computer_use_install":
+				return (async () => {
+					const steps = ["Preparing the pinned cua-driver with Hermes PM...", "Downloading cua-driver 0.52.0...", "cua-driver ready: 0.52.0."];
+					for (const [i, line] of steps.entries()) {
+						await new Promise((r) => setTimeout(r, 700));
+						if (params.has("driverfail") && i === 1) throw "Hermes refused (exit 1): download failed: no network";
+						progress(line);
+					}
+					computer = { ...computer, driver: { installed: true, version: "0.52.0", problem: null } };
+					return computer;
+				})();
 			case "tasks_list":
 				return tasks;
 			case "task_set":

@@ -62,6 +62,22 @@ describe("dot field", () => {
 		expect(lit(2.999).length).toBe(0);
 	});
 
+	test("operating sweeps a scan line along the bar and back, off the eyes", () => {
+		const f = { ...bar, eyes: 46 };
+		const lit = (t: number) => grid(f).filter(([ax, ay]) => loopField("operating", ax, ay, t, f) > 0.2);
+		for (const t of [0, 0.6, 1.2, 1.8, 2.3]) for (const [ax, ay] of grid(f)) {
+			const b = loopField("operating", ax, ay, t, f);
+			expect(b).toBeGreaterThanOrEqual(0);
+			expect(b).toBeLessThanOrEqual(1);
+			if (ax < 46) expect(b).toBe(0);
+		}
+		const front = (t: number) => Math.max(0, ...lit(t).map(([ax]) => ax));
+		expect(lit(0.6).length).toBeGreaterThan(0);
+		expect(front(1.1)).toBeGreaterThan(front(0.3));
+		expect(front(2.2)).toBeLessThan(front(1.2));
+		expect(dotLoopFor("operating")).toBe("operating");
+	});
+
 	test("only Drawing may shine in full along the top and bottom edges, clear of the message", () => {
 		expect(quietFor("drawing", 200, EDGE + 2, 46)).toBe(1);
 		expect(quietFor("drawing", 200, -(EDGE + 2), 46)).toBe(1);
@@ -72,7 +88,7 @@ describe("dot field", () => {
 
 	test("the working loops keep off the face; the shake's steam may rise over it", () => {
 		// A pill 46 px either side of the eyes' centre and 28 px high (half 14).
-		for (const loop of ["listening", "thinking", "speaking", "drawing"] as const) {
+		for (const loop of ["listening", "thinking", "speaking", "drawing", "operating"] as const) {
 			expect(quietFor(loop, 0, 6, 46, 14)).toBe(0);
 			expect(quietFor(loop, 30, -8, 46, 14)).toBe(0);
 			expect(quietFor(loop, 60, 0, 46, 14)).toBeGreaterThan(0);

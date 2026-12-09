@@ -29,6 +29,8 @@ use super::{failure_text, rows};
 
 /// A command-line call that takes longer than this fails.
 const CLI_TIMEOUT: Duration = Duration::from_secs(120);
+/// An install (`hermes computer-use install`) that takes longer than this fails.
+const INSTALL_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// A gateway call that takes longer than this fails (installs use `LONG`).
 pub const QUICK: Duration = Duration::from_secs(60);
 pub const LONG: Duration = Duration::from_secs(180);
@@ -86,6 +88,84 @@ pub async fn cli(ctx: &Ctx, args: &[&str]) -> Result<String, String> {
         stderr.into_owned()
     };
     Err(failure_text(&reason, &detail))
+}
+
+/// Runs `hermes <args>` and gives its exit status and what it printed (stdout, then stderr),
+/// whether or not it succeeded: for commands that answer through their exit code.
+pub async fn cli_status(ctx: &Ctx, args: &[&str]) -> Result<(bool, String), String> {
+    let run = ctx.command().args(args).output();
+    match tokio::time::timeout(CLI_TIMEOUT, run).await {
+        Ok(Ok(output)) => {
+            let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
+            text.push('\n');
+            text.push_str(&String::from_utf8_lossy(&output.stderr));
+            Ok((output.status.success(), text))
+        }
+        Ok(Err(e)) => Err(format!("Couldn't run Hermes: {e}")),
+        Err(_) => Err("Hermes took too long to answer".into()),
+    }
+}
+
+/// Runs `hermes <args>` for a long job (an install), calling `on_line` with every line it prints
+/// as it prints it. On failure: the last lines it printed.
+pub async fn cli_stream(
+    ctx: &Ctx,
+    args: &[&str],
+    on_line: &mut (dyn FnMut(&str) + Send),
+) -> Result<(), String> {
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    let mut child = ctx
+        .command()
+        .args(args)
+        .spawn()
+        .map_err(|e| format!("Couldn't run Hermes: {e}"))?;
+    let (Some(stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else {
+        return Err("Couldn't read what Hermes printed".into());
+    };
+    let mut out = BufReader::new(stdout).lines();
+    let mut err = BufReader::new(stderr).lines();
+    let mut tail: Vec<String> = Vec::new();
+    let run = async {
+        let (mut out_open, mut err_open) = (true, true);
+        while out_open || err_open {
+            let line = tokio::select! {
+                l = out.next_line(), if out_open => match l {
+                    Ok(Some(l)) => Some(l),
+                    _ => { out_open = false; None }
+                },
+                l = err.next_line(), if err_open => match l {
+                    Ok(Some(l)) => Some(l),
+                    _ => { err_open = false; None }
+                },
+            };
+            if let Some(line) = line {
+                let line = line.trim();
+                if !line.is_empty() {
+                    on_line(line);
+                    tail.push(line.to_string());
+                    if tail.len() > 20 {
+                        tail.remove(0);
+                    }
+                }
+            }
+        }
+        child.wait().await
+    };
+    let status = match tokio::time::timeout(INSTALL_TIMEOUT, run).await {
+        Ok(Ok(status)) => status,
+        Ok(Err(e)) => return Err(format!("Couldn't run Hermes: {e}")),
+        Err(_) => return Err("The install took too long".into()),
+    };
+    if status.success() {
+        return Ok(());
+    }
+    let reason = format!(
+        "Hermes refused ({})",
+        status
+            .code()
+            .map_or("no exit code".into(), |c| format!("exit {c}"))
+    );
+    Err(failure_text(&reason, &tail.join("\n")))
 }
 
 /// A visible console running `hermes auth add <provider>`: Hermes asks for the key or opens its

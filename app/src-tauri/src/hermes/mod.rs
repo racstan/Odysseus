@@ -19,6 +19,7 @@ mod manage;
 pub mod protocol;
 mod rows;
 mod rpc;
+mod shot;
 mod translate;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -61,6 +62,10 @@ pub struct Hermes {
     changed: Notify,
     /// The next start of `hermes-acp` restarts Hermes's gateway first.
     reload_gateway: AtomicBool,
+    /// The computer-use driver is being installed (one install at a time).
+    installing: AtomicBool,
+    /// Odysseus' windows are hidden from screen capture while Hermes uses the computer.
+    capture_hidden: AtomicBool,
 }
 
 impl Hermes {
@@ -109,7 +114,39 @@ pub fn emit(app: &AppHandle, event: &Event) {
         crate::eventlog::record("in", &value);
     }
     crate::actions::on_event(app, event);
+    if let Some(hide) = capture_change(event) {
+        hide_from_capture(app, hide);
+    }
     let _ = app.emit(HERMES_EVENT, event);
+}
+
+/// Whether `event` starts or ends the time Hermes uses the computer: it starts with a
+/// `computer_use` tool call and ends with the reply (done, stopped or failed) or when Hermes
+/// stops running.
+fn capture_change(event: &Event) -> Option<bool> {
+    match event {
+        Event::ToolStart { name, .. } if name == "computer_use" => Some(true),
+        Event::ReplyEnd { .. } | Event::Error { .. } => Some(false),
+        Event::Status(state) if !matches!(state, HermesState::Ready { .. }) => Some(false),
+        _ => None,
+    }
+}
+
+/// Hides every Odysseus window from screen capture (Hermes's screenshots) or shows them again.
+fn hide_from_capture(app: &AppHandle, hide: bool) {
+    if app
+        .state::<Hermes>()
+        .capture_hidden
+        .swap(hide, Ordering::SeqCst)
+        == hide
+    {
+        return;
+    }
+    for window in app.webview_windows().values() {
+        if let Some(handle) = crate::window::handle(window) {
+            crate::platform::exclude_from_capture(handle, hide);
+        }
+    }
 }
 
 fn emit_status(app: &AppHandle, state: HermesState) {
@@ -286,7 +323,21 @@ async fn run_once(app: &AppHandle) -> Outcome {
     }
     let cwd = app.path().home_dir().unwrap_or_else(|_| home.clone());
     let emitter = app.clone();
-    let emit_event: acp::EmitFn = Box::new(move |event| emit(&emitter, event));
+    let images_home = home.clone();
+    let emit_event: acp::EmitFn = Box::new(move |event| match event {
+        // A computer-use step's screenshot goes along as a small picture.
+        Event::ToolEnd {
+            image_path: Some(path),
+            ..
+        } => {
+            let mut event = event.clone();
+            if let Event::ToolEnd { image, .. } = &mut event {
+                *image = shot::load(path, &images_home);
+            }
+            emit(&emitter, &event);
+        }
+        _ => emit(&emitter, event),
+    });
     let link = match Link::start(emit_event, &program, &home, &data_dir, &cwd).await {
         Ok(link) => link,
         Err(message) => return Outcome::Failed(message),
@@ -373,7 +424,25 @@ async fn admin_command(app: &AppHandle, command: &Command) -> Result<Value, Stri
         gateway: &hermes.gateway,
         ctx: &ctx,
     };
-    let result = admin.run(command).await;
+    let result = if matches!(command, Command::ComputerUseInstall) {
+        if hermes.installing.swap(true, Ordering::SeqCst) {
+            return Err("The driver is already being installed".into());
+        }
+        let emitter = app.clone();
+        let mut on_line = move |line: &str| {
+            emit(
+                &emitter,
+                &Event::InstallProgress {
+                    line: line.to_string(),
+                },
+            )
+        };
+        let result = admin.computer_use_install(&mut on_line).await;
+        hermes.installing.store(false, Ordering::SeqCst);
+        result
+    } else {
+        admin.run(command).await
+    };
     if command.changes_settings() {
         // A half-done change (the first of two writes) still changed something.
         if result.is_ok() {
@@ -508,6 +577,30 @@ mod tests {
         let state = HermesState::Starting { first_run: true };
         hermes.remember(&state);
         assert_eq!(hermes.status(), Some(state));
+    }
+
+    #[test]
+    fn windows_hide_from_capture_while_hermes_uses_the_computer() {
+        let start = |name: &str| Event::ToolStart {
+            id: "p".into(),
+            tool_call_id: "c".into(),
+            name: name.into(),
+            summary: String::new(),
+        };
+        assert_eq!(capture_change(&start("computer_use")), Some(true));
+        assert_eq!(capture_change(&start("terminal")), None);
+        let end = Event::ReplyEnd {
+            id: "p".into(),
+            text: String::new(),
+            aborted: true,
+        };
+        assert_eq!(capture_change(&end), Some(false));
+        let ready = Event::Status(HermesState::Ready {
+            version: "1".into(),
+        });
+        assert_eq!(capture_change(&ready), None);
+        let starting = Event::Status(HermesState::Starting { first_run: false });
+        assert_eq!(capture_change(&starting), Some(false));
     }
 
     #[test]

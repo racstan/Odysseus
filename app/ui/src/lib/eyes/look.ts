@@ -40,6 +40,8 @@ export type EyeState =
 	| "cleared"
 	| "sleeping"
 	| "drawing"
+	/** Hermes is using the computer: focused eyes scanning the screen. */
+	| "operating"
 	/** The pointer rests on the pill. */
 	| "hover"
 	/** Shaking the mouse, pressure 0.15–0.4 (Confusion): startled, jiggling side to side. */
@@ -113,6 +115,7 @@ const STATE_COLOURS: Partial<Record<EyeState, string>> = {
 	error: "#FF8B82",
 	cleared: "#E7FFFB",
 	drawing: "#C8F27A",
+	operating: "#7CC8FF",
 	// Only what Odysseus is doing has a signal colour. Every feeling, micro-face and shake stage keeps
 	// the resting tint (the eye colour chosen in Settings), so a chosen colour stays the face's colour.
 };
@@ -143,7 +146,7 @@ export interface Look {
 	/** Opacity of the glow behind the eye body. */
 	glow: number;
 	/** Continuous loop, only while the bar is showing and motion is allowed. */
-	loop: "none" | "pulse" | "bounce" | "plot";
+	loop: "none" | "pulse" | "bounce" | "plot" | "scan";
 }
 
 /** `hover` scales the hover look (1 = as designed). */
@@ -280,6 +283,10 @@ export function lookFor(state: EyeState, tint: string, hover = 1): Look {
 			// Writing a visual: one eye grows like a magnifier and the pair follows the point it
 			// plots (the plot loop), in lime.
 			return { ...base, gaze: [0.06, 0.06], slant: [0, -4], scales: [0.9, 1.2], loop: "plot" };
+		case "operating":
+			// Using the computer: lids a little narrowed in focus, brows set, and the pair sweeping
+			// side to side over the screen (the scan loop), in screen blue.
+			return { ...base, scale: 1.04, open: 0.86, slant: [0, -3], gaze: [0, -0.02], loop: "scan" };
 		default:
 			return base;
 	}

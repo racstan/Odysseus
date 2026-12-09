@@ -112,3 +112,8 @@ pub fn clipboard_summary() -> Option<crate::clipboard::Summary> {
 pub fn window_scale(_window: WindowHandle) -> Option<f64> {
     None
 }
+
+/// Hiding a window from screen capture is Windows-only for now.
+pub fn exclude_from_capture(_window: WindowHandle, _exclude: bool) -> bool {
+    false
+}

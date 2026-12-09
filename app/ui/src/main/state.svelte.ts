@@ -28,6 +28,8 @@ export interface LiveTool {
 	name: string;
 	summary: string;
 	ok: boolean | null;
+	/** A small screenshot of what Hermes saw (computer use). */
+	image?: string;
 }
 
 export interface Reply extends ReasoningState {
@@ -630,6 +632,7 @@ export class MainState {
 				} else {
 					// Nothing is running any more.
 					if (this.busy && message.state === "failed") this.busy = false;
+					if (this.eyes.activity === "operating") this.eyes.setActivity("idle");
 					this.focusTick += 1;
 				}
 				break;
@@ -657,13 +660,15 @@ export class MainState {
 				reply?.tools.push({ toolCallId: message.toolCallId, name: message.name, summary: message.summary, ok: null });
 				if (reply) foldReasoning(reply);
 				this.eyes.step();
-				this.eyes.setActivity("thinking");
+				// Hermes using the computer has its own look; every other tool is "thinking".
+				this.eyes.setActivity(message.name === "computer_use" ? "operating" : "thinking");
 				break;
 			case "tool_end": {
 				const tool = reply?.tools.find((t) => t.toolCallId === message.toolCallId);
 				if (tool) {
 					tool.ok = message.ok;
 					tool.summary = message.summary || tool.summary;
+					if (message.image) tool.image = message.image;
 				}
 				break;
 			}

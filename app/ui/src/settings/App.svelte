@@ -3,7 +3,7 @@
 	// Everything saves as you change it. The URL hash names the open section (settings.html#keys).
 	// The section list folds away, and the choice is remembered.
 	import { untrack } from "svelte";
-	import type { ActionSpec, AddonInfo, AddonKind, AddonPage, HermesSettings, HermesState, TaskInfo } from "../lib/protocol.ts";
+	import type { ActionSpec, AddonInfo, AddonKind, AddonPage, ComputerUseInfo, HermesSettings, HermesState, TaskInfo } from "../lib/protocol.ts";
 	import Combobox from "../lib/Combobox.svelte";
 	import HotkeyField from "../lib/HotkeyField.svelte";
 	import Select, { type SelectOption } from "../lib/Select.svelte";
@@ -16,7 +16,7 @@
 	import { defaultSettings } from "../lib/defaults.ts";
 	import type { Settings } from "../lib/settings.ts";
 	import { admin } from "../lib/admin.ts";
-	import { ADDON_TABS, APPROVAL_CHOICES, approvalHint, errorText, hitLabel, modelChoices, pageText, providerOptions, taskLine } from "../lib/adminview.ts";
+	import { ADDON_TABS, APPROVAL_CHOICES, approvalHint, driverNeedsInstall, driverText, errorText, hitLabel, modelChoices, pageText, progressTail, providerOptions, taskLine } from "../lib/adminview.ts";
 	import { type AltGrReport, type HotkeysStatus, onHermes, onHermesChanged, onHotkeysStatus, onSettingsChanged, onUi, onUpdateStatus, shell, type UpdateStatus } from "../lib/shell.ts";
 
 	const OUTPUTS: { value: ActionSpec["output"]; label: string }[] = [
@@ -78,6 +78,7 @@
 		void shell.hermesHome().then((p) => (hermesHome = p)).catch(() => {});
 		const unlistenHermes = onHermes((e) => {
 			if (e.type === "status") hermes = e;
+			else if (e.type === "install_progress" && installing) installLines = [...installLines, e.line].slice(-20);
 		});
 		const unlistenUi = onUi((e) => {
 			if (e.kind === "settings_section") go(e.section);
@@ -282,6 +283,11 @@
 	let query = $state("");
 	let hits = $state<AddonPage | null>(null);
 	let installText = $state("");
+	// Computer use (a card above the add-on tabs): the toolset switch and Hermes's driver.
+	let computer = $state<ComputerUseInfo | null>(null);
+	let installing = $state(false);
+	let installLines = $state<string[]>([]);
+	let installError = $state("");
 	const tabInfo = $derived(ADDON_TABS.find((t) => t.kind === tab) ?? ADDON_TABS[0]!);
 	const draftProviderInfo = $derived(hs?.providers.find((p) => p.slug === draftProvider));
 	const modelDirty = $derived(!!hs && (draftProvider !== hs.model.provider || draftModel.trim() !== hs.model.model));
@@ -305,7 +311,7 @@
 	async function enter(id: string) {
 		if (id === "model") await loadModel();
 		else if (id === "tasks") await loadTasks();
-		else if (id === "addons") await loadAddons(tab);
+		else if (id === "addons") await Promise.all([loadAddons(tab), loadComputer()]);
 	}
 
 	async function loadModel() {
@@ -350,6 +356,23 @@
 
 	async function loadAddons(kind: AddonKind) {
 		await run(async () => (addons[kind] = await admin.addons(kind)));
+	}
+
+	async function loadComputer() {
+		await run(async () => (computer = await admin.computerUse()));
+	}
+
+	/** Hermes installs its driver; the lines it prints show while it works. */
+	async function installDriver() {
+		installLines = [];
+		installError = "";
+		installing = true;
+		const ok = await run(async () => (computer = await admin.installDriver()));
+		installing = false;
+		if (!ok) {
+			installError = pageError;
+			pageError = "";
+		}
 	}
 
 	function openTab(kind: AddonKind) {
@@ -679,6 +702,34 @@
 					</div>
 				{/if}
 			{:else if page === "addons"}
+				{#if computer}
+					<div class="group computer">
+						<div class="row">
+							<div class="label">
+								<span class="title">Computer use</span>
+								<span class="desc">Let Hermes look at your screen and click and type for you. It asks before it acts, and Odysseus hides itself from what Hermes sees while it works.</span>
+							</div>
+							<div class="inline end"><Switch label="Computer use" checked={computer.on} disabled={working > 0} onchange={(on) => change(() => admin.setComputerUse(on), loadComputer)} /></div>
+						</div>
+						<div class="row">
+							<div class="label">
+								<span class="title">Driver</span>
+								<span class="desc">{driverText(computer.driver)}</span>
+								{#if installing && installLines.length}
+									<span class="desc progress mono">{#each progressTail(installLines) as line, i (i)}<span class="clip">{line}</span>{/each}</span>
+								{:else if installing}
+									<span class="desc">Installing. This can take a few minutes.</span>
+								{/if}
+								{#if installError}<span class="desc bad" role="alert">{installError}</span>{/if}
+							</div>
+							{#if driverNeedsInstall(computer.driver)}
+								<div class="inline end">
+									<button type="button" class={computer.on ? "btn primary" : "btn"} disabled={working > 0} onclick={installDriver}>{installing ? "Installing…" : "Install cua-driver"}</button>
+								</div>
+							{/if}
+						</div>
+					</div>
+				{/if}
 				<div class="tabs" role="tablist" aria-label="Kinds of add-on">
 					{#each ADDON_TABS as t (t.kind)}
 						<button type="button" role="tab" class="tab" class:current={tab === t.kind} aria-selected={tab === t.kind} onclick={() => openTab(t.kind)}>{t.label}</button>

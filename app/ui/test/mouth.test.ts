@@ -4,7 +4,7 @@ import { appearanceOf, DEFAULT_MOUTH, DEFAULT_NOSE, defaultAppearance, MOUTH_IDS
 import { MOOD_LOOKS, SHAKE_STATES, type EyeState } from "../src/lib/eyes/look.ts";
 import { MOUTH_STATES, MOUTH_VIEW, mouthArt, mouthPose, noseArt, nosePose } from "../src/lib/eyes/mouth.ts";
 
-const ACTIVITY: EyeState[] = ["idle", "hover", "listening", "thinking", "speaking", "drawing", "error", "cleared", "sleeping", "squint"];
+const ACTIVITY: EyeState[] = ["idle", "hover", "listening", "thinking", "speaking", "drawing", "operating", "error", "cleared", "sleeping", "squint"];
 const ALL: EyeState[] = [...ACTIVITY, ...MOOD_LOOKS, ...SHAKE_STATES];
 const drawn = MOUTH_IDS.filter((id) => id !== "none");
 

@@ -141,6 +141,20 @@ pub fn focus_window(window: WindowHandle) -> bool {
     }
 }
 
+/// Hides the window from screen capture (`WDA_EXCLUDEFROMCAPTURE`) or shows it there again
+/// (`WDA_NONE`): it stays on the screen, so Hermes's screenshots don't contain Odysseus.
+pub fn exclude_from_capture(window: WindowHandle, exclude: bool) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::SetWindowDisplayAffinity;
+    const WDA_NONE: u32 = 0;
+    const WDA_EXCLUDEFROMCAPTURE: u32 = 0x11;
+    let affinity = if exclude {
+        WDA_EXCLUDEFROMCAPTURE
+    } else {
+        WDA_NONE
+    };
+    unsafe { SetWindowDisplayAffinity(window.0 as HWND, affinity) != 0 }
+}
+
 /// Polls until Ctrl, Alt, Shift and Win are all up, or `timeout` passes.
 pub fn wait_for_modifiers_released(timeout: Duration) {
     let deadline = Instant::now() + timeout;

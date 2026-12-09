@@ -25,6 +25,7 @@ Beyond the pose of each look, the face keeps doing small things. The code is `ap
 | Thinking | the gaze wanders and glances up, a thoughtful squint, a blink, a slow sway of the head, a brow lifts, the mouth purses and shifts to a side | slowly (3 s), eyes stay amber |
 | Working (a tool runs) | quicker looks and peeks, small nods, short blinks, brows | faster (2 s) |
 | Speaking | a little head bob with the words, brows on emphasis, blinks, a gentle sway | 2.2 s |
+| Using the computer | quick looks and peeks at the screen, short blinks, a squint, the odd nod; no mouth play | 2.1 s |
 
 Gaps between gestures are uneven (now and then a longer still moment). A **change of look** (a mood, an activity, a wake-up) plays one of six ways on top of its colour and shape change: a hop, a tilt, a blink, a look away, a squash or a sweep, never the same one twice in a row. Idle micro-life adds a head tilt and a look around to the curious face, squint and double blink (also never repeated), and glances come in a few shapes. The bar opening crouches and then stretches and settles, closing squeezes and springs back; a reply bubble arrives in one of four ways (a plain rise, a slight turn either way, a bigger swell); chips float in from below; the dot field gains texture (a wobbling ring, a second layer of drift and the odd twinkle while thinking, phrases in the voice meter while a reply streams); each run of a dot loop has its own rhythm (speed and starting point, one of four, never repeated). Under the bar, the folded reasoning line and the opened reasoning box arrive one of three ways, the live reasoning fades its oldest line away at the top, and tool steps arrive one of three ways (a failed one shakes once).
 
@@ -52,6 +53,7 @@ Both are drawn in the eye colour, so they turn teal, amber or lavender with the 
 | Idle, cleared, calm, grateful, hover | a gentle smile (wider for hover and grateful) | still |
 | Thinking, pondering | a small wavy line pushed to one side | still |
 | Speaking | half open, talking: opens and closes in a soft rhythm | still |
+| Using the computer | a small flat line, a touch to one side | still |
 | Happy, hearts, proud | a big smile (open for happy; a smirk for proud) | scrunches up a little for happy |
 | Laughing, excited | wide open grin with the tongue | scrunches up for laughing |
 | Wink | a cheeky smirk with the tongue out | still |
@@ -96,6 +98,9 @@ A new activity clears any mood, so activity beats moods in practice. A look flas
 |---|---|---|---|---|
 | Thinking | Hermes is thinking, or a tool runs | a message sent, an action, a tool | while it lasts | idle → speaking |
 | Speaking | the reply is streaming | text arrives | while it lasts | thinking → a mood |
+| Using the computer | Hermes is acting on the screen: focused, slightly narrowed eyes in screen blue (`#7CC8FF`) sweep side to side like a scan, and a bright column of dots sweeps along the bar and back every 2.4 s | a `computer_use` tool call starts | until the next event (the step ends and Hermes is thinking again) or the reply ends | thinking → thinking, or → idle when stopped, failed or Hermes goes away |
+
+With reduce-motion on, the scan and the dot sweep stand still; the focused look and colour stay. While Hermes uses the computer the shell also hides every Odysseus window from screen capture (Windows), so Hermes's screenshots do not show the eyes.
 | Error | something failed | a Hermes error, a failed action | about 3 s | any → sorry (2.6 s) → idle |
 
 ### Moods after a reply

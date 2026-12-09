@@ -292,12 +292,25 @@
 		[0.14, -0.02, 0.85],
 		[-0.1, 0.04, 1],
 	];
-	function loopSpec(kind: "pulse" | "bounce" | "plot"): { duration: number; frames: Keyframe[]; easing: string } {
+	function loopSpec(kind: "pulse" | "bounce" | "plot" | "scan"): { duration: number; frames: Keyframe[]; easing: string } {
 		if (kind === "plot")
 			return {
 				duration: 3000,
 				easing: "cubic-bezier(0.4, 0, 0.3, 1)",
 				frames: PLOT.map(([x, y, offset]) => ({ translate: `${x * eyeSize}px ${y * eyeSize}px`, offset })),
+			};
+		if (kind === "scan")
+			// Using the computer: the pair sweeps along the screen and back, a beat at each end.
+			return {
+				duration: 2400,
+				easing: "ease-in-out",
+				frames: [
+					{ translate: `${-0.14 * eyeSize}px 0px`, offset: 0 },
+					{ translate: `${-0.14 * eyeSize}px 0px`, offset: 0.08 },
+					{ translate: `${0.14 * eyeSize}px ${0.02 * eyeSize}px`, offset: 0.5 },
+					{ translate: `${0.14 * eyeSize}px ${0.02 * eyeSize}px`, offset: 0.58 },
+					{ translate: `${-0.14 * eyeSize}px 0px`, offset: 1 },
+				],
 			};
 		return { ...LOOPS[kind], frames: LOOPS[kind].frames as unknown as Keyframe[], easing: "ease-in-out" };
 	}
@@ -308,7 +321,7 @@
 		if (!el || kind === "none") return;
 		const spec = loopSpec(kind);
 		let running: Animation;
-		if (kind === "plot") {
+		if (kind === "plot" || kind === "scan") {
 			// Ease into the path instead of jumping to its first point.
 			const into = el.animate([{ translate: "0 0" }, { translate: (spec.frames[0] as { translate: string }).translate }], { duration: SLOW_MS, easing: "ease-out", fill: "forwards" });
 			running = el.animate(spec.frames, { id: kind, duration: spec.duration, delay: SLOW_MS, iterations: Infinity, easing: spec.easing });
@@ -321,7 +334,7 @@
 			const from = { scale: now.scale === "none" ? "1" : now.scale, translate: now.translate === "none" ? "0 0" : now.translate };
 			// The loop and any ease into it.
 			el.getAnimations().forEach((a) => a.cancel());
-			el.animate([from, { scale: "1", translate: "0 0" }], { duration: kind === "plot" ? SLOW_MS : 200, easing: "ease-out" });
+			el.animate([from, { scale: "1", translate: "0 0" }], { duration: kind === "plot" || kind === "scan" ? SLOW_MS : 200, easing: "ease-out" });
 		};
 	});
 
