@@ -43,6 +43,8 @@ export interface Reply extends ReasoningState {
 	startedAt?: number;
 	/** What the user asked, shown above the reply when scrolling back. */
 	ask?: { text: string; images: number };
+	/** Messages the user sent while this reply ran (steers): the reply keeps its id. */
+	steers?: string[];
 	error?: { kind: ErrorKind | "action"; message: string };
 	permissions?: PermissionAsk[];
 }
@@ -139,7 +141,9 @@ export class MainState {
 		const cut = reply.startedAt;
 		const rows = this.transcript.filter((item) => !item.id.startsWith("local-") && (cut === undefined || item.at < cut));
 		if (!reply.ask) return rows;
-		return [...rows, { kind: "user", id: `ask-${reply.id}`, ...reply.ask, at: cut ?? Date.now() }];
+		const at = cut ?? Date.now();
+		const steers = (reply.steers ?? []).map((text, i): TranscriptItem => ({ kind: "user", id: `steer-${reply.id}-${i}`, text, images: 0, steered: true, at }));
+		return [...rows, { kind: "user", id: `ask-${reply.id}`, ...reply.ask, at }, ...steers];
 	});
 
 	#lastUserText = "";
@@ -361,19 +365,24 @@ export class MainState {
 		this.selectionChip = null;
 		this.imageChip = null;
 		this.setDraft(false);
-		this.reply = emptyReply(id, { startedAt, ask: { text: prompt, images: images?.length ?? 0 } });
+		// A steer feeds the running reply: it keeps its id and every later event belongs to it. The
+		// new id is only for the shell's Result.
+		const running = steering ? this.reply : null;
+		if (running) running.steers = [...(running.steers ?? []), prompt];
+		else this.reply = emptyReply(id, { startedAt, ask: { text: prompt, images: images?.length ?? 0 } });
 		this.busy = true;
 		this.eyes.setActivity("thinking");
 		if (this.mode === "transcript") {
 			const row: TranscriptItem = steering
-				? { kind: "notice", id: `local-${id}`, text: `Steered: ${prompt}`, at: Date.now() }
+				? { kind: "user", id: `local-${id}`, text: prompt, images: images?.length ?? 0, steered: true, at: Date.now() }
 				: { kind: "user", id: `local-${id}`, text: prompt, images: images?.length ?? 0, at: Date.now() };
 			this.transcript = [...this.transcript, row];
 		} else void this.loadTranscript();
 		try {
 			await shell.send({ type: "prompt", id, text: prompt, now, images });
 		} catch (error) {
-			this.#failed(id, String(error));
+			if (running) this.showToast(String(error));
+			else this.#failed(id, String(error));
 		}
 	}
 
@@ -659,8 +668,8 @@ export class MainState {
 				break;
 			}
 			case "reply_end":
-				// A reply the user steered past ends while the new one carries on.
-				if (reply && reply.id !== message.id && !reply.done && !message.aborted) break;
+				// A stale end for another reply never closes the one on screen.
+				if (reply && reply.id !== message.id && !reply.done) break;
 				if (reply?.id === message.id) {
 					reply.text = message.text;
 					reply.done = true;

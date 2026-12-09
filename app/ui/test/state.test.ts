@@ -153,3 +153,20 @@ test("the credentials offer is asked once, and never shows key values", async ()
 	await new Promise((r) => setTimeout(r, 0));
 	expect(app.offerOpen).toBe(true);
 });
+
+test("a message sent while a reply runs steers it: the reply keeps its id", async () => {
+	const app = await ready();
+	app.reply = { id: "p1", kind: "prompt", text: "Hel", done: false, aborted: false, tools: [], startedAt: 1, ask: { text: "first", images: 0 } };
+	app.busy = true;
+	await app.submit("make it cats");
+	expect(app.reply?.id).toBe("p1");
+	expect(app.reply?.steers).toEqual(["make it cats"]);
+	const message = sent().at(-1) as { type: string; id: string };
+	expect(message.type).toBe("prompt");
+	expect(message.id).not.toBe("p1");
+	hermes({ type: "text_delta", id: "p1", delta: "lo" });
+	expect(app.reply?.text).toBe("Hello");
+	hermes({ type: "reply_end", id: "p1", text: "Hello", aborted: false });
+	expect(app.reply?.done).toBe(true);
+	expect(app.busy).toBe(false);
+});
