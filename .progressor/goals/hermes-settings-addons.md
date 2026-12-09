@@ -14,28 +14,49 @@
   - finished: 2026-12-09T12:21:14.108Z
   - added: 2026-12-09T12:07:26.068Z by AI
   - updated: 2026-12-09T12:21:14.279Z by AI
-- [/] Shell bridge to Hermes CLI ^t2
-  - state: with a helper
-  - summary: Rust commands that run the hermes CLI with the Odysseus HERMES_HOME and parse results; restart hermes-acp keeping the thread when needed.
+- [x] Shell bridge to Hermes CLI ^t2
+  - summary: Admin bridge: Hermes's gateway JSON-RPC (attach + WebSocket) and its CLI with Odysseus's home; a debounced reload restarts the gateway and hermes-acp when quiet and resumes the thread.
   - code: `app/src-tauri/src/hermes/`
+  - code: `app/src-tauri/src/hermes/admin.rs`
+  - code: `app/src-tauri/src/hermes/manage.rs`
+  - code: `app/src-tauri/src/hermes/rows.rs`
+  - code: `app/src-tauri/src/hermes/mod.rs`
+  - code: `app/src-tauri/src/hermes/install.rs`
   - helper: Sonnet
   - helper branch: g3-settings-addons
+  - commits: 10ac780 c40c8f6 7197da1 72ad825
+  - branch: main
+  - tests: Rust 173 passed, clippy/fmt clean
   - estimate: 2h
-  - timing since: 2026-12-09T12:21:14.108Z
+  - time spent: 29m
   - started: 2026-12-09T12:21:14.108Z
+  - finished: 2026-12-09T12:50:07.870Z
   - added: 2026-12-09T12:07:26.068Z by AI
-  - updated: 2026-12-09T12:21:14.110Z by AI
-- [ ] Backend settings from Hermes ^t3
-  - summary: Model/provider, memory, approvals and scheduled tasks read and written through Hermes; settings.json keeps only frontend settings, migrating leftovers once.
+  - updated: 2026-12-09T12:50:08.065Z by AI
+- [x] Backend settings from Hermes ^t3
+  - summary: Model/provider, sign-in (hermes auth add in a console), memory, approvals and scheduled tasks read and written through Hermes; leftover backend keys leave settings.json after a one-time move.
   - code: `app/src-tauri/src/settings.rs`
   - code: `app/ui/src/settings/`
+  - code: `app/ui/src/settings/App.svelte`
+  - code: `app/src-tauri/src/hermes/protocol.rs`
+  - code: `app/ui/src/lib/protocol.ts`
+  - branch: main
+  - tests: UI 261 passed
   - estimate: 2h
+  - finished: 2026-12-09T12:50:07.870Z
   - added: 2026-12-09T12:07:26.068Z by AI
-- [ ] Add-ons screen ^t4
-  - summary: List, install, enable/disable and remove plugins, skills (with hub browsing), MCP servers and toolsets through Hermes commands.
+  - updated: 2026-12-09T12:50:08.181Z by AI
+- [x] Add-ons screen ^t4
+  - summary: Add-ons page with Plugins, Skills (hub browse and search), MCP servers (catalog) and Toolsets tabs: list, install, switch on/off, remove.
   - code: `app/ui/src/settings/`
+  - code: `app/ui/src/settings/App.svelte`
+  - code: `app/ui/src/lib/adminview.ts`
+  - code: `app/ui/src/lib/mockadmin.ts`
+  - branch: main
   - estimate: 2h
+  - finished: 2026-12-09T12:50:07.871Z
   - added: 2026-12-09T12:07:26.068Z by AI
+  - updated: 2026-12-09T12:50:08.296Z by AI
 - [x] Small fixes ^t5
   - summary: Licence line names PolyForm Noncommercial; the context meter clears when the thread changes; a resumed thread takes its title from Hermes's session list; clipboard history and its listeners removed, keeping only the own-mark bookkeeping (moved into clipboard.rs) that the clipboard summary needs.
   - code: `app/ui/src/settings/`
@@ -57,19 +78,25 @@
   - finished: 2026-12-09T12:24:45.219Z
   - added: 2026-12-09T12:07:26.068Z by AI
   - updated: 2026-12-09T12:24:45.407Z by AI
-- [ ] Docs ^t6
+- [x] Docs ^t6
   - summary: Describe settings and add-ons from Hermes.
   - code: `docs/ARCHITECTURE.md`
   - code: `docs/SPEC.md`
   - code: `docs/USING.md`
   - code: `GLOSSARY.md`
   - code: `CHANGELOG.md`
+  - branch: main
   - estimate: 30m
+  - finished: 2026-12-09T12:50:07.871Z
   - added: 2026-12-09T12:07:26.068Z by AI
-- [ ] Check, run the app, merge and CI ^t7
+  - updated: 2026-12-09T12:50:08.405Z by AI
+- [/] Check, run the app, merge and CI ^t7
   - summary: Full suites, clippy/fmt, real app on DISPLAY2 with screenshots, merge, push, CI green.
   - estimate: 1h
+  - timing since: 2026-12-09T12:50:07.872Z
+  - started: 2026-12-09T12:50:07.872Z
   - added: 2026-12-09T12:07:26.068Z by AI
+  - updated: 2026-12-09T12:50:07.873Z by AI
 
 ## Decisions
 

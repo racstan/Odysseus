@@ -23,6 +23,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The Odysseus repository: the desktop app (Svelte UI and Tauri shell) with Hermes Agent chosen as the whole backend ([ADR 0001](docs/adr/0001-hermes-is-the-whole-backend.md)).
 - Windows build in GitHub Actions.
 
+### Fixed
+
+- The context meter no longer shows the last thread's value after another thread is opened.
+- A resumed thread whose first page has no title now takes its title from Hermes's session list.
+- The About text names the licence: PolyForm Noncommercial 1.0.0.
+
 ### Removed
 
+- Clipboard history, which nothing used (the marks that keep Odysseus' own clipboard writes private stay).
 - Until Hermes offers them (voice comes back through Hermes's speech support): visuals, Odysseus' own memory, the profile and skills screens and memory undo, provider extensions and the model and provider settings, voice (talk and speech), web search keys, Winku's scheduler (Hermes's cron does tasks), computer use, and "Ask before running" with Always allowed (Hermes's `approvals.mode` takes their place).
