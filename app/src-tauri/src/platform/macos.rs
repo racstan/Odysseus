@@ -410,11 +410,6 @@ pub fn selection_via_uia() -> Option<String> {
     })
 }
 
-/// Readable text of a window. Not here: the engine reads windows through agent-desktop.
-pub fn window_text(_window: WindowHandle) -> Option<String> {
-    None
-}
-
 // ---------------------------------------------------------------------------------------------
 // Window info and capture
 
@@ -798,34 +793,6 @@ impl Drop for OwnChanges {
     fn drop(&mut self) {
         let (id, private) = (self.id, self.private);
         crate::clipboard_history::with(|h| h.end_own(id, sequence(), private));
-    }
-}
-
-/// What is on the clipboard now (the clipboard_read tool). Private content is never read.
-pub fn clipboard_read() -> Result<crate::clipboard::Raw, String> {
-    use crate::clipboard::Raw;
-    Ok(autoreleasepool(|_| {
-        let pb = pasteboard();
-        match kind(&pb) {
-            Kind::Private => Raw::Private,
-            Kind::Files => Raw::Files(files(&pb)),
-            Kind::Image => png(&pb).map_or(Raw::Empty, Raw::Png),
-            Kind::Text => match text(&pb) {
-                Some(text) if !text.is_empty() => Raw::Text(text),
-                _ => Raw::Empty,
-            },
-            Kind::Empty => Raw::Empty,
-        }
-    }))
-}
-
-/// Replaces the clipboard with text (the clipboard_write tool). Unmarked: it is the user's
-/// clipboard now, history included.
-pub fn clipboard_write(text: &str) -> Result<(), String> {
-    if autoreleasepool(|_| write_text(&pasteboard(), text, false)) {
-        Ok(())
-    } else {
-        Err("could not put the text on the clipboard".into())
     }
 }
 

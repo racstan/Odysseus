@@ -16,9 +16,11 @@ use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::Instant;
 
+#[cfg(test)]
 use serde::Serialize;
 
 pub const CAP: usize = 20;
+#[cfg(test)]
 const PREVIEW_CHARS: usize = 60;
 /// Own spans kept for lookups after they close.
 const OWN_SPANS: usize = 8;
@@ -39,7 +41,8 @@ pub struct Entry {
     pub at: Instant,
 }
 
-/// One row of `list`: `ClipboardHistoryEntry` in engine/src/protocol.ts.
+/// One row of `list`. Tests only: nothing reads the history yet (see the module comment).
+#[cfg(test)]
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Listed {
@@ -144,11 +147,13 @@ impl History {
     }
 
     /// Entry `index`, 0 being the newest.
+    #[cfg(test)]
     pub fn get(&self, index: usize) -> Option<&Entry> {
         self.entries.get(index)
     }
 
     /// Every entry, newest first, as index, age and a one-line preview.
+    #[cfg(test)]
     pub fn list(&self, now: Instant) -> Vec<Listed> {
         self.entries
             .iter()
@@ -163,6 +168,7 @@ impl History {
     }
 }
 
+#[cfg(test)]
 /// The text on one line, whitespace collapsed, cut at 60 characters with an ellipsis.
 fn preview(text: &str) -> String {
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");

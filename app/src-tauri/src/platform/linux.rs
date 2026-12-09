@@ -499,12 +499,6 @@ pub fn selection_via_uia() -> Option<String> {
     clip()?.text(AtomEnum::PRIMARY.into())
 }
 
-/// Readable text of a window. Not available on Linux: the engine reads the window through
-/// agent-desktop (AT-SPI) instead.
-pub fn window_text(_window: WindowHandle) -> Option<String> {
-    None
-}
-
 // ---------------------------------------------------------------------------------------------
 // Window info and capture
 
@@ -1364,34 +1358,6 @@ impl Drop for OwnChanges {
 }
 
 const NO_CLIPBOARD: &str = "The clipboard isn't available: Achilles needs an X11 display.";
-
-/// What is on the clipboard now (the clipboard_read tool). Private content is never read.
-pub fn clipboard_read() -> Result<crate::clipboard::Raw, String> {
-    use crate::clipboard::Raw;
-    let clip = clip().ok_or(NO_CLIPBOARD)?;
-    let (kind, targets) = clip.kind();
-    Ok(match kind {
-        Kind::Private => Raw::Private,
-        Kind::Files => Raw::Files(clip.files(&targets)),
-        Kind::Image => clip.png().map_or(Raw::Empty, Raw::Png),
-        Kind::Text => match clip.text(clip.atoms.CLIPBOARD) {
-            Some(text) if !text.is_empty() => Raw::Text(text),
-            _ => Raw::Empty,
-        },
-        Kind::Empty => Raw::Empty,
-    })
-}
-
-/// Replaces the clipboard with text (the clipboard_write tool). Unmarked: it is the user's
-/// clipboard now, history included. Achilles serves it until another app copies or Achilles quits.
-pub fn clipboard_write(text: &str) -> Result<(), String> {
-    let clip = clip().ok_or(NO_CLIPBOARD)?;
-    if clip.own(clip.text_items(text)) {
-        Ok(())
-    } else {
-        Err("could not put the text on the clipboard".into())
-    }
-}
 
 /// Kind and size of what is on the clipboard, for the now line. Text is read to count its
 /// characters and dropped; an image's size comes from its PNG header.

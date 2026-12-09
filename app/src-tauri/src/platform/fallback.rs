@@ -60,11 +60,6 @@ pub fn window_title(_window: WindowHandle) -> Option<String> {
     None
 }
 
-/// Readable text of a window through UI Automation.
-pub fn window_text(_window: WindowHandle) -> Option<String> {
-    None
-}
-
 pub fn capture_window(_window: WindowHandle) -> Result<RawImage, String> {
     Err("screen capture is not supported on this platform".into())
 }
@@ -107,16 +102,6 @@ pub fn animations_enabled() -> bool {
 pub fn set_window_region(_window: WindowHandle, _rects: &[RoundRect]) {}
 
 const NO_CLIPBOARD: &str = "The clipboard isn't available on this system.";
-
-/// What is on the clipboard (the clipboard_read tool). Windows only.
-pub fn clipboard_read() -> Result<crate::clipboard::Raw, String> {
-    Err(NO_CLIPBOARD.into())
-}
-
-/// Replaces the clipboard with text (the clipboard_write tool). Windows only.
-pub fn clipboard_write(_text: &str) -> Result<(), String> {
-    Err(NO_CLIPBOARD.into())
-}
 
 /// Starts the clipboard history listener. Windows only.
 pub fn watch_clipboard() {}

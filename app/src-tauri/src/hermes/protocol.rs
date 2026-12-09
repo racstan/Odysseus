@@ -1,0 +1,356 @@
+//! The messages between the UI and the shell's Hermes bridge. `app/ui/src/lib/protocol.ts` is the
+//! source of truth; this file mirrors it with serde (tagged by `type`, camelCase fields).
+
+use serde::{Deserialize, Serialize};
+
+use crate::capture::{ImageAttachment, NowLine};
+
+/// `ErrorKind`: auth is no or bad provider credentials; hermes is Hermes missing, failed or dead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorKind {
+    Auth,
+    Network,
+    Model,
+    Hermes,
+}
+
+/// `PermissionOption::kind`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OptionKind {
+    Allow,
+    Deny,
+}
+
+/// One choice of a permission prompt, in Hermes's order.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PermissionOption {
+    pub id: String,
+    pub label: String,
+    pub kind: OptionKind,
+}
+
+/// Where the shell is with Hermes (`HermesState`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "state",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum HermesState {
+    Missing {
+        install_url: String,
+    },
+    Starting {
+        first_run: bool,
+    },
+    Ready {
+        version: String,
+    },
+    Failed {
+        message: String,
+        retry_in_ms: Option<u64>,
+    },
+}
+
+/// `thread_changed` reason.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ThreadReason {
+    Clear,
+    Restore,
+    Resume,
+}
+
+/// What an action does with its result.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ActionOutput {
+    Replace,
+    Show,
+    Agent,
+}
+
+/// `ActionSpec`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActionSpec {
+    pub name: String,
+    pub prompt: String,
+    pub output: ActionOutput,
+    pub use_thread_context: bool,
+}
+
+/// Shell to UI (`Event`), sent on the "hermes" webview event.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum Event {
+    Status(HermesState),
+    ThinkingChanged {
+        level: String,
+        levels: Vec<String>,
+    },
+    Thinking {
+        id: String,
+    },
+    TextDelta {
+        id: String,
+        delta: String,
+    },
+    ThinkingDelta {
+        id: String,
+        delta: String,
+    },
+    ToolStart {
+        id: String,
+        tool_call_id: String,
+        name: String,
+        summary: String,
+    },
+    ToolEnd {
+        id: String,
+        tool_call_id: String,
+        ok: bool,
+        summary: String,
+    },
+    ReplyEnd {
+        id: String,
+        text: String,
+        aborted: bool,
+    },
+    Context {
+        tokens: u64,
+        context_window: u64,
+        percent: f64,
+    },
+    ThreadChanged {
+        reason: ThreadReason,
+        session_id: String,
+        title: Option<String>,
+    },
+    Title {
+        session_id: String,
+        title: String,
+    },
+    ActionDelta {
+        id: String,
+        delta: String,
+    },
+    ActionEnd {
+        id: String,
+        text: String,
+        output: ActionOutput,
+        aborted: bool,
+    },
+    Permission {
+        request_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+        title: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        detail: Option<String>,
+        options: Vec<PermissionOption>,
+    },
+    PermissionClosed {
+        request_id: String,
+    },
+    Error {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+        error_kind: ErrorKind,
+        message: String,
+    },
+    Notice {
+        text: String,
+        at: u64,
+    },
+}
+
+/// UI to shell (`Command`). The shell itself sends `RunAction` from an action hotkey.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum Command {
+    Prompt {
+        id: String,
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        now: Option<NowLine>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        images: Option<Vec<ImageAttachment>>,
+    },
+    Cancel,
+    Clear,
+    SetThinking {
+        level: String,
+    },
+    Transcript,
+    HistoryList {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        query: Option<String>,
+    },
+    HistoryRead {
+        session_id: String,
+    },
+    HistoryRestore {
+        session_id: String,
+    },
+    RunAction {
+        id: String,
+        action: ActionSpec,
+        text: String,
+    },
+    CredentialsOffer,
+    CredentialsCopy,
+    Restart,
+}
+
+/// The answer to a `permission` Event. `option_id` null means dismissed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Answer {
+    pub request_id: String,
+    pub option_id: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn status_flattens_the_state() {
+        let event = Event::Status(HermesState::Failed {
+            message: "Hermes bridge not built yet".into(),
+            retry_in_ms: None,
+        });
+        let value = serde_json::to_value(&event).unwrap();
+        assert_eq!(
+            value,
+            json!({ "type": "status", "state": "failed",
+                    "message": "Hermes bridge not built yet", "retryInMs": null })
+        );
+        assert_eq!(serde_json::from_value::<Event>(value).unwrap(), event);
+        let missing = json!({ "type": "status", "state": "missing", "installUrl": "https://x" });
+        assert_eq!(
+            serde_json::from_value::<Event>(missing).unwrap(),
+            Event::Status(HermesState::Missing {
+                install_url: "https://x".into()
+            })
+        );
+    }
+
+    #[test]
+    fn events_use_camel_case_fields() {
+        let event = Event::ToolStart {
+            id: "p1".into(),
+            tool_call_id: "t1".into(),
+            name: "terminal".into(),
+            summary: "echo hi".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(&event).unwrap(),
+            json!({ "type": "tool_start", "id": "p1", "toolCallId": "t1",
+                    "name": "terminal", "summary": "echo hi" })
+        );
+        let end: Event = serde_json::from_value(json!({
+            "type": "action_end", "id": "a", "text": "x", "output": "replace", "aborted": false
+        }))
+        .unwrap();
+        assert_eq!(
+            end,
+            Event::ActionEnd {
+                id: "a".into(),
+                text: "x".into(),
+                output: ActionOutput::Replace,
+                aborted: false
+            }
+        );
+    }
+
+    #[test]
+    fn permission_events_leave_out_empty_fields() {
+        let event = Event::Permission {
+            request_id: "r".into(),
+            id: None,
+            title: "Run a command".into(),
+            detail: None,
+            options: vec![PermissionOption {
+                id: "allow_once".into(),
+                label: "Allow once".into(),
+                kind: OptionKind::Allow,
+            }],
+        };
+        let value = serde_json::to_value(&event).unwrap();
+        assert_eq!(
+            value,
+            json!({ "type": "permission", "requestId": "r", "title": "Run a command",
+                    "options": [{ "id": "allow_once", "label": "Allow once", "kind": "allow" }] })
+        );
+        assert_eq!(serde_json::from_value::<Event>(value).unwrap(), event);
+    }
+
+    #[test]
+    fn commands_read_what_the_ui_sends() {
+        let prompt: Command = serde_json::from_value(json!({
+            "type": "prompt", "id": "p", "text": "hi",
+            "now": { "app": "code.exe", "windowTitle": "x" },
+            "images": [{ "data": "AAAA", "mimeType": "image/png" }]
+        }))
+        .unwrap();
+        let Command::Prompt {
+            text, now, images, ..
+        } = prompt
+        else {
+            panic!()
+        };
+        assert_eq!(text, "hi");
+        assert_eq!(now.unwrap().app.as_deref(), Some("code.exe"));
+        assert_eq!(images.unwrap().len(), 1);
+
+        let history: Command =
+            serde_json::from_value(json!({ "type": "history_read", "sessionId": "s1" })).unwrap();
+        assert_eq!(
+            history,
+            Command::HistoryRead {
+                session_id: "s1".into()
+            }
+        );
+        let cancel: Command = serde_json::from_value(json!({ "type": "cancel" })).unwrap();
+        assert_eq!(cancel, Command::Cancel);
+        let list: Command = serde_json::from_value(json!({ "type": "history_list" })).unwrap();
+        assert_eq!(list, Command::HistoryList { query: None });
+    }
+
+    #[test]
+    fn run_action_round_trips() {
+        let command = Command::RunAction {
+            id: "action-1".into(),
+            action: ActionSpec {
+                name: "Rewrite".into(),
+                prompt: "Rewrite it".into(),
+                output: ActionOutput::Replace,
+                use_thread_context: false,
+            },
+            text: "hello".into(),
+        };
+        let value = serde_json::to_value(&command).unwrap();
+        assert_eq!(value["action"]["useThreadContext"], false);
+        assert_eq!(serde_json::from_value::<Command>(value).unwrap(), command);
+    }
+
+    #[test]
+    fn answers_may_be_dismissed() {
+        let answer: Answer =
+            serde_json::from_value(json!({ "requestId": "r", "optionId": null })).unwrap();
+        assert_eq!(answer.option_id, None);
+    }
+}

@@ -1,5 +1,5 @@
-// ACHILLES_DEBUG=1: every engine record the shell receives and every command it sends goes, one JSON
-// line each, to engine-events.jsonl in the data dir (docs/TESTING.md). Off by default: one atomic
+// ACHILLES_DEBUG=1: every Hermes event the shell sends and every command it receives and every command it sends goes, one JSON
+// line each, to hermes-events.jsonl in the data dir (docs/TESTING.md). Off by default: one atomic
 // load per call, nothing else.
 use serde_json::{json, Value};
 use std::fs::{self, File, OpenOptions};
@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
-const FILE_NAME: &str = "engine-events.jsonl";
+const FILE_NAME: &str = "hermes-events.jsonl";
 /// When the file is this big it moves to `.1` (replacing an older one) and a new file starts.
 const MAX_BYTES: u64 = 5 * 1024 * 1024;
 
@@ -35,7 +35,7 @@ pub fn init(data_dir: &Path) {
     let path = data_dir.join(FILE_NAME);
     match open(&path) {
         Ok(log) => {
-            eprintln!("achilles: logging engine events to {}", path.display());
+            eprintln!("achilles: logging Hermes events to {}", path.display());
             *LOG.lock().unwrap_or_else(|e| e.into_inner()) = Some(log);
             ON.store(true, Ordering::Relaxed);
         }
@@ -53,7 +53,7 @@ fn open(path: &Path) -> std::io::Result<Log> {
     })
 }
 
-/// "in": a record from the engine. "out": a command to it.
+/// "in": an event from the Hermes bridge. "out": a command to it.
 pub fn record(direction: &str, message: &Value) {
     if !ON.load(Ordering::Relaxed) {
         return;
@@ -104,7 +104,7 @@ mod tests {
         write_line(&mut log, "second");
         assert_eq!(fs::read_to_string(&path).unwrap().trim(), "second");
         assert_eq!(
-            fs::read_to_string(dir.join("engine-events.jsonl.1"))
+            fs::read_to_string(dir.join("hermes-events.jsonl.1"))
                 .unwrap()
                 .trim(),
             "first"

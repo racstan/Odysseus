@@ -63,7 +63,7 @@ pub fn scheduled_checks(policy: Policy, debug_build: bool) -> bool {
     !debug_build && policy != Policy::Off
 }
 
-/// How long the scheduler sleeps before its next check: 30 s after start, then every 6 hours.
+/// How long the updater sleeps before its next check: 30 s after start, then every 6 hours.
 pub fn next_check_in(started: Instant, last_check: Option<Instant>, now: Instant) -> Duration {
     let due = match last_check {
         None => started + FIRST_CHECK,
@@ -188,15 +188,7 @@ fn policy(app: &AppHandle) -> Policy {
 }
 
 fn updater(app: &AppHandle) -> Result<tauri_plugin_updater::Updater, String> {
-    let handle = app.clone();
-    app.updater_builder()
-        .on_before_exit(move || {
-            if let Some(engine) = handle.try_state::<crate::engine::Engine>() {
-                engine.shutdown();
-            }
-        })
-        .build()
-        .map_err(|e| e.to_string())
+    app.updater_builder().build().map_err(|e| e.to_string())
 }
 
 /// Checks now; in `auto` mode a found update starts downloading.
@@ -269,9 +261,6 @@ fn install(app: &AppHandle) -> Result<(), String> {
     let Some(bytes) = lock(&updates.bytes).take() else {
         return Ok(());
     };
-    if let Some(engine) = app.try_state::<crate::engine::Engine>() {
-        engine.shutdown();
-    }
     update.install(bytes).map_err(|e| {
         let message = e.to_string();
         set_status(app, failed(&updates.status(), &message));

@@ -5,26 +5,20 @@ mod clipboard_history;
 mod commands;
 mod devmode;
 mod drop;
-mod engine;
 mod eventlog;
 mod eyes_fx;
 mod fullscreen;
 mod gaze;
+mod hermes;
 mod hint;
 mod hotkeys;
 mod menu;
 mod platform;
-mod recall;
-mod scheduler;
-mod secrets;
 mod settings;
-mod tasks;
 mod update;
-mod visuals;
-mod voice;
 mod window;
 
-use tauri::{Manager, RunEvent, WindowEvent};
+use tauri::{Manager, WindowEvent};
 
 pub fn run() {
     #[cfg(target_os = "linux")]
@@ -41,29 +35,16 @@ pub fn run() {
                 .with_handler(hotkeys::handle)
                 .build(),
         )
-        .register_uri_scheme_protocol(visuals::SCHEME, |ctx, request| {
-            match ctx.app_handle().path().data_dir() {
-                Ok(dir) => visuals::serve(&devmode::data_dir(&dir), &request),
-                Err(_) => visuals::serve(std::path::Path::new(""), &request),
-            }
-        })
         .setup(|app| {
             let data_dir = devmode::data_dir(&app.path().data_dir()?);
             eventlog::init(&data_dir);
-            // Jobs load before the engine is ready; their notices wait for its `ready`.
             let store = settings::Store::open(data_dir.clone());
-            devmode::seed_settings(&store);
-            // Restored watches don't start while "Ask before running" is on.
-            let hold_watches = store.get().ask_before_running;
-            app.manage(scheduler::Scheduler::open(data_dir, hold_watches));
             app.manage(store);
             app.manage(window::WindowState::default());
             app.manage(hotkeys::HotkeyState::default());
-            app.manage(engine::Engine::new());
+            app.manage(hermes::Hermes);
             app.manage(actions::Actions::default());
             app.manage(capture::NowState::default());
-            app.manage(voice::Voice::default());
-            app.manage(recall::Recall::default());
             app.manage(update::Updates::default());
 
             #[cfg(target_os = "macos")]
@@ -88,11 +69,7 @@ pub fn run() {
             }
             window::place_pill(handle)?;
             window::set_mode(handle, window::Mode::Pill)?;
-            // No engine ships with Achilles yet (Hermes Agent replaces it): start without one.
-            if let Err(e) = engine::Engine::start(handle) {
-                eprintln!("achilles: no engine started: {e}");
-            }
-            scheduler::start(handle);
+            hermes::start(handle);
             commands::apply_launch_at_login(handle, current.launch_at_login);
             fullscreen::start(handle);
             hint::start(handle);
@@ -103,14 +80,6 @@ pub fn run() {
         })
         .on_menu_event(menu::on_menu_event)
         .on_window_event(|window, event| {
-            if window.label() == window::SETTINGS
-                && matches!(
-                    event,
-                    WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed
-                )
-            {
-                voice::mic_test_stop(window.app_handle());
-            }
             if window.label() == window::MAIN {
                 match event {
                     WindowEvent::Moved(_) => window::on_moved(window.app_handle()),
@@ -120,18 +89,11 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            commands::engine_send,
-            commands::engine_call,
-            commands::engine_respond,
-            commands::search_test,
             commands::settings_get,
             commands::settings_set,
             commands::eyes_awake,
             commands::settings_reset,
             commands::pill_reset_position,
-            commands::secret_set,
-            commands::secret_clear,
-            commands::secret_present,
             commands::now_line,
             commands::screenshot,
             commands::window_mode,
@@ -143,37 +105,17 @@ pub fn run() {
             commands::hotkeys_status,
             commands::hotkeys_altgr,
             commands::open_external,
-            commands::open_visual,
-            commands::open_data_path,
-            commands::speak,
-            commands::stop_speaking,
-            commands::voice_os_voices,
-            commands::audio_devices,
-            commands::mic_test_start,
-            commands::mic_test_stop,
-            commands::voice_models,
-            commands::voice_model_download,
-            commands::voice_model_remove,
-            commands::memory_model_status,
-            commands::memory_model_download,
-            commands::memory_model_remove,
+            hermes::hermes_send,
+            hermes::hermes_call,
+            hermes::hermes_answer,
+            hermes::hermes_home,
+            hermes::hermes_open_home,
             commands::update_status,
             commands::update_check,
             commands::update_restart,
-            commands::tasks_list,
-            commands::task_cancel,
-            commands::draft_state,
             commands::gaze_follow,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Achilles")
-        .run(|app, event| {
-            if let RunEvent::Exit = event {
-                visuals::remove_browser_dir();
-                scheduler::shutdown(app);
-                if let Some(engine) = app.try_state::<engine::Engine>() {
-                    engine.shutdown();
-                }
-            }
-        });
+        .run(|_app, _event| {});
 }
