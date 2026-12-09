@@ -299,6 +299,8 @@ export type Event =
 	| ({ type: "status" } & HermesState)
 	/** Hermes's session settings changed: the thread's reasoning effort and the choices. */
 	| { type: "thinking_changed"; level: ThinkingLevel; levels: ThinkingLevel[] }
+	/** Hermes's background review saved something (a memory, a skill): its summary, as Hermes words it. */
+	| { type: "learned"; text: string }
 	/** The model the thread uses, as `provider:model`; empty when Hermes names none. */
 	| { type: "model_changed"; model: string }
 	/** Waiting on the model (eyes: thinking). Also sent between tool calls. */

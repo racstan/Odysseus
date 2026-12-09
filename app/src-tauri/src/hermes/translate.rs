@@ -1086,7 +1086,11 @@ mod tests {
             { "id": "model", "type": "select", "currentValue": "nous:kimi-k3", "options": [] }
         ]);
         assert_eq!(model_from_options(&with_model), Some("nous:kimi-k3".into()));
-        assert_eq!(model_from_options(&options), None);
+        assert_eq!(model_from_options(&options), Some("x".into()));
+        assert_eq!(
+            model_from_options(&json!([{ "id": "reasoning_effort" }])),
+            None
+        );
         assert_eq!(
             model_from_options(&json!([{ "id": "model", "currentValue": " " }])),
             None

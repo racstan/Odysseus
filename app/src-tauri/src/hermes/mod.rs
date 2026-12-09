@@ -66,6 +66,9 @@ pub struct Hermes {
     installing: AtomicBool,
     /// Odysseus' windows are hidden from screen capture while Hermes uses the computer.
     capture_hidden: AtomicBool,
+    /// The current thread's session id, none while Hermes is not up: what the review-summary
+    /// viewer (`admin::follow_reviews`) follows.
+    thread: tokio::sync::watch::Sender<Option<String>>,
 }
 
 impl Hermes {
@@ -109,6 +112,14 @@ impl Hermes {
 pub fn emit(app: &AppHandle, event: &Event) {
     if let Event::Status(state) = event {
         app.state::<Hermes>().remember(state);
+        if !matches!(state, HermesState::Ready { .. }) {
+            app.state::<Hermes>().thread.send_replace(None);
+        }
+    }
+    if let Event::ThreadChanged { session_id, .. } = event {
+        app.state::<Hermes>()
+            .thread
+            .send_replace(Some(session_id.clone()));
     }
     if let Ok(value) = serde_json::to_value(event) {
         crate::eventlog::record("in", &value);
@@ -157,6 +168,7 @@ fn emit_status(app: &AppHandle, state: HermesState) {
 pub fn start(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(reload_loop(app.clone()));
+    tauri::async_runtime::spawn(learned_loop(app.clone()));
     tauri::async_runtime::spawn(supervise(app));
 }
 
@@ -179,6 +191,18 @@ async fn reload_loop(app: AppHandle) {
         hermes.reload_gateway.store(true, Ordering::SeqCst);
         hermes.restart.notify_one();
     }
+}
+
+/// Tells the windows what Hermes's background review saved, as it publishes it (`Event::Learned`).
+async fn learned_loop(app: AppHandle) {
+    let thread = app.state::<Hermes>().thread.subscribe();
+    let ctx_app = app.clone();
+    admin::follow_reviews(
+        move || admin_ctx(&ctx_app),
+        thread,
+        |text| emit(&app, &Event::Learned { text }),
+    )
+    .await;
 }
 
 fn find_cli(app: &AppHandle) -> Option<std::path::PathBuf> {

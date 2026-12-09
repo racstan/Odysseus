@@ -99,6 +99,10 @@ pub enum Event {
     ModelChanged {
         model: String,
     },
+    /// Hermes's background review saved something (a memory, a skill): its summary.
+    Learned {
+        text: String,
+    },
     Thinking {
         id: String,
     },

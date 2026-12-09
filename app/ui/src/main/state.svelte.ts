@@ -644,6 +644,11 @@ export class MainState {
 				}
 				break;
 			}
+			case "learned":
+				// Hermes saved something after the turn: a toast and a small nod from the eyes.
+				this.eyes.noted();
+				this.showToast(`Hermes learned: ${message.text}`);
+				break;
 			case "model_changed":
 				this.threadModel = message.model;
 				break;

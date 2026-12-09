@@ -215,6 +215,12 @@ test("Hermes going away while it uses the computer clears the eyes", async () =>
 	expect(app.eyes.activity).toBe("idle");
 });
 
+test("what Hermes learned shows as a toast", async () => {
+	const app = await ready();
+	hermes({ type: "learned", text: "Memory updated" });
+	expect(app.toast?.text).toBe("Hermes learned: Memory updated");
+});
+
 test("the thread's model is kept from model_changed", async () => {
 	const app = await ready();
 	expect(app.threadModel).toBe("");
