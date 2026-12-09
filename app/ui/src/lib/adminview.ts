@@ -11,6 +11,9 @@ export const APPROVAL_CHOICES: { value: ApprovalMode; label: string; hint: strin
 
 export const approvalHint = (mode: ApprovalMode) => APPROVAL_CHOICES.find((c) => c.value === mode)?.hint ?? "";
 
+/** The thinking levels Hermes knows, lightest first. */
+export const THINKING_CHOICES = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
+
 /** The kinds of add-on, as the tabs of Settings > Add-ons. */
 export const ADDON_TABS: { kind: AddonKind; label: string; empty: string; blurb: string }[] = [
 	{ kind: "plugins", label: "Plugins", empty: "No plugins.", blurb: "Code that gives Hermes new abilities. Install one by its catalog name or owner/repo." },

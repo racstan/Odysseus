@@ -449,6 +449,9 @@ async fn admin_command(app: &AppHandle, command: &Command) -> Result<Value, Stri
             if let (Command::ModelSet { provider, model }, Some(link)) = (command, hermes.link()) {
                 link.set_model(provider, model).await;
             }
+            if let (Command::ThinkingDefaultSet { level }, Some(link)) = (command, hermes.link()) {
+                link.set_thinking_default(level).await;
+            }
         }
         if command.needs_reload() {
             hermes.mark_changed();

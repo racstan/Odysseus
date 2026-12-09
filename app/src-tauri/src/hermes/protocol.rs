@@ -238,6 +238,10 @@ pub enum Command {
     ApprovalsSet {
         mode: ApprovalMode,
     },
+    /// The thinking level new threads start with (`agent.reasoning_effort`).
+    ThinkingDefaultSet {
+        level: String,
+    },
     ComputerUse,
     ComputerUseSet {
         on: bool,
@@ -284,6 +288,7 @@ impl Command {
                 | Command::SignIn { .. }
                 | Command::MemorySet { .. }
                 | Command::ApprovalsSet { .. }
+                | Command::ThinkingDefaultSet { .. }
                 | Command::ComputerUse
                 | Command::ComputerUseSet { .. }
                 | Command::ComputerUseInstall
@@ -313,9 +318,14 @@ impl Command {
     }
 
     /// Whether the agent only reads the change when it starts: Hermes is reloaded. A task
-    /// is run by the gateway as it is, so pausing one needs no reload.
+    /// is run by the gateway as it is, so pausing one needs no reload; the default thinking level
+    /// is set on the live thread through the link, and a new thread reads it as it opens.
     pub fn needs_reload(&self) -> bool {
-        self.changes_settings() && !matches!(self, Command::TaskSet { .. })
+        self.changes_settings()
+            && !matches!(
+                self,
+                Command::TaskSet { .. } | Command::ThinkingDefaultSet { .. }
+            )
     }
 
     /// Whether the command needs the ACP link (a running Hermes agent).
@@ -420,6 +430,8 @@ pub struct HermesSettings {
     pub providers: Vec<ProviderInfo>,
     pub memory: bool,
     pub approvals: ApprovalMode,
+    /// The thinking level new threads start with; "medium" when Hermes has none set.
+    pub thinking: String,
 }
 
 /// One scheduled task, as `tasks_list` answers (`TaskInfo`).
@@ -668,6 +680,10 @@ mod tests {
                 mode: ApprovalMode::Smart
             }
         );
+        let thinking: Command =
+            serde_json::from_value(json!({ "type": "thinking_default_set", "level": "high" }))
+                .unwrap();
+        assert!(thinking.is_admin() && thinking.changes_settings() && !thinking.needs_reload());
         let browse: Command = serde_json::from_value(
             json!({ "type": "addon_browse", "kind": "mcp", "query": "wiki" }),
         )

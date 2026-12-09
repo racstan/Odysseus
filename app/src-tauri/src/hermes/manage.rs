@@ -113,6 +113,21 @@ impl Admin<'_> {
                     .await?;
                 Ok(Value::Null)
             }
+            Command::ThinkingDefaultSet { level } => {
+                if !rows::THINKING_LEVELS.contains(&level.as_str()) {
+                    return Err(format!("{level} is not a thinking level"));
+                }
+                // Hermes reads the key but does not list it: if it refuses, say --force.
+                if self
+                    .config_set("agent.reasoning_effort", level, false)
+                    .await
+                    .is_err()
+                {
+                    self.config_set("agent.reasoning_effort", level, true)
+                        .await?;
+                }
+                Ok(Value::Null)
+            }
             Command::ComputerUse => self.computer_use().await,
             Command::ComputerUseSet { on } => {
                 let current = self.computer_use_toolsets().await;
@@ -197,11 +212,12 @@ impl Admin<'_> {
     }
 
     async fn settings(&self) -> Result<Value, String> {
-        let (options, memory, approvals, model) = tokio::join!(
+        let (options, memory, approvals, model, thinking) = tokio::join!(
             self.rpc("model.options", json!({ "include_unconfigured": true })),
             self.config_json("memory.memory_enabled"),
             self.config_json("approvals.mode"),
             self.config_json("model"),
+            self.config_json("agent.reasoning_effort"),
         );
         let options = options?;
         let model = model.and_then(|out| rows::parse_json(&out));
@@ -210,6 +226,7 @@ impl Admin<'_> {
             providers: rows::providers(&options),
             memory: memory.is_none_or(|out| rows::bool_config(&out, true)),
             approvals: rows::approval_mode(&approvals.unwrap_or_default()),
+            thinking: rows::thinking_default(&thinking.unwrap_or_default()),
         })
     }
 

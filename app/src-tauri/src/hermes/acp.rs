@@ -467,6 +467,15 @@ impl Link {
             .await;
     }
 
+    /// Moves the current thread to `level` too, after the default changed, when nothing is
+    /// running and Hermes offers that level for the thread; quietly does nothing otherwise.
+    pub async fn set_thinking_default(&self, level: &str) {
+        let offered = self.lock().thinking_levels.iter().any(|l| l == level);
+        if offered && self.is_idle() {
+            let _ = self.set_thinking(level).await;
+        }
+    }
+
     async fn set_thinking(&self, level: &str) -> Result<Value, String> {
         let session = self.lock().view.session_id().to_string();
         let result = self

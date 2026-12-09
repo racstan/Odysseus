@@ -155,6 +155,8 @@ export interface HermesSettings {
 	providers: ProviderInfo[];
 	memory: boolean;
 	approvals: ApprovalMode;
+	/** The thinking level new threads start with ("medium" when Hermes has none set). */
+	thinking: ThinkingLevel;
 }
 
 /** A scheduled task (Hermes's cron job). */
@@ -253,6 +255,8 @@ export type Command =
 	| { type: "memory_set"; on: boolean }
 	/** When Hermes asks before running something. */
 	| { type: "approvals_set"; mode: ApprovalMode }
+	/** Hermes's default thinking level; the current thread follows when it can. */
+	| { type: "thinking_default_set"; level: ThinkingLevel }
 	/**
 	 * Result data: ComputerUseInfo. Whether Hermes may use the computer (its `computer_use`
 	 * toolset) and the state of its driver.

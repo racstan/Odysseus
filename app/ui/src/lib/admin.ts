@@ -10,6 +10,7 @@ export const admin = {
 	signIn: (provider: string) => shell.call<void>({ type: "sign_in", provider }),
 	setMemory: (on: boolean) => shell.call<void>({ type: "memory_set", on }),
 	setApprovals: (mode: ApprovalMode) => shell.call<void>({ type: "approvals_set", mode }),
+	setThinkingDefault: (level: string) => shell.call<void>({ type: "thinking_default_set", level }),
 	computerUse: () => shell.call<ComputerUseInfo>({ type: "computer_use" }),
 	setComputerUse: (on: boolean) => shell.call<void>({ type: "computer_use_set", on }),
 	/** Resolves with the driver's new state; the lines Hermes prints arrive as `install_progress` events. */
