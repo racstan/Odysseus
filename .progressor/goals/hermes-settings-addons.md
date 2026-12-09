@@ -90,13 +90,18 @@
   - finished: 2026-12-09T12:50:07.871Z
   - added: 2026-12-09T12:07:26.068Z by AI
   - updated: 2026-12-09T12:50:08.405Z by AI
-- [/] Check, run the app, merge and CI ^t7
+- [x] Check, run the app, merge and CI ^t7
   - summary: Full suites, clippy/fmt, real app on DISPLAY2 with screenshots, merge, push, CI green.
+  - code: `CHANGELOG.md`
+  - commits: 35eb4be
+  - branch: main
+  - tests: UI 261 pass, svelte-check 0 errors, cargo 173 passed, clippy/fmt clean, CI green on 35eb4be
   - estimate: 1h
-  - timing since: 2026-12-09T12:50:07.872Z
+  - time spent: 15m
   - started: 2026-12-09T12:50:07.872Z
+  - finished: 2026-12-09T13:05:20.973Z
   - added: 2026-12-09T12:07:26.068Z by AI
-  - updated: 2026-12-09T12:50:07.873Z by AI
+  - updated: 2026-12-09T13:05:21.131Z by AI
 
 ## Decisions
 
@@ -114,3 +119,15 @@
 - [ ] Open an old thread from History: the bar shows its title and the context meter is empty until the next reply. ^h1
   - task: ^t5
   - added: 2026-12-09T12:24:45.412Z by AI
+- [ ] Settings > Model > Sign in: a console opens with Hermes's own sign-in for the provider; after finishing, the provider shows as signed in (no key shown). ^h2
+  - added: 2026-12-09T13:05:21.163Z by AI
+- [ ] Settings > Add-ons: install a plugin, then remove it; the list updates and the next reply works. ^h3
+  - added: 2026-12-09T13:05:21.167Z by AI
+- [ ] Settings > Add-ons > MCP servers: add one from the catalog and switch it on; the next reply can use its tools (OAuth servers must be authorised outside Odysseus). ^h4
+  - added: 2026-12-09T13:05:21.170Z by AI
+- [ ] Settings > Add-ons > Toolsets: switch a toolset off; the next reply no longer uses it, and the thread and its title survive the reload. ^h5
+  - added: 2026-12-09T13:05:21.174Z by AI
+- [ ] Settings > Tasks: pause, resume and remove a Hermes scheduled task; the list matches `hermes cron list`. ^h6
+  - added: 2026-12-09T13:05:21.177Z by AI
+- [ ] Start this build with an old settings.json that has memory off or "Ask before running": Hermes's memory/approvals settings change once and those keys leave settings.json. ^h7
+  - added: 2026-12-09T13:05:21.180Z by AI
