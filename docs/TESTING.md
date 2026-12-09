@@ -1,9 +1,6 @@
 # Trying Odysseus by hand
 
-> [!WARNING]
-> Inherited text: parts of this page describe the old built-in engine (`engine/`), which Odysseus no longer has. Hermes Agent replaces it ([ADR 0001](adr/0001-hermes-is-the-whole-backend.md)); this page will be rewritten.
-
-The automated checks are in [ARCHITECTURE.md](ARCHITECTURE.md#testing-and-ci). This page is for looking at the app: in a browser on mock data, and in the real app on a scripted model.
+The automated checks are in [ARCHITECTURE.md](ARCHITECTURE.md#testing-and-ci). This page is for looking at the app: in a browser on mock data, and in the real app with a real Hermes.
 
 On-screen tests (any window you open) go on the smaller monitor, `\\.\DISPLAY2`, never the main screen. Headless Playwright is fine and preferred.
 
@@ -14,7 +11,21 @@ cd app
 bun run ui:dev
 ```
 
-Open `http://127.0.0.1:5173/`. Outside Tauri the UI runs on `ui/src/lib/mock.ts` (canned replies, transcript and history); its header lists every URL parameter (`?connect=1`, `?theme=snow`, `?ctx=0.62`, …). Normal mock replies send a little reasoning first.
+Open `http://127.0.0.1:5173/`. Outside Tauri the UI runs on `ui/src/lib/mock.ts`, which stands in for the shell and for Hermes: canned replies, transcript and History. Its header lists every URL parameter. Normal mock replies send a little reasoning first.
+
+These switches show the states a real Hermes only reaches now and then:
+
+| URL | What shows |
+| --- | --- |
+| `?hermes=missing` | Hermes is not installed: the status card with the install link |
+| `?hermes=starting` | Hermes is starting |
+| `?hermes=first` | Hermes is starting for the first time (setting up its environment, about 3 minutes) |
+| `?hermes=failed` | Hermes stopped and is retrying, with a Try again button |
+| `?offer=1` | Hermes is ready and offers to copy the model and keys from the user's own Hermes (the credentials copy) |
+| `?nothinking=1` | Hermes reports no reasoning effort: the thinking-level button stays hidden |
+| `?ask=1` | a prompt containing "clean up" shows a Hermes permission prompt |
+
+Others in the mock's header: `?ctx=0.62` (context fullness), `?theme=snow`, `?eye=pink`, `?long=1`, `?many=1`, `?empty=1`, `?noroom=1`, `?altgr=1`, `?taken=action2`.
 
 `?demo=` opens the bar and sends a prompt by itself, then plays a scripted reply with real timing. Add `&noauto` to wait for your own first send.
 
@@ -39,46 +50,42 @@ $env:BASE_URL = "http://127.0.0.1:5173"; bun run demo-shots thinking tools   # s
 
 Output in `app/.screenshots/demo/`: `<demo>-1-thinking-open.png`, `-4-folded.png`, `-5-expanded.png`, `-6-done.png` (the tools demo adds `-2-tool-running` and `-3-tool-failed`, long adds `-2-thinking-late`) and `<demo>.webm`, a recording of the whole run. The `long` demo takes about a minute.
 
-For the motion itself (the eyes' life while listening, drawing and changing mood, and the bar opening and closing), `node scripts/life-video.mjs` with the same `BASE_URL` records the gallery's sequence player and the mock app to `app/.screenshots/life/`. `bun run motion-check` checks the motion budget (nothing runs at idle, reduced motion is still).
+`bun run motion-check` checks the motion budget (nothing runs at idle, reduced motion is still). `bun run screenshots` takes the general set.
 
-## The real app on a scripted model
+## The real app with a real Hermes
 
-`ODYSSEUS_FAUX_SCRIPT` runs the real app (window, hotkeys, typing) on the scripted `odysseus-faux` model instead of a provider. It sends no prompt and does not exit: you type, and the model answers from the script.
+This needs [Hermes Agent](https://hermes-agent.nousresearch.com/docs/getting-started/installation) installed.
 
 ```powershell
 cd app
-$env:ODYSSEUS_FAUX_SCRIPT = "$PWD\scripts\faux\thinking.json"
 bun run dev
 ```
 
-`bun run dev` is a dev build, so WebView2 devtools are available (right-click, Inspect). Scripts: `scripts/faux/thinking.json`, `tools.json` (the engine's `ls`, then a `read` of a file that does not exist), `reply.json`. Each prompt takes the next step; when the script runs out the model echoes what you said.
+`bun run dev` is a dev build, so WebView2 devtools are available (right-click, Inspect). To keep your own settings and Hermes home untouched, point it at another data folder first: `$env:ODYSSEUS_DATA_DIR = "$env:TEMP\odysseus-try"`. The Hermes home is then `hermes` inside it. A new Hermes home's first start takes about 3 minutes and downloads about 400 MB; a copy of your own Hermes model and keys can be offered on the first launch (the credentials copy).
 
-It uses its own data dir, `%APPDATA%\odysseus-dev` (on macOS and Linux `odysseus-dev` under the OS data dir), so your settings, memory and threads are untouched. The first start fills in the dev settings to use the scripted model. `ODYSSEUS_DATA_DIR=<dir>` picks another folder in any mode.
+The hand test, in order:
 
-### The script format
+1. Start the app. The bar shows the Hermes status until Hermes is ready.
+2. Open the bar, send a message, and watch it stream: reasoning, text and the context meter.
+3. Ask for something that runs a tool and needs approval (set `approvals.mode` in the Hermes home's `config.yaml` to ask). The permission prompt appears; answer it. Try `Esc` as well.
+4. While a reply runs, send another message (steer), then cancel a reply with `Esc`.
+5. Select text in another app and run an action: a replace action pastes the result back, a show action opens the bubble.
+6. Clear the thread (`Ctrl+Alt+Shift+X` with the default leader), then open History and restore the old thread.
+7. Quit and start again: the thread is resumed.
 
-A file is an array of steps, or an object with options and the steps as `replies`:
+Shell-side tests that talk to a real Hermes are ignored by default. Run one on a scratch Hermes home with credentials, never one you care about:
 
-```json
-{
-  "tokensPerSecond": 30,
-  "replies": [
-    { "thinking": "Reasoning shown faintly while it thinks.", "text": "The answer. <mood:happy>" },
-    { "text": "Let me look.", "toolCalls": [{ "name": "ls", "arguments": { "path": "." } }] }
-  ]
-}
+```powershell
+cd app/src-tauri
+$env:ODYSSEUS_TEST_HERMES_HOME = "<scratch home>"; cargo test --lib live_ -- --ignored --nocapture
 ```
 
-- Step fields are `FauxStep` in `engine/src/faux.ts`: `text`, `thinking`, `toolCalls`, `error`, and the `echo…` switches.
-- Options are `FauxOptions` there. The shell fills in `reasoning: true` and `tokensPerSecond: 30` (slow, so thinking visibly streams) unless the file sets them.
-- Only use safe, read-only tool names (`ls`, `read`). With "Ask before running" on, the permission ask shows as usual.
+## The event log
 
-## The engine event log
-
-`ODYSSEUS_DEBUG=1` makes the shell append every engine record it receives (`"dir": "in"`) and every command it sends (`"dir": "out"`) to `engine-events.jsonl` in the data dir, one JSON line each:
+`ODYSSEUS_DEBUG=1` makes the shell append what passes through the Hermes bridge to `hermes-events.jsonl` in the data dir, one JSON line each. `dir` is `in` for an event the bridge sends to the UI and `out` for a command it receives; `acp_in` and `acp_out` are the raw ACP messages to and from `hermes-acp`, and `stderr` is its error output:
 
 ```json
-{"at":"2026-12-07T15:04:05.123+01:00","dir":"in","msg":{"type":"thinking_delta","id":"p1","delta":"…"}}
+{"at":"2026-12-07T15:04:05.123+01:00","dir":"in","msg":{"type":"thinking_delta","id":"p1","delta":"..."}}
 ```
 
-At about 5 MB the file moves to `engine-events.jsonl.1` (replacing an older one). Off by default, costing one flag check per message. The path is printed to stderr at start. The log holds what you typed and what the model said: don't share it blindly.
+At about 5 MB the file moves to `hermes-events.jsonl.1` (replacing an older one). Off by default, costing one flag check per message. The path is printed to stderr at start. The log holds what you typed and what Hermes said: don't share it blindly.

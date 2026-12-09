@@ -76,7 +76,7 @@ The talking, sleeping breath and nose twitch run only while the bar is showing a
 
 ## Trigger map
 
-Every look the eyes can show: what it means, what sets it off, how long it stays, and what comes before and after. *Tag* means a mood tag at the end of a reply, which Hermes does not send, so tag-only looks do not show today; *fallback* means the app's own rule, which is what runs. The dev gallery (`bun run ui:dev`, then `http://localhost:5173/eyes.html`) has a sequence player that plays each row live with the real controller, and a shake slider. The code is `app/ui/src/lib/eyes/controller.svelte.ts` (when) and `look.ts` (how it looks).
+Every look the eyes can show: what it means, what sets it off, how long it stays, and what comes before and after. *Tag* means a mood tag at the end of a reply, which Hermes does not send, so tag-only looks do not show today; *fallback* means the app's own rule, which is what runs. The code is `app/ui/src/lib/eyes/controller.svelte.ts` (when) and `look.ts` (how it looks).
 
 ### Who wins
 
