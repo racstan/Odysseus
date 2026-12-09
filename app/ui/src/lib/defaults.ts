@@ -62,7 +62,8 @@ export function defaultSettings(): Settings {
 			cycleThinking: "Ctrl+Alt+T",
 			bring: "Ctrl+Alt+B",
 		},
-		leaderKey: null,
+		// Winku uses plain Ctrl+Alt; Achilles adds Shift so both can run side by side.
+		leaderKey: "Ctrl+Alt+Shift",
 		eyes: { hidden: false, size: "small", positions: {}, theme: "midnight", eyeColour: "level", customColour: "#5EF6F0", autoCollapse: true, collapseSeconds: 30 },
 		appearance: defaultAppearance(),
 		voice: { stt: "moonshine-base", tts: "supertonic", ttsVoice: 5, ttsSteps: 8, ttsSpeed: 1.05, osVoice: null, inputDevice: null, outputDevice: null, reply: "mirror", say: "enough", listeningPaused: false },

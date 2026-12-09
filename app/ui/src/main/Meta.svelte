@@ -32,7 +32,7 @@
 		<button type="button" class="mono item level" title="Scheduled tasks" onclick={() => app.openSchedules()}>{waiting} waiting</button>
 	{/if}
 	{#if ctx !== null}<span class="mono item" title="Context used">{ctx}% ctx</span>{/if}
-	<button type="button" class="mono item level" title="Thinking level (Ctrl+Alt+T)" onclick={() => app.cycleThinking()}>
+	<button type="button" class="mono item level" title="Thinking level (Ctrl+Alt+Shift+T)" onclick={() => app.cycleThinking()}>
 		<!-- A new level rolls up into place, with the eyes' perk. -->
 		{#key app.thinking}<span class="word" in:fly={{ y: 6, duration: ms(240), easing: backOut }}>{app.thinking}</span>{/key}
 	</button>

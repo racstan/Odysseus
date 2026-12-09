@@ -481,7 +481,8 @@ impl Default for Settings {
             voice_profiles: VoiceProfiles::default(),
             actions: default_actions(),
             hotkeys: Hotkeys::default(),
-            leader_key: None,
+            // Winku uses plain Ctrl+Alt; Achilles adds Shift so both can run side by side.
+            leader_key: Some(DEFAULT_LEADER.into()),
             eyes: Eyes::default(),
             appearance: Appearance::default(),
             voice: Voice::default(),
@@ -503,6 +504,9 @@ impl Default for VoiceProfiles {
         }
     }
 }
+
+/// The default leader key: replaces `Ctrl+Alt` in every binding.
+pub const DEFAULT_LEADER: &str = "Ctrl+Alt+Shift";
 
 impl Default for Hotkeys {
     fn default() -> Self {
@@ -1058,6 +1062,7 @@ mod tests {
         assert_eq!(value["hotkeys"]["summon"], "Ctrl+Alt+Space");
         assert_eq!(value["hotkeys"]["cycleThinking"], "Ctrl+Alt+T");
         assert_eq!(value["hotkeys"]["actions"][4], "Ctrl+Alt+5");
+        assert_eq!(value["leaderKey"], "Ctrl+Alt+Shift");
         assert_eq!(
             value["eyes"],
             json!({
@@ -1669,7 +1674,7 @@ mod tests {
 
         let s = r("keys");
         assert_eq!(s.hotkeys, d.hotkeys);
-        assert_eq!(s.leader_key, None);
+        assert_eq!(s.leader_key.as_deref(), Some(DEFAULT_LEADER));
         assert!(s.actions.is_empty());
 
         let s = r("appearance");
