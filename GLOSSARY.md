@@ -37,11 +37,27 @@ _Avoid_: Interrupt, queue, follow-up
 ## Scheduled tasks
 
 **Task**:
-A wakeup the assistant scheduled because the user asked it to, such as a timer or a repeating check.
+Something the assistant does on a schedule because the user asked it to, such as a reminder or a daily check. Hermes keeps and runs them (its cron jobs) while Odysseus is running.
 _Avoid_: Job (in user-facing text), cron, reminder (a reminder is one kind of task)
 
+**Permission prompt**:
+Hermes asking, in the bubble, before it runs something risky, with its own choices (allow once, for this thread, always, deny).
+_Avoid_: Approval dialog, confirmation
+
+**Action**:
+A selection hotkey (Rewrite, Fix grammar, …) that sends the selected text with a fixed instruction and pastes back or shows the result.
+_Avoid_: Command, macro
+
 ## Hermes
+
+**Hermes**:
+Hermes Agent, the separately installed program that is the whole backend: models, keys, tools, memory, skills and tasks. Odysseus starts it and shows what it does.
+_Avoid_: Engine, server, backend (in user-facing text)
 
 **Hermes home**:
 The Hermes Agent data folder Odysseus uses (its `config.yaml`, sessions, skills and add-ons), kept apart from any Hermes setup the user has of their own.
 _Avoid_: Profile, data dir (in user-facing text), Hermes config (that is one file inside it)
+
+**Hermes status**:
+Where Odysseus is with Hermes, shown in the bar when it is not ready: not installed, starting (setting up the first time), or stopped and retrying.
+_Avoid_: Connection, engine status
