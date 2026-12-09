@@ -2,7 +2,9 @@
 	// Settings: a list of sections on the left, one section's grouped rows on the right (SPEC §3).
 	// Everything saves as you change it. The URL hash names the open section (settings.html#keys).
 	// The section list folds away, and the choice is remembered.
-	import type { ActionSpec, HermesState } from "../lib/protocol.ts";
+	import { untrack } from "svelte";
+	import type { ActionSpec, AddonInfo, AddonKind, AddonPage, HermesSettings, HermesState, TaskInfo } from "../lib/protocol.ts";
+	import Combobox from "../lib/Combobox.svelte";
 	import HotkeyField from "../lib/HotkeyField.svelte";
 	import Select, { type SelectOption } from "../lib/Select.svelte";
 	import Switch from "../lib/Switch.svelte";
@@ -13,7 +15,9 @@
 	import AppearancePicker from "../lib/eyes/AppearancePicker.svelte";
 	import { defaultSettings } from "../lib/defaults.ts";
 	import type { Settings } from "../lib/settings.ts";
-	import { type AltGrReport, type HotkeysStatus, onHermes, onHotkeysStatus, onSettingsChanged, onUi, onUpdateStatus, shell, type UpdateStatus } from "../lib/shell.ts";
+	import { admin } from "../lib/admin.ts";
+	import { ADDON_TABS, APPROVAL_CHOICES, approvalHint, errorText, hitLabel, modelChoices, pageText, providerOptions, taskLine } from "../lib/adminview.ts";
+	import { type AltGrReport, type HotkeysStatus, onHermes, onHermesChanged, onHotkeysStatus, onSettingsChanged, onUi, onUpdateStatus, shell, type UpdateStatus } from "../lib/shell.ts";
 
 	const OUTPUTS: { value: ActionSpec["output"]; label: string }[] = [
 		{ value: "replace", label: "Replace text" },
@@ -78,7 +82,14 @@
 		const unlistenUi = onUi((e) => {
 			if (e.kind === "settings_section") go(e.section);
 		});
+		// Hermes changed something (from this window or not): read the open page again, unless a
+		// call of this window is under way, which reads it itself when it ends.
+		const unlistenChanged = onHermesChanged(() => {
+			if (working === 0) void enter(page);
+		});
+		untrack(() => void enter(page));
 		return () => {
+			void unlistenChanged.then((u) => u());
 			void unlisten.then((u) => u());
 			void unlistenHotkeys.then((u) => u());
 			void unlistenUpdates.then((u) => u());
@@ -110,10 +121,6 @@
 			if (current && settings === next) settings = current;
 			return null;
 		}
-	}
-
-	function errorText(error: unknown): string {
-		return error instanceof Error ? error.message : String(error);
 	}
 
 	const hotkeyRows = $derived(
@@ -210,14 +217,18 @@
 		{ id: "actions", name: "Actions", desc: "Select text in any app, then press the action's key.", alert: false },
 		{ id: "keys", name: "Keys", desc: "Click a key, then press the new combination. Esc cancels.", alert: keysAlert },
 		{ id: "appearance", name: "Appearance", desc: "How Odysseus looks and sits on your screen.", alert: false },
+		{ id: "model", name: "Model", desc: "Which model Hermes uses, and how careful it is.", alert: false },
+		{ id: "tasks", name: "Tasks", desc: "Things Hermes does on a schedule.", alert: false },
+		{ id: "addons", name: "Add-ons", desc: "Plugins, skills, MCP servers and toolsets Hermes can use.", alert: false },
 		{ id: "hermes", name: "Hermes", desc: "The agent behind Odysseus.", alert: hermes !== null && hermes.state !== "ready" && hermes.state !== "starting" },
 		{ id: "app", name: "App", desc: "Startup and updates.", alert: false },
 	]);
-	const pageIds = ["actions", "keys", "appearance", "hermes", "app"];
+	const pageIds = ["actions", "keys", "appearance", "model", "tasks", "addons", "hermes", "app"];
 	/** The section list, in two short groups so it reads at a glance. */
 	const NAV_GROUPS = [
 		{ label: "Controls", ids: ["actions", "keys"] },
-		{ label: "Odysseus", ids: ["appearance", "hermes", "app"] },
+		{ label: "Hermes", ids: ["model", "tasks", "addons", "hermes"] },
+		{ label: "Odysseus", ids: ["appearance", "app"] },
 	];
 	/** A section id as shown; the old Eyes section is now part of Appearance. */
 	const pageOf = (id: string) => {
@@ -251,6 +262,139 @@
 		page = pageOf(id);
 		history.replaceState(null, "", `#${page}`);
 		content?.scrollTo(0, 0);
+		void enter(page);
+	}
+
+	// ── Hermes: Model, Tasks, Add-ons ──
+	// Each page asks Hermes when it opens and again after every change. A call shows as busy
+	// (`working`) and fails inline (`pageError`).
+	let working = $state(0);
+	let pageError = $state("");
+	let hs = $state<HermesSettings | null>(null);
+	let draftProvider = $state("");
+	let draftModel = $state("");
+	let signInSent = $state(false);
+	let tasks = $state<TaskInfo[] | null>(null);
+	let confirmRemove = $state("");
+	let tab = $state<AddonKind>("plugins");
+	let addons = $state<Partial<Record<AddonKind, AddonInfo[]>>>({});
+	let browsing = $state(false);
+	let query = $state("");
+	let hits = $state<AddonPage | null>(null);
+	let installText = $state("");
+	const tabInfo = $derived(ADDON_TABS.find((t) => t.kind === tab) ?? ADDON_TABS[0]!);
+	const draftProviderInfo = $derived(hs?.providers.find((p) => p.slug === draftProvider));
+	const modelDirty = $derived(!!hs && (draftProvider !== hs.model.provider || draftModel.trim() !== hs.model.model));
+
+	/** Runs one Hermes call; its failure shows on the page. */
+	async function run(call: () => Promise<unknown>): Promise<boolean> {
+		working += 1;
+		pageError = "";
+		try {
+			await call();
+			return true;
+		} catch (error) {
+			pageError = errorText(error);
+			return false;
+		} finally {
+			working -= 1;
+		}
+	}
+
+	/** Reads what a page shows. */
+	async function enter(id: string) {
+		if (id === "model") await loadModel();
+		else if (id === "tasks") await loadTasks();
+		else if (id === "addons") await loadAddons(tab);
+	}
+
+	async function loadModel() {
+		await run(async () => {
+			const fresh = await admin.settings();
+			const keep = untrack(() => modelDirty);
+			hs = fresh;
+			if (!keep) {
+				draftProvider = fresh.model.provider;
+				draftModel = fresh.model.model;
+			}
+		});
+	}
+
+	/** A change to Hermes, then a fresh read: after a failed change too, as Hermes may have done half of it. */
+	async function change(call: () => Promise<unknown>, reload: () => Promise<void>) {
+		const failed = !(await run(call));
+		const message = pageError;
+		await reload();
+		if (failed) pageError = message;
+	}
+
+	function pickProvider(slug: string) {
+		draftProvider = slug;
+		const info = hs?.providers.find((p) => p.slug === slug);
+		draftModel = slug === hs?.model.provider ? hs.model.model : (info?.models[0] ?? "");
+	}
+
+	const applyModel = () => change(() => admin.setModel(draftProvider, draftModel.trim()), loadModel);
+	async function signIn() {
+		if (await run(() => admin.signIn(draftProvider))) signInSent = true;
+	}
+
+	async function loadTasks() {
+		await run(async () => (tasks = await admin.tasks()));
+	}
+
+	function taskAction(id: string, action: "pause" | "resume" | "remove") {
+		confirmRemove = "";
+		return change(() => admin.setTask(id, action), loadTasks);
+	}
+
+	async function loadAddons(kind: AddonKind) {
+		await run(async () => (addons[kind] = await admin.addons(kind)));
+	}
+
+	function openTab(kind: AddonKind) {
+		tab = kind;
+		browsing = false;
+		hits = null;
+		query = "";
+		confirmRemove = "";
+		pageError = "";
+		void loadAddons(kind);
+	}
+
+	function setAddon(addon: AddonInfo, enabled: boolean) {
+		return change(() => admin.setAddon(tab, addon.id, enabled), () => loadAddons(tab));
+	}
+
+	function removeAddon(addon: AddonInfo) {
+		confirmRemove = "";
+		return change(() => admin.removeAddon(tab, addon.id), () => loadAddons(tab));
+	}
+
+	async function browse(at = 1) {
+		await run(async () => (hits = await admin.browse(tab, query, at)));
+	}
+
+	function openBrowse() {
+		browsing = true;
+		void browse(1);
+	}
+
+	async function installHit(identifier: string) {
+		const done = await run(() => admin.install(tab, identifier));
+		const message = pageError;
+		await Promise.all([loadAddons(tab), hits ? browse(hits.page) : Promise.resolve()]);
+		if (!done) pageError = message;
+	}
+
+	async function installTyped() {
+		const text = installText.trim();
+		if (!text) return;
+		const done = await run(() => admin.install(tab, text));
+		const message = pageError;
+		if (done) installText = "";
+		await loadAddons(tab);
+		if (!done) pageError = message;
 	}
 
 	/** Auto-collapse delays on offer, in seconds (5 s–30 min), plus a value set in the file that isn't one of them. */
@@ -261,7 +405,16 @@
 		return seconds.sort((a, b) => a - b).map((s) => ({ value: s, label: label(s) }));
 	}
 </script>
-<svelte:window onhashchange={() => (page = fromHash())} />
+<svelte:window
+	onhashchange={() => {
+		page = fromHash();
+		void enter(page);
+	}}
+	onfocus={() => {
+		// Back from Hermes's sign-in window: see whether it worked.
+		if (signInSent && page === "model" && working === 0) void loadModel();
+	}}
+/>
 
 <div class="shell" class:folded={navCollapsed}>
 	<nav aria-label="Settings sections" hidden={navCollapsed}>
@@ -308,6 +461,9 @@
 			{#if saveError}
 				<p class="message bad" role="alert">{saveError}</p>
 			{/if}
+			{#snippet status()}
+				<p class="message" class:bad={!!pageError} role={pageError ? "alert" : "status"}>{pageError || (working > 0 ? "Asking Hermes…" : "")}</p>
+			{/snippet}
 
 			{#if page === "actions"}
 				<div class="group actions">
@@ -435,6 +591,184 @@
 						onchange={(patch) => save({ appearance: { ...appearanceOf(settings!.appearance), ...patch } }, 120)}
 					/>
 				</div>
+			{:else if page === "model"}
+				{@render status()}
+				{#if hs}
+					<div class="group">
+						<div class="row">
+							<div class="label">
+								<span class="title">Provider</span>
+								{#if signInSent && draftProviderInfo && !draftProviderInfo.authenticated}
+									<span class="desc">Hermes is asking for your key in a window of its own. When it says it is done, come back and check again.</span>
+								{:else if draftProviderInfo && !draftProviderInfo.authenticated}
+									<span class="desc">Hermes has no key for this provider yet.</span>
+								{:else}
+									<span class="desc">Who runs the model.</span>
+								{/if}
+							</div>
+							<div class="inline end">
+								{#if draftProviderInfo && !draftProviderInfo.authenticated}
+									{#if signInSent}
+										<button type="button" class="btn" disabled={working > 0} onclick={loadModel}>Check again</button>
+									{/if}
+									<button type="button" class="btn" disabled={working > 0} onclick={signIn}>Sign in</button>
+								{/if}
+								<Select label="Provider" options={providerOptions(hs.providers)} value={draftProvider} disabled={working > 0} onchange={pickProvider} />
+							</div>
+						</div>
+						<div class="row">
+							<div class="label">
+								<span class="title">Model</span>
+								<span class="desc">Pick one from the list or type a model name.</span>
+							</div>
+							<div class="inline end">
+								{#if modelDirty}
+									<button type="button" class="btn" disabled={working > 0 || !draftProviderInfo?.authenticated || !draftModel.trim()} onclick={applyModel}>Use this model</button>
+								{/if}
+								<Combobox label="Model" bind:value={draftModel} options={modelChoices(draftProviderInfo, draftProvider === hs.model.provider ? hs.model.model : "")} placeholder="Model name" />
+							</div>
+						</div>
+						<div class="row">
+							<div class="label">
+								<span class="title">Memory</span>
+								<span class="desc">Hermes remembers what you tell it and what it learns about you, across threads.</span>
+							</div>
+							<div class="inline end"><Switch label="Memory" checked={hs.memory} disabled={working > 0} onchange={(on) => change(() => admin.setMemory(on), loadModel)} /></div>
+						</div>
+						<div class="row">
+							<div class="label">
+								<span class="title">Permission prompts</span>
+								<span class="desc">{approvalHint(hs.approvals)}</span>
+							</div>
+							<Select label="Permission prompts" options={APPROVAL_CHOICES.map((c) => ({ value: c.value, label: c.label }))} value={hs.approvals} disabled={working > 0} onchange={(mode) => change(() => admin.setApprovals(mode), loadModel)} />
+						</div>
+					</div>
+					<p class="note">Changes apply from the next reply. Keys are kept by Hermes and never shown here.</p>
+				{/if}
+			{:else if page === "tasks"}
+				{@render status()}
+				{#if tasks}
+					<div class="group">
+						{#each tasks as task (task.id)}
+							<div class="row" class:confirm={confirmRemove === task.id}>
+								{#if confirmRemove === task.id}
+									<div class="label"><span class="title bad">Remove {task.name}?</span><span class="desc">Hermes stops it and forgets it.</span></div>
+									<div class="inline end">
+										<button type="button" class="btn" onclick={() => (confirmRemove = "")}>Cancel</button>
+										<button type="button" class="btn danger" disabled={working > 0} onclick={() => taskAction(task.id, "remove")}>Yes</button>
+									</div>
+								{:else}
+									<div class="label">
+										<span class="title">{task.name}</span>
+										<span class="desc clip">{taskLine(task)}</span>
+									</div>
+									<div class="inline end">
+										<button type="button" class="btn" disabled={working > 0} onclick={() => taskAction(task.id, task.paused ? "resume" : "pause")}>{task.paused ? "Resume" : "Pause"}</button>
+										<button type="button" class="btn ghost" disabled={working > 0} onclick={() => (confirmRemove = task.id)}>Remove</button>
+									</div>
+								{/if}
+							</div>
+						{:else}
+							<div class="row">
+								<div class="label">
+									<span class="title">No tasks yet</span>
+									<span class="desc">Ask Odysseus in the bar, for example "remind me every morning at 9 to stretch". Hermes runs tasks while Odysseus is running.</span>
+								</div>
+							</div>
+						{/each}
+					</div>
+				{/if}
+			{:else if page === "addons"}
+				<div class="tabs" role="tablist" aria-label="Kinds of add-on">
+					{#each ADDON_TABS as t (t.kind)}
+						<button type="button" role="tab" class="tab" class:current={tab === t.kind} aria-selected={tab === t.kind} onclick={() => openTab(t.kind)}>{t.label}</button>
+					{/each}
+				</div>
+				{@render status()}
+				{@const list = addons[tab]}
+				{#if list}
+					<div class="group">
+						{#each list as addon (addon.id)}
+							{@const key = `${tab}:${addon.id}`}
+							<div class="row" class:confirm={confirmRemove === key}>
+								{#if confirmRemove === key}
+									<div class="label"><span class="title bad">Remove {addon.name}?</span><span class="desc">Hermes uninstalls it.</span></div>
+									<div class="inline end">
+										<button type="button" class="btn" onclick={() => (confirmRemove = "")}>Cancel</button>
+										<button type="button" class="btn danger" disabled={working > 0} onclick={() => removeAddon(addon)}>Yes</button>
+									</div>
+								{:else}
+									<div class="label">
+										<span class="title">{addon.name}</span>
+										{#if addon.description}<span class="desc clip">{addon.description}</span>{/if}
+									</div>
+									<div class="inline end">
+										{#if addon.removable}
+											<button type="button" class="btn ghost" disabled={working > 0} onclick={() => (confirmRemove = key)}>Remove</button>
+										{/if}
+										<Switch label="{addon.name} on or off" checked={addon.enabled} disabled={working > 0} onchange={(on) => setAddon(addon, on)} />
+									</div>
+								{/if}
+							</div>
+						{:else}
+							<div class="row"><div class="label"><span class="desc">{tabInfo.empty}</span></div></div>
+						{/each}
+					</div>
+					<p class="note">{tabInfo.blurb} Changes apply from the next reply.</p>
+				{/if}
+				{#if tab === "plugins"}
+					<h3>Install a plugin</h3>
+					<div class="group">
+						<div class="row">
+							<div class="label"><span class="title">Catalog name or owner/repo</span><span class="desc">Hermes checks it before installing and turns it on.</span></div>
+							<div class="inline end">
+								<input aria-label="Plugin to install" bind:value={installText} placeholder="name or owner/repo" onkeydown={(e) => e.key === "Enter" && installTyped()} />
+								<button type="button" class="btn" disabled={working > 0 || !installText.trim()} onclick={installTyped}>Install</button>
+							</div>
+						</div>
+					</div>
+				{:else if tab === "skills" || tab === "mcp"}
+					{@const what = tab === "skills" ? "skills hub" : "catalog"}
+					<h3>{tab === "skills" ? "Skills hub" : "MCP catalog"}</h3>
+					<div class="group">
+						{#if !browsing}
+							<div class="row">
+								<div class="label"><span class="title">Browse the {what}</span><span class="desc">{tab === "skills" ? "Skills Hermes can install from its hub." : "Services Hermes can connect to, approved by Nous."}</span></div>
+								<div class="inline end"><button type="button" class="btn" disabled={working > 0} onclick={openBrowse}>Browse</button></div>
+							</div>
+						{:else}
+							<div class="row">
+								<div class="inline search">
+									<input type="search" aria-label="Search the {what}" bind:value={query} placeholder="Search" onkeydown={(e) => e.key === "Enter" && browse(1)} />
+									<button type="button" class="btn" disabled={working > 0} onclick={() => browse(1)}>Search</button>
+									<button type="button" class="btn ghost" onclick={() => ((browsing = false), (hits = null))}>Close</button>
+								</div>
+							</div>
+							{#if hits}
+								{#each hits.items as hit (hit.identifier)}
+									<div class="row">
+										<div class="label">
+											<span class="title">{hit.name}</span>
+											{#if hit.description}<span class="desc clip">{hit.description}</span>{/if}
+										</div>
+										<div class="inline end"><button type="button" class="btn" disabled={working > 0 || hit.installed} onclick={() => installHit(hit.identifier)}>{hitLabel(hit)}</button></div>
+									</div>
+								{:else}
+									<div class="row"><div class="label"><span class="desc">Nothing found.</span></div></div>
+								{/each}
+								{#if hits.totalPages > 1}
+									<div class="row">
+										<span class="desc">{pageText(hits.page, hits.totalPages)}</span>
+										<div class="inline end">
+											<button type="button" class="btn" disabled={working > 0 || hits.page <= 1} onclick={() => browse((hits?.page ?? 1) - 1)}>Previous</button>
+											<button type="button" class="btn" disabled={working > 0 || hits.page >= hits.totalPages} onclick={() => browse((hits?.page ?? 1) + 1)}>Next</button>
+										</div>
+									</div>
+								{/if}
+							{/if}
+						{/if}
+					</div>
+				{/if}
 			{:else if page === "hermes"}
 				<div class="group">
 					<div class="row">
@@ -597,6 +931,65 @@
 	.path {
 		overflow-wrap: anywhere;
 		user-select: text;
+	}
+	.message {
+		margin: 0 2px 12px;
+		min-height: 1.4em;
+		font-size: 12.5px;
+		color: var(--muted);
+	}
+	.message.bad {
+		color: var(--error);
+	}
+	/* Hermes pages: add-on tabs, long descriptions held to two lines, the combobox beside a button. */
+	.tabs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+		margin: 0 0 14px;
+	}
+	.tab {
+		height: 30px;
+		padding: 0 12px;
+		border-radius: 7px;
+		border: 1px solid transparent;
+		background: none;
+		color: var(--muted);
+		font-size: 12.5px;
+		font-weight: 500;
+		cursor: pointer;
+	}
+	.tab:hover {
+		background: rgb(var(--ink) / 0.05);
+		color: var(--text);
+	}
+	.tab.current {
+		border-color: var(--line-strong);
+		background: rgb(var(--ink) / 0.06);
+		color: var(--text);
+	}
+	.clip {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+	}
+	.inline > :global(.combo) {
+		flex: 0 1 260px;
+		min-width: 150px;
+	}
+	.inline > :global(.select) {
+		flex: 0 1 200px;
+	}
+	.inline > input {
+		flex: 0 1 240px;
+	}
+	.row > .inline.search {
+		flex: 1 1 auto;
+	}
+	.inline.search > input {
+		flex: 1 1 auto;
 	}
 
 	/* ── navigation ── */

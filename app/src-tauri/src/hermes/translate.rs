@@ -142,6 +142,34 @@ pub fn thinking_from_options(options: &Value) -> Option<(String, Vec<String>)> {
     Some((level, levels))
 }
 
+/// The value of the "model" config option that stands for `provider`'s `model`: the id
+/// `provider:model` when Hermes lists it, else a value ending in `:model` from that provider.
+pub fn model_option_value(options: &Value, provider: &str, model: &str) -> Option<String> {
+    let option = options
+        .as_array()?
+        .iter()
+        .find(|o| o.get("id").and_then(Value::as_str) == Some("model"))?;
+    fn collect(list: &Value, out: &mut Vec<String>) {
+        for entry in list.as_array().into_iter().flatten() {
+            if let Some(value) = entry.get("value").and_then(Value::as_str) {
+                out.push(value.to_string());
+            } else if let Some(group) = entry.get("options") {
+                collect(group, out);
+            }
+        }
+    }
+    let mut values = Vec::new();
+    collect(option.get("options").unwrap_or(&Value::Null), &mut values);
+    let exact = format!("{provider}:{model}");
+    if values.contains(&exact) {
+        return Some(exact);
+    }
+    let suffix = format!(":{model}");
+    values
+        .into_iter()
+        .find(|v| v.starts_with(&format!("{provider}:")) && v.ends_with(&suffix))
+}
+
 /// The thinking event for a config-option list, if Hermes offers a reasoning effort.
 pub fn thinking_event(options: &Value) -> Option<Event> {
     thinking_from_options(options).map(|(level, levels)| Event::ThinkingChanged { level, levels })
@@ -634,6 +662,27 @@ mod tests {
 
     fn reply() -> Sink {
         Sink::Reply("p1".into())
+    }
+
+    #[test]
+    fn the_model_option_value_is_found_by_provider_and_model() {
+        let options = json!([
+            { "id": "reasoning_effort", "options": [{ "value": "low" }] },
+            { "id": "model", "currentValue": "a:m1", "options": [
+                { "value": "a:m1", "name": "m1" },
+                { "group": "b", "options": [{ "value": "b:org/m2", "name": "m2" }] }
+            ]}
+        ]);
+        assert_eq!(
+            model_option_value(&options, "a", "m1").as_deref(),
+            Some("a:m1")
+        );
+        assert_eq!(
+            model_option_value(&options, "b", "org/m2").as_deref(),
+            Some("b:org/m2")
+        );
+        assert_eq!(model_option_value(&options, "b", "m1"), None);
+        assert_eq!(model_option_value(&json!([]), "a", "m1"), None);
     }
 
     #[test]

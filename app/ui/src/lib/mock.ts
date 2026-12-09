@@ -16,10 +16,12 @@
 //                  scripted reply with real timing (reasoning, tool steps, streamed text);
 //                  add &noauto to wait for your own first send instead
 //   ?ask=1         a prompt containing "clean up" shows a Hermes permission prompt
+//   ?hermesdown=1, ?notasks=1   Settings > Model, Tasks, Add-ons: see mockadmin.ts
 import type { Command, HermesState, HistoryEntry, ThinkingLevel, TranscriptItem } from "./protocol.ts";
 import { appearanceOf, customColourOf, eyeColourOf, themeOf } from "./appearance.ts";
 import { defaultSettings } from "./defaults.ts";
 import type { Settings } from "./settings.ts";
+import { createMockAdmin } from "./mockadmin.ts";
 import type { Shape, ShellImpl } from "./shell.ts";
 
 type Handler = (payload: unknown) => void;
@@ -173,6 +175,7 @@ export function createMockShell(): ShellImpl {
 						? { state: "failed", message: "hermes-acp exited unexpectedly (code 1).", retryInMs: 5000 }
 						: { state: "ready", version: "0.23.6" };
 	let credentialsCopied = false;
+	const settingsAdmin = createMockAdmin(() => emit("hermes", { type: "settings_changed" }));
 	let pendingAsk: ((optionId: string | null) => void) | null = null;
 
 	const ctx = Number(params.get("ctx") ?? "0.23");
@@ -335,7 +338,7 @@ export function createMockShell(): ShellImpl {
 				setTimeout(announce, 300);
 				return undefined;
 			default:
-				return undefined;
+				return settingsAdmin(message);
 		}
 	};
 

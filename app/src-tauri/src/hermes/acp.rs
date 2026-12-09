@@ -62,6 +62,8 @@ struct State {
     next_perm: u64,
     thinking_level: Option<String>,
     thinking_levels: Vec<String>,
+    /// The thread's ACP config options, as Hermes last sent them (the model choices are in it).
+    config_options: Value,
 }
 
 pub enum Open {
@@ -130,6 +132,7 @@ impl Link {
                 next_perm: 0,
                 thinking_level: None,
                 thinking_levels: Vec::new(),
+                config_options: Value::Null,
             }),
         });
         let weak = Arc::downgrade(&link);
@@ -424,6 +427,7 @@ impl Link {
     }
 
     fn on_config_options(&self, options: &Value) {
+        self.lock().config_options = options.clone();
         if let Some((level, levels)) = translate::thinking_from_options(options) {
             {
                 let mut st = self.lock();
@@ -432,6 +436,35 @@ impl Link {
             }
             self.emit(&Event::ThinkingChanged { level, levels });
         }
+    }
+
+    /// Nothing is running in the thread or in an action: Hermes can be reloaded now.
+    pub fn is_idle(&self) -> bool {
+        let st = self.lock();
+        st.turn.is_none() && st.actions.is_empty() && st.perms.is_empty()
+    }
+
+    /// Switches the current thread to `provider`'s `model` when Hermes offers it among the
+    /// thread's model choices (ids look like `provider:model`); quietly does nothing otherwise.
+    pub async fn set_model(&self, provider: &str, model: &str) {
+        let (session, value) = {
+            let st = self.lock();
+            (
+                st.view.session_id().to_string(),
+                translate::model_option_value(&st.config_options, provider, model),
+            )
+        };
+        let Some(value) = value else { return };
+        if !self.is_idle() {
+            return;
+        }
+        let _ = self
+            .rpc()
+            .call(
+                "session/set_config_option",
+                json!({ "sessionId": session, "configId": "model", "value": value }),
+            )
+            .await;
     }
 
     async fn set_thinking(&self, level: &str) -> Result<Value, String> {
@@ -609,10 +642,8 @@ impl Link {
                 Ok(Value::Null)
             }
             Command::RunAction { id, action, text } => self.run_action(id, action, text).await,
-            // Handled before a link is needed.
-            Command::CredentialsOffer | Command::CredentialsCopy | Command::Restart => {
-                Ok(Value::Null)
-            }
+            // Handled before a link is needed (mod.rs): credentials, restart, the admin bridge.
+            _ => Ok(Value::Null),
         }
     }
 

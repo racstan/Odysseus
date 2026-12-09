@@ -1,9 +1,9 @@
 <script lang="ts">
 	// An on/off switch for settings that apply at once.
-	let { checked, onchange, label }: { checked: boolean; onchange: (value: boolean) => void; label: string } = $props();
+	let { checked, onchange, label, disabled = false }: { checked: boolean; onchange: (value: boolean) => void; label: string; disabled?: boolean } = $props();
 </script>
 
-<button type="button" role="switch" class="switch" aria-checked={checked} aria-label={label} onclick={() => onchange(!checked)}>
+<button type="button" role="switch" class="switch" aria-checked={checked} aria-label={label} {disabled} onclick={() => onchange(!checked)}>
 	<span class="knob"></span>
 </button>
 
@@ -20,7 +20,11 @@
 		cursor: pointer;
 		transition: background-color 160ms ease;
 	}
-	.switch:hover {
+	.switch:disabled {
+		opacity: 0.4;
+		cursor: default;
+	}
+	.switch:hover:not(:disabled) {
 		background: rgb(var(--ink) / 0.2);
 	}
 	.knob {

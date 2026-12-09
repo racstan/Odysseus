@@ -50,6 +50,16 @@ Right-click the eyes > History lists your past threads and the actions you ran. 
 
 All of that is Hermes's. Odysseus keeps its own **Hermes home** (`%APPDATA%\odysseus\hermes`, Settings > Hermes > Open folder), apart from any Hermes you use yourself. Its `config.yaml` holds the model and the rest of Hermes's settings. The first time Odysseus starts with an empty Hermes home, and you already use Hermes, the bar offers to copy your model and keys over. Hermes saves memory on its own; the transcript shows a one-line "Remembered: ..." when it does.
 
+## Pick a model, sign in, add things
+
+Right-click the eyes > Settings, then the **Hermes** group on the left.
+
+- **Model.** Choose a provider and a model, then press "Use this model". A provider marked "Needs sign-in" has a Sign in button: it opens a window where Hermes asks for your key or opens its own sign-in in your browser. When Hermes says it is done, come back and press "Check again". Odysseus never shows your key. Memory turns Hermes's memory on or off. Permission prompts says when Hermes asks before it acts: every time, only when risky, or never.
+- **Tasks.** The things Hermes does on a schedule, such as a reminder every morning. Ask for one in the bar ("remind me every weekday at 9 to stand up"). Here you can Pause, Resume or Remove it. Hermes runs tasks while Odysseus is running.
+- **Add-ons.** Plugins, skills, MCP servers and toolsets. Each has a switch. Ones you installed have a Remove button. For skills and MCP servers, "Browse" opens Hermes's hub or catalog: search, page through and Install. For plugins, type a catalog name or `owner/repo` and press Install.
+
+Changes apply from the next reply: Odysseus waits until nothing is running, then restarts Hermes for a moment (the eyes show that Hermes is starting) and carries on with the same thread.
+
 ## The right-click menu
 
 Right-click the eyes for Settings, History, Hide eyes and Quit. When an update is ready, it also shows Restart to update.

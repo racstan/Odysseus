@@ -12,6 +12,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Settings > Model: pick Hermes's provider and model, sign in to a provider through Hermes's own sign-in (Odysseus never shows a key), turn memory on or off, and choose when Hermes asks before it acts. Settings > Tasks: pause, resume or remove Hermes's scheduled tasks. Settings > Add-ons: turn plugins, skills, MCP servers and toolsets on or off, install plugins, browse the skills hub and the MCP catalog, and remove what you installed. All of it goes through Hermes; Hermes is reloaded when nothing is running.
+- Backend settings left in `settings.json` by earlier builds (memory off, "Ask before running") move to Hermes once, then are dropped from the file.
 - Replies from Hermes Agent over ACP, with the reasoning, tool steps and context meter, and a Hermes status card in the bar (not installed, starting, stopped and retrying).
 - Permission prompts from Hermes, answered in the bubble.
 - Steer: a message sent during a reply goes to Hermes at its next step. Cancel stops a reply.

@@ -169,6 +169,9 @@ pub enum Event {
         text: String,
         at: u64,
     },
+    /// A Hermes setting or add-on changed through the admin bridge: an open Settings window
+    /// reads it again.
+    SettingsChanged,
 }
 
 /// UI to shell (`Command`). The shell itself sends `RunAction` from an action hotkey.
@@ -211,6 +214,219 @@ pub enum Command {
     CredentialsOffer,
     CredentialsCopy,
     Restart,
+    HermesSettings,
+    ModelSet {
+        provider: String,
+        model: String,
+    },
+    SignIn {
+        provider: String,
+    },
+    MemorySet {
+        on: bool,
+    },
+    ApprovalsSet {
+        mode: ApprovalMode,
+    },
+    TasksList,
+    TaskSet {
+        id: String,
+        action: TaskAction,
+    },
+    AddonsList {
+        kind: AddonKind,
+    },
+    AddonSet {
+        kind: AddonKind,
+        name: String,
+        enabled: bool,
+    },
+    AddonRemove {
+        kind: AddonKind,
+        name: String,
+    },
+    AddonBrowse {
+        kind: AddonKind,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        query: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        page: Option<u32>,
+    },
+    AddonInstall {
+        kind: AddonKind,
+        identifier: String,
+    },
+}
+
+impl Command {
+    /// Commands the admin bridge answers (`admin`, `manage`): they need `hermes.exe` and its
+    /// gateway, not the ACP link.
+    pub fn is_admin(&self) -> bool {
+        matches!(
+            self,
+            Command::HermesSettings
+                | Command::ModelSet { .. }
+                | Command::SignIn { .. }
+                | Command::MemorySet { .. }
+                | Command::ApprovalsSet { .. }
+                | Command::TasksList
+                | Command::TaskSet { .. }
+                | Command::AddonsList { .. }
+                | Command::AddonSet { .. }
+                | Command::AddonRemove { .. }
+                | Command::AddonBrowse { .. }
+                | Command::AddonInstall { .. }
+        )
+    }
+
+    /// Whether the command changes something Hermes keeps (so open Settings windows refresh).
+    pub fn changes_settings(&self) -> bool {
+        self.is_admin()
+            && !matches!(
+                self,
+                Command::HermesSettings
+                    | Command::TasksList
+                    | Command::AddonsList { .. }
+                    | Command::AddonBrowse { .. }
+                    | Command::SignIn { .. }
+            )
+    }
+
+    /// Whether the agent only reads the change when it starts: Hermes is reloaded. A task
+    /// is run by the gateway as it is, so pausing one needs no reload.
+    pub fn needs_reload(&self) -> bool {
+        self.changes_settings() && !matches!(self, Command::TaskSet { .. })
+    }
+
+    /// Whether the command needs the ACP link (a running Hermes agent).
+    pub fn needs_link(&self) -> bool {
+        !(self.is_admin()
+            || matches!(
+                self,
+                Command::Restart | Command::CredentialsOffer | Command::CredentialsCopy
+            ))
+    }
+}
+
+/// When Hermes asks before running something (`approvals.mode`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalMode {
+    Manual,
+    Smart,
+    Off,
+}
+
+impl ApprovalMode {
+    /// The value in Hermes's `config.yaml`.
+    pub fn config_value(self) -> &'static str {
+        match self {
+            ApprovalMode::Manual => "manual",
+            ApprovalMode::Smart => "smart",
+            ApprovalMode::Off => "off",
+        }
+    }
+}
+
+/// What `task_set` does to a scheduled task.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskAction {
+    Pause,
+    Resume,
+    Remove,
+}
+
+impl TaskAction {
+    /// The `cron.manage` action.
+    pub fn gateway_action(self) -> &'static str {
+        match self {
+            TaskAction::Pause => "pause",
+            TaskAction::Resume => "resume",
+            TaskAction::Remove => "remove",
+        }
+    }
+}
+
+/// The four kinds of add-on (GLOSSARY: Add-on).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AddonKind {
+    Plugins,
+    Skills,
+    Mcp,
+    Toolsets,
+}
+
+/// The model Hermes uses by default (`ModelChoice`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelChoice {
+    pub provider: String,
+    pub model: String,
+}
+
+/// One provider Hermes can use (`ProviderInfo`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProviderInfo {
+    pub slug: String,
+    pub name: String,
+    /// Hermes has credentials for it.
+    pub authenticated: bool,
+    pub current: bool,
+    pub models: Vec<String>,
+}
+
+/// The `hermes_settings` answer (`HermesSettings`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HermesSettings {
+    pub model: ModelChoice,
+    pub providers: Vec<ProviderInfo>,
+    pub memory: bool,
+    pub approvals: ApprovalMode,
+}
+
+/// One scheduled task, as `tasks_list` answers (`TaskInfo`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskInfo {
+    pub id: String,
+    pub name: String,
+    pub schedule: String,
+    pub paused: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_run: Option<String>,
+}
+
+/// One installed add-on, as `addons_list` answers (`AddonInfo`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddonInfo {
+    /// What the UI sends back in `addon_set` and `addon_remove`.
+    pub id: String,
+    /// What the UI shows.
+    pub name: String,
+    pub description: String,
+    pub enabled: bool,
+    pub removable: bool,
+    pub source: String,
+}
+
+/// One add-on Hermes offers to install, as `addon_browse` answers (`AddonHit`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddonHit {
+    pub name: String,
+    pub description: String,
+    /// What `addon_install` takes.
+    pub identifier: String,
+    pub installed: bool,
+}
+
+/// A page of `addon_browse` hits (`AddonPage`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddonPage {
+    pub items: Vec<AddonHit>,
+    pub page: u32,
+    pub total_pages: u32,
 }
 
 /// One row of the transcript (`TranscriptItem`), built by the shell from a Hermes session's updates.
@@ -394,6 +610,52 @@ mod tests {
         assert_eq!(cancel, Command::Cancel);
         let list: Command = serde_json::from_value(json!({ "type": "history_list" })).unwrap();
         assert_eq!(list, Command::HistoryList { query: None });
+    }
+
+    #[test]
+    fn settings_commands_read_what_the_ui_sends() {
+        let model: Command = serde_json::from_value(
+            json!({ "type": "model_set", "provider": "openrouter", "model": "x/y" }),
+        )
+        .unwrap();
+        assert!(model.is_admin() && model.needs_reload() && !model.needs_link());
+        let task: Command =
+            serde_json::from_value(json!({ "type": "task_set", "id": "abc", "action": "pause" }))
+                .unwrap();
+        assert!(task.changes_settings() && !task.needs_reload());
+        let approvals: Command =
+            serde_json::from_value(json!({ "type": "approvals_set", "mode": "smart" })).unwrap();
+        assert_eq!(
+            approvals,
+            Command::ApprovalsSet {
+                mode: ApprovalMode::Smart
+            }
+        );
+        let browse: Command = serde_json::from_value(
+            json!({ "type": "addon_browse", "kind": "mcp", "query": "wiki" }),
+        )
+        .unwrap();
+        assert_eq!(
+            browse,
+            Command::AddonBrowse {
+                kind: AddonKind::Mcp,
+                query: Some("wiki".into()),
+                page: None
+            }
+        );
+        assert!(!browse.changes_settings());
+        assert!(Command::Cancel.needs_link() && !Command::Restart.needs_link());
+        let info = AddonInfo {
+            id: "a".into(),
+            name: "A".into(),
+            description: String::new(),
+            enabled: true,
+            removable: false,
+            source: "user".into(),
+        };
+        assert_eq!(serde_json::to_value(&info).unwrap()["removable"], false);
+        let event = serde_json::to_value(Event::SettingsChanged).unwrap();
+        assert_eq!(event, json!({ "type": "settings_changed" }));
     }
 
     #[test]

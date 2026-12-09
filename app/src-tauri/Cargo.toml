@@ -35,6 +35,9 @@ tauri-plugin-opener = "2"
 tauri-plugin-autostart = "2"
 # Timestamps in the ODYSSEUS_DEBUG event log (eventlog.rs).
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# The admin bridge WebSocket to the Hermes gateway on this machine (hermes/admin.rs): plain ws:// only.
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 
 [profile.release]
 codegen-units = 1

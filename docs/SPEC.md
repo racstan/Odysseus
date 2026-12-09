@@ -30,7 +30,7 @@ Odysseus is a Svelte UI in a Tauri shell. The shell starts Hermes (`hermes-acp`,
 - **Transcript:** `Ctrl+J` shows the whole thread in a taller bubble under the bar. It renders markdown and code blocks with copy, shows tool calls as collapsed rows, and shows what Hermes saved to memory as a one-line notice ("Remembered: ..."; there is no undo, memory is Hermes's). Like the reply bubble, it follows new messages while scrolled to the bottom.
 - **Steer and cancel:** a message sent while a reply is running steers it: Hermes takes it in at its next step, and the reply keeps going. `Esc` or the bar's **Stop** chip cancels the reply.
 - **Right-click menu on the eyes:** Settings, History, Hide eyes, Quit, and "Restart to update to vX" while an update is ready.
-- **Settings:** an ordinary window of about 860×600 px: a list of sections on the left in two small groups (Controls: Actions, Keys; Odysseus: Appearance, Hermes, App), with the version under it, and the chosen section on the right, as grouped rows with the setting on the left and its control on the right. On-off settings are switches. A section that needs attention (a key conflict, Hermes not ready) is marked in the list. A narrow window moves the list to a strip along the top.
+- **Settings:** an ordinary window of about 860×600 px: a list of sections on the left in two small groups (Controls: Actions, Keys; Hermes: Model, Tasks, Add-ons, Hermes; Odysseus: Appearance, App), with the version under it, and the chosen section on the right, as grouped rows with the setting on the left and its control on the right. On-off settings are switches. A section that needs attention (a key conflict, Hermes not ready) is marked in the list. A narrow window moves the list to a strip along the top.
   - **Hermes:** the Hermes status, a **How to install** button while it is missing, **Try again** when it failed, and the Hermes home path with an **Open folder** button. Odysseus has no model or key settings: those are Hermes's, in `config.yaml` in the Hermes home.
   - **Reset this page:** at the bottom of every section that has settings, a button that puts that section's settings back to their defaults, after an inline confirmation. Appearance resets every eye setting and every part, but not the pill's position.
   - **Reset all settings** (App page): every setting back to its default after a confirmation that says what is kept: the Hermes home (its model, keys, memory and threads) and History. The pill's position is reset too.
@@ -147,7 +147,13 @@ An action is a settings entry with a name, a prompt, a key slot, an output mode 
 
 Hermes does this: its tools, its approvals, its skills and add-ons (plugins, skills, MCP servers and toolsets). Odysseus shows tool steps as rows and Hermes's permission prompts in the bubble (section 3), and adds only the screen side: the "now" line, the selection and screenshots (section 6).
 
-Settings for all of it, including the approval mode (`approvals.mode`), are in `config.yaml` in the Hermes home.
+Settings for all of it are in `config.yaml` in the Hermes home. Settings > Model, Tasks and Add-ons show and change them through Hermes itself (no Odysseus-own copy):
+
+- **Model:** the provider and model Hermes uses by default (also applied to the current thread when Hermes offers it there), a Sign in button for a provider Hermes has no key for (opens Hermes's own sign-in in a console window; Odysseus never shows a key), the Memory switch, and Permission prompts: Ask every time, Ask when risky, Never ask (`approvals.mode` `manual`, `smart`, `off`).
+- **Tasks:** Hermes's scheduled tasks with their schedule and next run, Pause or Resume, and Remove (with a confirm). Tasks are made by asking in the bar.
+- **Add-ons:** tabs for Plugins, Skills, MCP servers and Toolsets, each row with an on-off switch and, for what the user installed, Remove (with a confirm). Plugins have an install field (catalog name or `owner/repo`); Skills and MCP servers have "Browse" for the skills hub (search, pages) and the MCP catalog, with Install. Toolsets can only be turned on or off.
+
+Every Hermes call shows as busy and fails inline. A change is read from the next reply on: Hermes is reloaded once nothing is running ([ARCHITECTURE](ARCHITECTURE.md), the admin bridge).
 
 ## 8. Context and history
 
@@ -158,11 +164,11 @@ Settings for all of it, including the approval mode (`approvals.mode`), are in `
 
 ## 9. Memory
 
-Hermes keeps memory. Odysseus only shows a one-line notice when Hermes saves something.
+Hermes keeps memory. Odysseus only shows a one-line notice when Hermes saves something, and Settings > Model has the switch for it.
 
 ## 10. Models
 
-Hermes owns the model, the provider and the keys, in `config.yaml`, `auth.json` and `.env` in the Hermes home. Odysseus has no model or provider settings in this version.
+Hermes owns the model, the provider and the keys, in `config.yaml`, `auth.json` and `.env` in the Hermes home. Settings > Model picks the default model and starts Hermes's sign-in; Odysseus keeps no model, provider or key of its own.
 
 ## 11. Voice
 
