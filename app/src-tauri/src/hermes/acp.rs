@@ -1,0 +1,1050 @@
+//! The ACP client: one `Link` is one running `hermes-acp` process. It routes `session/update`s
+//! to the current thread, running actions or a history load, turns permission requests into
+//! events, and runs the UI's commands. The pure translation is in `translate.rs`.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde_json::{json, Value};
+
+use super::home;
+use super::protocol::{
+    ActionOutput, ActionSpec, Answer, Command, ErrorKind, Event, HistoryEntry, HistoryKind,
+    ThreadReason, TranscriptItem,
+};
+use super::rpc::{Handler, Incoming, Rpc, RpcError};
+use super::translate::{self, SessionView, Sink};
+use crate::capture::{ImageAttachment, NowLine};
+
+/// Where the link sends its events (the shell's `emit`, or a test's collector).
+pub type EmitFn = Box<dyn Fn(&Event) + Send + Sync>;
+
+/// The most sessions History lists.
+const HISTORY_MAX: usize = 200;
+
+pub fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// The reply (or thread action) running in the current thread.
+struct Turn {
+    id: String,
+    session: String,
+    /// Some: an action run in the thread, whose text is action_delta.
+    output: Option<ActionOutput>,
+}
+
+/// A replace/show action running in a session of its own.
+struct ActionRun {
+    id: String,
+    output: ActionOutput,
+    text: String,
+}
+
+struct PendingPerm {
+    rpc_id: Value,
+    session: String,
+}
+
+struct State {
+    view: SessionView,
+    turn: Option<Turn>,
+    actions: HashMap<String, ActionRun>,
+    loads: HashMap<String, SessionView>,
+    perms: HashMap<String, PendingPerm>,
+    next_perm: u64,
+    thinking_level: Option<String>,
+    thinking_levels: Vec<String>,
+}
+
+pub enum Open {
+    Resume(String),
+    New,
+}
+
+pub struct Link {
+    emit: EmitFn,
+    data_dir: PathBuf,
+    cwd: PathBuf,
+    rpc: OnceLock<Arc<Rpc>>,
+    state: Mutex<State>,
+}
+
+fn blocks(text: &str, images: &[ImageAttachment]) -> Value {
+    let mut list = vec![json!({ "type": "text", "text": text })];
+    for image in images {
+        list.push(json!({ "type": "image", "data": image.data, "mimeType": image.mime_type }));
+    }
+    Value::Array(list)
+}
+
+fn text_result(value: &impl serde::Serialize) -> Result<Value, String> {
+    serde_json::to_value(value).map_err(|e| e.to_string())
+}
+
+/// ISO-8601 time (or a number of seconds or ms) as ms since epoch; 0 if unknown.
+fn parse_time(value: Option<&Value>) -> u64 {
+    match value {
+        Some(Value::String(s)) => chrono::DateTime::parse_from_rfc3339(s)
+            .map(|d| d.timestamp_millis().max(0) as u64)
+            .unwrap_or(0),
+        Some(Value::Number(n)) => {
+            let v = n.as_f64().unwrap_or(0.0).max(0.0) as u64;
+            if v < 100_000_000_000 {
+                v * 1000
+            } else {
+                v
+            }
+        }
+        _ => 0,
+    }
+}
+
+impl Link {
+    /// Starts `hermes-acp`. The returned link is not initialized yet.
+    pub async fn start(
+        emit: EmitFn,
+        program: &Path,
+        hermes_home: &Path,
+        data_dir: &Path,
+        cwd: &Path,
+    ) -> Result<Arc<Link>, String> {
+        let link = Arc::new(Link {
+            emit,
+            data_dir: data_dir.to_path_buf(),
+            cwd: cwd.to_path_buf(),
+            rpc: OnceLock::new(),
+            state: Mutex::new(State {
+                view: SessionView::new(""),
+                turn: None,
+                actions: HashMap::new(),
+                loads: HashMap::new(),
+                perms: HashMap::new(),
+                next_perm: 0,
+                thinking_level: None,
+                thinking_levels: Vec::new(),
+            }),
+        });
+        let weak = Arc::downgrade(&link);
+        let handler: Handler = Box::new(move |incoming| match weak.upgrade() {
+            Some(link) => link.on_incoming(incoming),
+            None => None,
+        });
+        let rpc = Rpc::spawn(program, hermes_home, cwd, handler)
+            .await
+            .map_err(|e| format!("Couldn't start Hermes ({}): {e}", program.display()))?;
+        let _ = link.rpc.set(rpc);
+        Ok(link)
+    }
+
+    pub fn rpc(&self) -> &Arc<Rpc> {
+        self.rpc.get().expect("set in start")
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn emit(&self, event: &Event) {
+        (self.emit)(event);
+    }
+
+    fn emit_all(&self, events: Vec<Event>) {
+        for event in &events {
+            self.emit(event);
+        }
+    }
+
+    fn cwd_text(&self) -> String {
+        self.cwd.display().to_string()
+    }
+
+    /// `initialize`; the agent's version.
+    pub async fn initialize(&self) -> Result<String, String> {
+        let result = self
+            .rpc()
+            .call(
+                "initialize",
+                json!({
+                    "protocolVersion": 1,
+                    "clientCapabilities": {
+                        "fs": { "readTextFile": false, "writeTextFile": false },
+                        "terminal": false
+                    }
+                }),
+            )
+            .await
+            .map_err(|e| e.message())?;
+        Ok(result
+            .pointer("/agentInfo/version")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string())
+    }
+
+    /// Resumes the saved thread, or starts a new one.
+    pub async fn open_first_thread(&self) -> Result<(), String> {
+        if let Some(id) = home::read_thread_id(&self.data_dir) {
+            if self
+                .open_thread(Open::Resume(id), ThreadReason::Resume)
+                .await
+                .is_ok()
+            {
+                return Ok(());
+            }
+        }
+        self.open_thread(Open::New, ThreadReason::Resume).await
+    }
+
+    // ── incoming ──
+
+    fn on_incoming(&self, incoming: Incoming) -> Option<Result<Value, (i64, String)>> {
+        match incoming {
+            Incoming::Notification { method, params } => {
+                if method == "session/update" {
+                    self.on_update(&params);
+                }
+                None
+            }
+            Incoming::Request { id, method, params } => {
+                if method == "session/request_permission" {
+                    self.on_permission(id, &params);
+                    None
+                } else {
+                    Some(Err((-32601, format!("method not found: {method}"))))
+                }
+            }
+        }
+    }
+
+    fn on_update(&self, params: &Value) {
+        let Some((session, update)) = translate::parse_update(params) else {
+            return;
+        };
+        let now = now_ms();
+        let events = {
+            let mut st = self.lock();
+            if session == st.view.session_id() {
+                let sink = match &st.turn {
+                    Some(Turn {
+                        id, output: None, ..
+                    }) => Sink::Reply(id.clone()),
+                    Some(Turn {
+                        id,
+                        output: Some(_),
+                        ..
+                    }) => Sink::Action(id.clone()),
+                    None => Sink::Quiet,
+                };
+                let mut events = st.view.apply(update, &sink, now);
+                // Hermes repeats the config options after most updates: say it once.
+                events.retain(|e| match e {
+                    Event::ThinkingChanged { level, levels } => {
+                        let same = st.thinking_level.as_deref() == Some(level.as_str())
+                            && st.thinking_levels == *levels;
+                        st.thinking_level = Some(level.clone());
+                        st.thinking_levels = levels.clone();
+                        !same
+                    }
+                    _ => true,
+                });
+                events
+            } else if let Some(run) = st.actions.get_mut(session) {
+                let mut events = Vec::new();
+                if update.get("sessionUpdate").and_then(Value::as_str)
+                    == Some("agent_message_chunk")
+                {
+                    let delta = update
+                        .pointer("/content/text")
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    if !delta.is_empty() {
+                        run.text.push_str(delta);
+                        events.push(Event::ActionDelta {
+                            id: run.id.clone(),
+                            delta: delta.to_string(),
+                        });
+                    }
+                }
+                events
+            } else if let Some(view) = st.loads.get_mut(session) {
+                view.apply(update, &Sink::Quiet, now);
+                Vec::new()
+            } else {
+                Vec::new()
+            }
+        };
+        self.emit_all(events);
+    }
+
+    fn on_permission(&self, rpc_id: Value, params: &Value) {
+        let session = params
+            .get("sessionId")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let event = {
+            let mut st = self.lock();
+            let id = if session == st.view.session_id() {
+                st.turn.as_ref().map(|t| t.id.clone())
+            } else {
+                st.actions.get(&session).map(|r| r.id.clone())
+            };
+            st.next_perm += 1;
+            let request_id = format!("perm-{}", st.next_perm);
+            st.perms
+                .insert(request_id.clone(), PendingPerm { rpc_id, session });
+            translate::permission_event(params, request_id, id)
+        };
+        self.emit(&event);
+    }
+
+    /// The user's answer to a permission prompt.
+    pub fn answer(&self, answer: &Answer) -> Result<(), String> {
+        let pending = self
+            .lock()
+            .perms
+            .remove(&answer.request_id)
+            .ok_or("That question was already answered")?;
+        self.rpc().respond(
+            pending.rpc_id,
+            translate::permission_outcome(answer.option_id.as_deref()),
+        );
+        self.emit(&Event::PermissionClosed {
+            request_id: answer.request_id.clone(),
+        });
+        Ok(())
+    }
+
+    /// Cancels the open prompts of one session (the turn ended or the thread changed).
+    fn close_perms(&self, session: &str) {
+        let closed: Vec<(String, PendingPerm)> = {
+            let mut st = self.lock();
+            let ids: Vec<String> = st
+                .perms
+                .iter()
+                .filter(|(_, p)| p.session == session)
+                .map(|(k, _)| k.clone())
+                .collect();
+            ids.into_iter()
+                .filter_map(|k| st.perms.remove(&k).map(|p| (k, p)))
+                .collect()
+        };
+        for (request_id, pending) in closed {
+            self.rpc()
+                .respond(pending.rpc_id, translate::permission_outcome(None));
+            self.emit(&Event::PermissionClosed { request_id });
+        }
+    }
+
+    /// The process ended: nothing can answer the open prompts any more.
+    pub fn on_closed(&self) {
+        let ids: Vec<String> = self.lock().perms.drain().map(|(k, _)| k).collect();
+        for request_id in ids {
+            self.emit(&Event::PermissionClosed { request_id });
+        }
+    }
+
+    // ── threads ──
+
+    /// Makes `how` the current thread. On failure the previous thread stays.
+    pub async fn open_thread(&self, how: Open, reason: ThreadReason) -> Result<(), String> {
+        let old_session = self.lock().view.session_id().to_string();
+        let (previous, result) = match &how {
+            Open::Resume(id) => {
+                let previous = std::mem::replace(&mut self.lock().view, SessionView::new(id));
+                let params = json!({ "sessionId": id, "cwd": self.cwd_text(), "mcpServers": [] });
+                (
+                    Some(previous),
+                    self.rpc().call("session/resume", params).await,
+                )
+            }
+            Open::New => {
+                let params = json!({ "cwd": self.cwd_text(), "mcpServers": [] });
+                (None, self.rpc().call("session/new", params).await)
+            }
+        };
+        let result = match result {
+            Ok(result) => result,
+            Err(e) => {
+                if let Some(previous) = previous {
+                    self.lock().view = previous;
+                }
+                return Err(e.message());
+            }
+        };
+        let session_id = match &how {
+            Open::Resume(id) => id.clone(),
+            Open::New => result
+                .get("sessionId")
+                .and_then(Value::as_str)
+                .ok_or("Hermes gave no session id")?
+                .to_string(),
+        };
+        if !old_session.is_empty() && old_session != session_id {
+            self.close_perms(&old_session);
+        }
+        let title = {
+            let mut st = self.lock();
+            if matches!(how, Open::New) {
+                st.view = SessionView::new(&session_id);
+            }
+            st.turn = None;
+            st.view.title.clone()
+        };
+        home::write_thread_id(&self.data_dir, &session_id);
+        if let Some(options) = result.get("configOptions") {
+            self.on_config_options(options);
+        }
+        self.emit(&Event::ThreadChanged {
+            reason,
+            session_id,
+            title,
+        });
+        Ok(())
+    }
+
+    fn on_config_options(&self, options: &Value) {
+        if let Some((level, levels)) = translate::thinking_from_options(options) {
+            {
+                let mut st = self.lock();
+                st.thinking_level = Some(level.clone());
+                st.thinking_levels = levels.clone();
+            }
+            self.emit(&Event::ThinkingChanged { level, levels });
+        }
+    }
+
+    async fn set_thinking(&self, level: &str) -> Result<Value, String> {
+        let session = self.lock().view.session_id().to_string();
+        let result = self
+            .rpc()
+            .call(
+                "session/set_config_option",
+                json!({ "sessionId": session, "configId": "reasoning_effort", "value": level }),
+            )
+            .await
+            .map_err(|e| e.message())?;
+        match result.get("configOptions") {
+            Some(options) if translate::thinking_from_options(options).is_some() => {
+                self.on_config_options(options);
+            }
+            _ => {
+                let levels = {
+                    let mut st = self.lock();
+                    st.thinking_level = Some(level.to_string());
+                    st.thinking_levels.clone()
+                };
+                self.emit(&Event::ThinkingChanged {
+                    level: level.to_string(),
+                    levels,
+                });
+            }
+        }
+        Ok(Value::Null)
+    }
+
+    async fn history_list(&self, query: Option<&str>) -> Result<Value, String> {
+        let mut sessions: Vec<Value> = Vec::new();
+        let mut cursor: Option<String> = None;
+        loop {
+            let mut params = json!({});
+            if let Some(c) = &cursor {
+                params["cursor"] = json!(c);
+            }
+            let result = self
+                .rpc()
+                .call("session/list", params)
+                .await
+                .map_err(|e| e.message())?;
+            if let Some(list) = result.get("sessions").and_then(Value::as_array) {
+                sessions.extend(list.iter().cloned());
+            }
+            cursor = result
+                .get("nextCursor")
+                .and_then(Value::as_str)
+                .filter(|c| !c.is_empty())
+                .map(str::to_string);
+            if cursor.is_none() || sessions.len() >= HISTORY_MAX {
+                break;
+            }
+        }
+        let current = self.lock().view.session_id().to_string();
+        let actions = home::read_action_sessions(&self.data_dir);
+        let needle = query.map(str::to_lowercase).filter(|q| !q.is_empty());
+        let mut entries: Vec<HistoryEntry> = sessions
+            .iter()
+            .filter_map(|s| {
+                let id = s.get("sessionId")?.as_str()?.to_string();
+                let title = s
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .filter(|t| !t.trim().is_empty())
+                    .unwrap_or("Untitled")
+                    .to_string();
+                Some(HistoryEntry {
+                    kind: if actions.contains(&id) {
+                        HistoryKind::Action
+                    } else {
+                        HistoryKind::Thread
+                    },
+                    current: id == current,
+                    updated_at: parse_time(s.get("updatedAt")),
+                    id,
+                    title,
+                })
+            })
+            .filter(|e| {
+                needle
+                    .as_ref()
+                    .is_none_or(|n| e.title.to_lowercase().contains(n))
+            })
+            .collect();
+        entries.sort_by_key(|e| std::cmp::Reverse(e.updated_at));
+        entries.truncate(HISTORY_MAX);
+        text_result(&entries)
+    }
+
+    async fn history_read(&self, session_id: &str) -> Result<Value, String> {
+        {
+            let st = self.lock();
+            if st.view.session_id() == session_id {
+                return text_result(&st.view.items);
+            }
+        }
+        self.lock()
+            .loads
+            .insert(session_id.to_string(), SessionView::new(session_id));
+        let params = json!({ "sessionId": session_id, "cwd": self.cwd_text(), "mcpServers": [] });
+        let result = self.rpc().call("session/load", params).await;
+        let view = self.lock().loads.remove(session_id);
+        result.map_err(|e| e.message())?;
+        let items: Vec<TranscriptItem> = view.map(|v| v.items).unwrap_or_default();
+        text_result(&items)
+    }
+
+    // ── commands ──
+
+    pub async fn handle(self: &Arc<Self>, command: &Command) -> Result<Value, String> {
+        match command {
+            Command::Prompt {
+                id,
+                text,
+                now,
+                images,
+            } => {
+                self.prompt(id, text, now.as_ref(), images.as_deref().unwrap_or(&[]))
+                    .await
+            }
+            Command::Cancel => {
+                self.cancel();
+                Ok(Value::Null)
+            }
+            Command::Clear => {
+                self.cancel();
+                self.open_thread(Open::New, ThreadReason::Clear).await?;
+                Ok(Value::Null)
+            }
+            Command::SetThinking { level } => self.set_thinking(level).await,
+            Command::Transcript => text_result(&self.lock().view.items),
+            Command::HistoryList { query } => self.history_list(query.as_deref()).await,
+            Command::HistoryRead { session_id } => self.history_read(session_id).await,
+            Command::HistoryRestore { session_id } => {
+                self.cancel();
+                self.open_thread(Open::Resume(session_id.clone()), ThreadReason::Restore)
+                    .await?;
+                Ok(Value::Null)
+            }
+            Command::RunAction { id, action, text } => self.run_action(id, action, text).await,
+            // Handled before a link is needed.
+            Command::CredentialsOffer | Command::CredentialsCopy | Command::Restart => {
+                Ok(Value::Null)
+            }
+        }
+    }
+
+    /// Stops the running reply and every running action.
+    fn cancel(&self) {
+        let sessions: Vec<String> = {
+            let st = self.lock();
+            let mut list: Vec<String> = st.actions.keys().cloned().collect();
+            if let Some(turn) = &st.turn {
+                list.push(turn.session.clone());
+            }
+            list
+        };
+        for session in sessions {
+            self.rpc()
+                .notify("session/cancel", json!({ "sessionId": session }));
+        }
+    }
+
+    async fn prompt(
+        self: &Arc<Self>,
+        id: &str,
+        text: &str,
+        now: Option<&NowLine>,
+        images: &[ImageAttachment],
+    ) -> Result<Value, String> {
+        let running = self.lock().turn.is_some();
+        if running {
+            return self.steer(text, images).await;
+        }
+        let mut full = text.to_string();
+        if let Some(line) = now.and_then(translate::now_text) {
+            full.push_str(&line);
+        }
+        self.start_turn(id, text, blocks(&full, images), images.len() as u32, None);
+        Ok(json!({ "steered": false }))
+    }
+
+    /// Feeds a message into the running turn (`/steer`). Hermes answers at once.
+    async fn steer(&self, text: &str, images: &[ImageAttachment]) -> Result<Value, String> {
+        let session = {
+            let mut st = self.lock();
+            st.view.push_user(text, images.len() as u32, true, now_ms());
+            st.view.steer_acks += 1;
+            st.view.session_id().to_string()
+        };
+        let result = self
+            .rpc()
+            .call(
+                "session/prompt",
+                json!({ "sessionId": session, "prompt": blocks(&format!("/steer {text}"), images) }),
+            )
+            .await;
+        let ack = {
+            let mut st = self.lock();
+            st.view.steer_acks = st.view.steer_acks.saturating_sub(1);
+            st.view.take_ack()
+        };
+        result.map_err(|e| e.message())?;
+        if !ack.is_empty() {
+            crate::eventlog::record("steer_ack", &json!(ack));
+        }
+        Ok(json!({ "steered": true }))
+    }
+
+    /// Starts a prompt turn in the current thread and answers its end in the background.
+    fn start_turn(
+        self: &Arc<Self>,
+        id: &str,
+        shown: &str,
+        prompt: Value,
+        images: u32,
+        output: Option<ActionOutput>,
+    ) {
+        let session = {
+            let mut st = self.lock();
+            let session = st.view.session_id().to_string();
+            st.turn = Some(Turn {
+                id: id.to_string(),
+                session: session.clone(),
+                output,
+            });
+            st.view.begin_turn();
+            st.view.push_user(shown, images, false, now_ms());
+            session
+        };
+        if output.is_none() {
+            self.emit(&Event::Thinking { id: id.to_string() });
+        }
+        let link = self.clone();
+        let id = id.to_string();
+        tauri::async_runtime::spawn(async move {
+            let result = link
+                .rpc()
+                .call(
+                    "session/prompt",
+                    json!({ "sessionId": session, "prompt": prompt }),
+                )
+                .await;
+            link.finish_turn(&id, &session, result);
+        });
+    }
+
+    fn finish_turn(&self, id: &str, session: &str, result: Result<Value, RpcError>) {
+        self.close_perms(session);
+        let at = now_ms();
+        let mut events = Vec::new();
+        {
+            let mut st = self.lock();
+            let current = st.turn.as_ref().is_some_and(|t| t.id == id);
+            let output = st.turn.as_ref().and_then(|t| t.output);
+            let text = if current {
+                st.view.turn_text().to_string()
+            } else {
+                String::new()
+            };
+            if current {
+                st.turn = None;
+            }
+            let end = |text: String, aborted: bool| match output {
+                None => Event::ReplyEnd {
+                    id: id.to_string(),
+                    text,
+                    aborted,
+                },
+                Some(output) => Event::ActionEnd {
+                    id: id.to_string(),
+                    text,
+                    output,
+                    aborted,
+                },
+            };
+            match result {
+                Ok(value) => {
+                    let aborted =
+                        value.get("stopReason").and_then(Value::as_str) == Some("cancelled");
+                    if aborted && current {
+                        st.view.mark_aborted();
+                    }
+                    events.push(end(text, aborted));
+                }
+                Err(error) => {
+                    let (kind, message) = failure(&error, &text);
+                    if current {
+                        st.view.push_error(kind, &message, at);
+                    }
+                    events.push(Event::Error {
+                        id: Some(id.to_string()),
+                        error_kind: kind,
+                        message,
+                    });
+                    events.push(end(text, true));
+                }
+            }
+        }
+        self.emit_all(events);
+    }
+
+    async fn run_action(
+        self: &Arc<Self>,
+        id: &str,
+        action: &ActionSpec,
+        text: &str,
+    ) -> Result<Value, String> {
+        match action.output {
+            ActionOutput::Agent => {
+                let prompt = format!("{}\n\nSelected text: {text}", action.prompt);
+                self.prompt(id, &prompt, None, &[]).await
+            }
+            output => {
+                let prompt = format!("{}\n\n{text}", action.prompt);
+                if action.use_thread_context {
+                    self.start_turn(id, &prompt, blocks(&prompt, &[]), 0, Some(output));
+                    return Ok(Value::Null);
+                }
+                let params = json!({ "cwd": self.cwd_text(), "mcpServers": [] });
+                let created = self
+                    .rpc()
+                    .call("session/new", params)
+                    .await
+                    .map_err(|e| e.message())?;
+                let session = created
+                    .get("sessionId")
+                    .and_then(Value::as_str)
+                    .ok_or("Hermes gave no session id")?
+                    .to_string();
+                home::add_action_session(&self.data_dir, &session);
+                self.lock().actions.insert(
+                    session.clone(),
+                    ActionRun {
+                        id: id.to_string(),
+                        output,
+                        text: String::new(),
+                    },
+                );
+                let link = self.clone();
+                let id = id.to_string();
+                tauri::async_runtime::spawn(async move {
+                    let result = link
+                        .rpc()
+                        .call(
+                            "session/prompt",
+                            json!({ "sessionId": session, "prompt": blocks(&prompt, &[]) }),
+                        )
+                        .await;
+                    link.finish_action(&id, &session, result);
+                });
+                Ok(Value::Null)
+            }
+        }
+    }
+
+    fn finish_action(&self, id: &str, session: &str, result: Result<Value, RpcError>) {
+        self.close_perms(session);
+        let run = self.lock().actions.remove(session);
+        let (text, output) = run
+            .map(|r| (r.text, r.output))
+            .unwrap_or((String::new(), ActionOutput::Show));
+        let mut events = Vec::new();
+        match result {
+            Ok(value) => {
+                let aborted = value.get("stopReason").and_then(Value::as_str) == Some("cancelled");
+                events.push(Event::ActionEnd {
+                    id: id.to_string(),
+                    text,
+                    output,
+                    aborted,
+                });
+            }
+            Err(error) => {
+                let (kind, message) = failure(&error, &text);
+                events.push(Event::Error {
+                    id: Some(id.to_string()),
+                    error_kind: kind,
+                    message,
+                });
+                events.push(Event::ActionEnd {
+                    id: id.to_string(),
+                    text,
+                    output,
+                    aborted: true,
+                });
+            }
+        }
+        self.emit_all(events);
+    }
+}
+
+/// What to tell the user about a failed turn: its kind and one line.
+fn failure(error: &RpcError, streamed: &str) -> (ErrorKind, String) {
+    match error {
+        RpcError::Closed => (ErrorKind::Hermes, "Hermes stopped while answering.".into()),
+        RpcError::Remote { .. } => {
+            let detail = error.message();
+            let kind = translate::classify_error(streamed, &detail);
+            let message = if streamed.trim().is_empty() {
+                detail
+            } else {
+                // Hermes already explained it in the reply text; this is the short form.
+                match kind {
+                    ErrorKind::Auth => "Hermes can't sign in to its model provider.".into(),
+                    ErrorKind::Network => "Hermes couldn't reach its model provider.".into(),
+                    _ => "The model failed to answer.".into(),
+                }
+            };
+            (kind, message)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn times_are_read_in_the_forms_hermes_uses() {
+        assert_eq!(
+            parse_time(Some(&json!("2026-01-02T03:04:05Z"))),
+            1_767_323_045_000
+        );
+        assert_eq!(parse_time(Some(&json!(1_767_323_045))), 1_767_323_045_000);
+        assert_eq!(
+            parse_time(Some(&json!(1_767_323_045_000u64))),
+            1_767_323_045_000
+        );
+        assert_eq!(parse_time(Some(&json!("nonsense"))), 0);
+        assert_eq!(parse_time(None), 0);
+    }
+
+    #[test]
+    fn failures_are_short_when_hermes_already_explained() {
+        let remote = RpcError::Remote {
+            code: -32603,
+            message: "Internal error".into(),
+            data: Some(json!({ "details": "admitted_turn_failed" })),
+        };
+        assert_eq!(
+            failure(&remote, "No API key found for provider"),
+            (
+                ErrorKind::Auth,
+                "Hermes can't sign in to its model provider.".into()
+            )
+        );
+        let (kind, message) = failure(&remote, "");
+        assert_eq!(kind, ErrorKind::Model);
+        assert!(message.contains("admitted_turn_failed"));
+        assert_eq!(failure(&RpcError::Closed, "").0, ErrorKind::Hermes);
+    }
+
+    #[test]
+    fn prompts_carry_their_images() {
+        let image = ImageAttachment {
+            data: "AAAA".into(),
+            mime_type: "image/png".into(),
+        };
+        assert_eq!(
+            blocks("hi", &[image]),
+            json!([
+                { "type": "text", "text": "hi" },
+                { "type": "image", "data": "AAAA", "mimeType": "image/png" }
+            ])
+        );
+    }
+
+    /// A real `hermes-acp` end to end. Run by hand:
+    /// `ODYSSEUS_TEST_HERMES_HOME=<scratch home with credentials> cargo test --lib live_ -- --ignored --nocapture`
+    /// Never point it at a Hermes home you care about.
+    #[test]
+    #[ignore]
+    fn live_hermes_round_trip() {
+        use std::time::Duration;
+        let home = std::path::PathBuf::from(
+            std::env::var("ODYSSEUS_TEST_HERMES_HOME").expect("ODYSSEUS_TEST_HERMES_HOME"),
+        );
+        let path = std::env::var_os("PATH");
+        let local = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from);
+        let program = crate::hermes::install::find_hermes_acp(path.as_deref(), local.as_deref())
+            .expect("hermes-acp");
+        let data = tempfile::tempdir().unwrap();
+        let events: Arc<Mutex<Vec<Event>>> = Arc::default();
+        let log = events.clone();
+        let emit: EmitFn = Box::new(move |event| {
+            println!("EVENT {}", serde_json::to_string(event).unwrap());
+            log.lock().unwrap().push(event.clone());
+        });
+        tauri::async_runtime::block_on(async {
+            let link = Link::start(emit, &program, &home, data.path(), data.path())
+                .await
+                .unwrap();
+            let version = link.initialize().await.unwrap();
+            println!("VERSION {version}");
+            link.open_first_thread().await.unwrap();
+
+            // Answers every permission question with "deny".
+            let answering = link.clone();
+            let seen = events.clone();
+            tauri::async_runtime::spawn(async move {
+                let mut done = 0;
+                loop {
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                    let ids: Vec<String> = seen
+                        .lock()
+                        .unwrap()
+                        .iter()
+                        .filter_map(|e| match e {
+                            Event::Permission { request_id, .. } => Some(request_id.clone()),
+                            _ => None,
+                        })
+                        .collect();
+                    while done < ids.len() {
+                        let _ = answering.answer(&Answer {
+                            request_id: ids[done].clone(),
+                            option_id: Some("deny".into()),
+                        });
+                        done += 1;
+                    }
+                }
+            });
+
+            let ended = |id: &'static str| {
+                let events = events.clone();
+                async move {
+                    for _ in 0..600 {
+                        let found = events.lock().unwrap().iter().any(|e| {
+                            matches!(e, Event::ReplyEnd { id: i, .. } | Event::ActionEnd { id: i, .. } if i == id)
+                        });
+                        if found {
+                            return;
+                        }
+                        tokio::time::sleep(Duration::from_millis(250)).await;
+                    }
+                    panic!("no end for {id}");
+                }
+            };
+            let prompt = |id: &str, text: &str| {
+                let command = Command::Prompt {
+                    id: id.into(),
+                    text: text.into(),
+                    now: Some(NowLine::new(
+                        Some("code.exe".into()),
+                        Some("x".into()),
+                        None,
+                    )),
+                    images: None,
+                };
+                let link = link.clone();
+                async move { link.handle(&command).await }
+            };
+
+            println!("--- plain reply");
+            prompt("p1", "Reply with exactly the word pong.")
+                .await
+                .unwrap();
+            ended("p1").await;
+            println!("--- permission");
+            prompt("p2", "Use the terminal tool to run exactly: rm -rf ./zz_does_not_exist . If it is refused, just say refused.")
+                .await
+                .unwrap();
+            ended("p2").await;
+            println!("--- steer");
+            prompt(
+                "p3",
+                "Use the terminal to run `ping -n 8 127.0.0.1`, then write a two-line poem about it.",
+            )
+            .await
+            .unwrap();
+            tokio::time::sleep(Duration::from_secs(8)).await;
+            let steered = prompt("s3", "Make the poem about cats instead.")
+                .await
+                .unwrap();
+            println!("STEER RESULT {steered}");
+            ended("p3").await;
+            println!("--- cancel");
+            prompt(
+                "p4",
+                "Use the terminal to run `ping -n 30 127.0.0.1` and report.",
+            )
+            .await
+            .unwrap();
+            tokio::time::sleep(Duration::from_secs(8)).await;
+            link.handle(&Command::Cancel).await.unwrap();
+            ended("p4").await;
+            println!("--- transcript");
+            let transcript = link.handle(&Command::Transcript).await.unwrap();
+            println!("TRANSCRIPT {transcript}");
+            let old = link.lock().view.session_id().to_string();
+            println!("--- action");
+            link.handle(&Command::RunAction {
+                id: "action-1".into(),
+                action: ActionSpec {
+                    name: "French".into(),
+                    prompt: "Translate to French, answer with the translation only".into(),
+                    output: ActionOutput::Replace,
+                    use_thread_context: false,
+                },
+                text: "good morning".into(),
+            })
+            .await
+            .unwrap();
+            ended("action-1").await;
+            println!("--- clear, history");
+            link.handle(&Command::Clear).await.unwrap();
+            let list = link
+                .handle(&Command::HistoryList { query: None })
+                .await
+                .unwrap();
+            println!("HISTORY {list}");
+            let read = link
+                .handle(&Command::HistoryRead {
+                    session_id: old.clone(),
+                })
+                .await
+                .unwrap();
+            println!("READ {read}");
+            link.handle(&Command::HistoryRestore { session_id: old })
+                .await
+                .unwrap();
+            let restored = link.handle(&Command::Transcript).await.unwrap();
+            println!("RESTORED {restored}");
+            link.rpc().shutdown(Duration::from_secs(2)).await;
+        });
+    }
+}

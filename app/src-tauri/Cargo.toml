@@ -30,7 +30,7 @@ base64 = "0.23"
 png = "0.18"
 serde = { version = "1.0.229", features = ["derive"] }
 tauri-plugin-global-shortcut = "2"
-tokio = { version = "1", features = ["time"] }
+tokio = { version = "1", features = ["time", "process", "io-util", "sync", "macros", "rt"] }
 tauri-plugin-opener = "2"
 tauri-plugin-autostart = "2"
 # Timestamps in the ODYSSEUS_DEBUG event log (eventlog.rs).

@@ -118,5 +118,9 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Odysseus")
-        .run(|_app, _event| {});
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                hermes::shutdown(app);
+            }
+        });
 }

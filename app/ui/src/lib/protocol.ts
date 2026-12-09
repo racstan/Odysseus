@@ -68,7 +68,7 @@ export type ErrorKind = "auth" | "network" | "model" | "hermes";
 
 /** One row of the transcript, built by the shell from the Hermes session's updates. */
 export type TranscriptItem =
-	| { kind: "user"; id: string; text: string; images: number; at: number }
+	| { kind: "user"; id: string; text: string; images: number; /** sent while a reply ran, to steer it */ steered?: true; at: number }
 	| { kind: "assistant"; id: string; text: string; aborted?: boolean; at: number }
 	| { kind: "tool"; id: string; name: string; summary: string; ok: boolean | null; detail?: string; at: number }
 	| { kind: "error"; id: string; errorKind: ErrorKind; message: string; at: number }
