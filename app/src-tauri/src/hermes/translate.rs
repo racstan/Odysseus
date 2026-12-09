@@ -284,6 +284,29 @@ pub fn permission_outcome(option_id: Option<&str>) -> Value {
     }
 }
 
+/// What a computer-use step does, from the arguments Hermes sends when its title has no
+/// preview: the action and what it acts on ("capture screen", "type Hello").
+fn computer_step(raw: &Value) -> Option<String> {
+    let action = raw.get("action").and_then(Value::as_str)?;
+    let target = ["text", "keys", "app", "element", "url"]
+        .iter()
+        .find_map(|key| match raw.get(*key) {
+            Some(Value::String(s)) if !s.trim().is_empty() => Some(s.trim().to_string()),
+            Some(Value::Number(n)) => Some(format!("#{n}")),
+            Some(Value::Array(a)) if !a.is_empty() => Some(
+                a.iter()
+                    .map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_string))
+                    .collect::<Vec<_>>()
+                    .join("+"),
+            ),
+            _ => None,
+        });
+    Some(match target {
+        Some(target) => format!("{action} {}", cap(&target, 60)),
+        None => action.to_string(),
+    })
+}
+
 /// Name and summary of a tool call title like "terminal: echo hi".
 fn split_title(title: &str) -> (String, String) {
     match title.split_once(':') {
@@ -541,10 +564,13 @@ impl SessionView {
             .and_then(Value::as_str)
             .unwrap_or("tool");
         let (name, summary) = split_title(title);
-        let summary = if summary.is_empty() {
-            title.to_string()
-        } else {
-            summary
+        let summary = match (summary.is_empty(), name.as_str()) {
+            (true, "computer_use") => update
+                .get("rawInput")
+                .and_then(computer_step)
+                .unwrap_or_else(|| title.to_string()),
+            (true, _) => title.to_string(),
+            (false, _) => summary,
         };
         let detail = update.get("content").map(content_text).unwrap_or_default();
         let id = self.id();
@@ -867,6 +893,50 @@ mod tests {
             2,
         );
         assert!(matches!(end[0], Event::ToolEnd { ok: false, .. }));
+    }
+
+    #[test]
+    fn computer_use_steps_read_as_their_action() {
+        assert_eq!(
+            computer_step(&json!({ "action": "capture", "mode": "vision", "app": "screen" }))
+                .as_deref(),
+            Some("capture screen")
+        );
+        assert_eq!(
+            computer_step(&json!({ "action": "key", "keys": ["ctrl", "s"] })).as_deref(),
+            Some("key ctrl+s")
+        );
+        assert_eq!(
+            computer_step(&json!({ "action": "click", "element": 7 })).as_deref(),
+            Some("click #7")
+        );
+        assert_eq!(computer_step(&json!({ "mode": "x" })), None);
+        // Real Hermes output: the title has no preview, the arguments carry the action.
+        let mut view = SessionView::new("s");
+        let sink = Sink::Reply("p1".into());
+        let events = view.apply(
+            &json!({ "sessionUpdate": "tool_call", "toolCallId": "c1", "title": "computer_use", "kind": "other",
+                     "rawInput": { "action": "capture", "mode": "vision", "app": "screen" } }),
+            &sink,
+            1,
+        );
+        assert!(matches!(&events[0], Event::ToolStart { name, summary, .. }
+            if name == "computer_use" && summary == "capture screen"));
+        let text = r"computer_use result
+- **mode:** vision
+0 interactable element(s):
+  (shareable screenshot saved to C:\Users\a\AppData\Roaming\odysseus\hermes\cache\images\computer_use_22bb.png)
+  (full-screen capture has no interactable elements)";
+        let events = view.apply(
+            &json!({ "sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed",
+                     "content": [{ "type": "content", "content": { "type": "text", "text": text } }] }),
+            &sink,
+            2,
+        );
+        assert!(
+            matches!(&events[0], Event::ToolEnd { image_path: Some(path), .. }
+            if path == r"C:\Users\a\AppData\Roaming\odysseus\hermes\cache\images\computer_use_22bb.png")
+        );
     }
 
     #[test]

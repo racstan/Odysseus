@@ -993,6 +993,14 @@
 		color: var(--error);
 	}
 	/* Hermes pages: add-on tabs, long descriptions held to two lines, the combobox beside a button. */
+	/* Computer use sits above the add-on tabs; Hermes's install lines stack under the driver state. */
+	.group.computer {
+		margin-bottom: 20px;
+	}
+	.progress {
+		display: flex;
+		flex-direction: column;
+	}
 	.tabs {
 		display: flex;
 		flex-wrap: wrap;
