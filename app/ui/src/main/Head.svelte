@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The pill, and the bar it stretches into. The eyes never move: the bar grows from the pill
-	// toward the middle of the screen. Click the eyes to open or close, drag them to move Winku,
+	// toward the middle of the screen. Click the eyes to open or close, drag them to move Achilles,
 	// right-click for the menu. Open: the message box, then the context meter and thinking level,
 	// which float off the bar (App.svelte) once there is a message, so it has the whole bar.
 	//
@@ -266,7 +266,7 @@
 		bind:this={eyesButton}
 		class="eyes"
 		type="button"
-		aria-label={open ? "Close Winku" : "Open Winku"}
+		aria-label={open ? "Close Achilles" : "Open Achilles"}
 		{onpointerdown}
 		onmousedown={(event) => event.preventDefault()}
 		onpointerenter={() => {
@@ -307,7 +307,7 @@
 		{#if (app.updateReady || waiting > 0) && !open}
 			<span class="badges">
 				{#if app.updateReady}
-					<span class="dot update" title="Winku {app.updateReady} installs when you quit or restart"></span>
+					<span class="dot update" title="Achilles {app.updateReady} installs when you quit or restart"></span>
 				{/if}
 				{#if waiting > 0}
 					<span class="dot tasks" style:background={app.tint} title="{waiting} scheduled {waiting === 1 ? 'task' : 'tasks'}"></span>
@@ -490,7 +490,7 @@
 			scale: 1;
 		}
 	}
-	/* Files held over Winku: the edge lights up in the eyes' colour, and the eyes lean in. */
+	/* Files held over Achilles: the edge lights up in the eyes' colour, and the eyes lean in. */
 	.head::after {
 		content: "";
 		position: absolute;

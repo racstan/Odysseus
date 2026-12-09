@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The whole thread (Ctrl+J). Tool calls and the compaction summary are collapsed rows.
-	import type { TranscriptItem } from "../../../../engine/src/protocol.ts";
+	import type { TranscriptItem } from "../lib/protocol.ts";
 	import { follow } from "../lib/follow.ts";
 	import Markdown from "../lib/Markdown.svelte";
 	import ReplyView from "./ReplyView.svelte";
@@ -50,7 +50,7 @@
 			</details>
 		{:else if item.kind === "memory_saved"}
 			<p class="note">
-				{item.what === "skill" ? (item.undone ? "Removed" : "Winku learned") : item.undone ? "Removed from memory" : "Saved to memory"}: {item.title}
+				{item.what === "skill" ? (item.undone ? "Removed" : "Achilles learned") : item.undone ? "Removed from memory" : "Saved to memory"}: {item.title}
 				{#if !item.undone && app}
 					<button type="button" class="link" onclick={() => app.undoMemory(item.saveId)}>Undo</button>
 				{/if}

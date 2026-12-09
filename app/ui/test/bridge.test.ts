@@ -35,7 +35,7 @@ test("a link click is reported and not followed", async () => {
 	const { page, posted } = await framed(`<a id="l" href="https://example.com/x">x</a>`);
 	await frameOf(page).click("#l");
 	await page.waitForTimeout(50);
-	expect((await posted()).filter((m) => m.kind === "link")).toEqual([{ winku: "visual", kind: "link", href: "https://example.com/x" }]);
+	expect((await posted()).filter((m) => m.kind === "link")).toEqual([{ achilles: "visual", kind: "link", href: "https://example.com/x" }]);
 	expect(frameOf(page).url()).toBe("about:srcdoc");
 	await page.close();
 });
@@ -45,11 +45,11 @@ test("a click on the visual is reported; a click on a control is the page's", as
 	await frameOf(page).click("#i");
 	await frameOf(page).click("#b");
 	await page.waitForTimeout(50);
-	expect((await posted()).filter((m) => m.kind === "click")).toEqual([{ winku: "visual", kind: "click" }]);
+	expect((await posted()).filter((m) => m.kind === "click")).toEqual([{ achilles: "visual", kind: "click" }]);
 	await page.close();
 });
 
-test("Esc and Ctrl chords reach Winku; plain typing stays in the page", async () => {
+test("Esc and Ctrl chords reach Achilles; plain typing stays in the page", async () => {
 	const { page, posted } = await framed(`<input id="t">`);
 	await frameOf(page).focus("#t");
 	await page.keyboard.type("hi");
@@ -57,25 +57,25 @@ test("Esc and Ctrl chords reach Winku; plain typing stays in the page", async ()
 	await page.keyboard.press("Control+j");
 	await page.waitForTimeout(50);
 	expect((await posted()).filter((m) => m.kind === "key")).toEqual([
-		{ winku: "visual", kind: "key", key: "Escape", ctrl: false, alt: false, shift: false, meta: false },
-		{ winku: "visual", kind: "key", key: "j", ctrl: true, alt: false, shift: false, meta: false },
+		{ achilles: "visual", kind: "key", key: "Escape", ctrl: false, alt: false, shift: false, meta: false },
+		{ achilles: "visual", kind: "key", key: "j", ctrl: true, alt: false, shift: false, meta: false },
 	]);
 	await page.close();
 });
 
-test("Winku's theme sets the page's CSS variables; nothing else from outside does", async () => {
+test("Achilles' theme sets the page's CSS variables; nothing else from outside does", async () => {
 	const { page } = await framed(`<p>x</p>`);
 	await page.evaluate(() => {
 		const w = document.querySelector("iframe")!.contentWindow!;
-		w.postMessage({ winku: "theme", vars: { "--accent": "#5ee", "color": "red", "--x;y": "1", "--long": "x".repeat(500) } }, "*");
+		w.postMessage({ achilles: "theme", vars: { "--accent": "#5ee", "color": "red", "--x;y": "1", "--long": "x".repeat(500) } }, "*");
 	});
 	await page.waitForTimeout(50);
 	const style = await frameOf(page).evaluate(() => document.documentElement.getAttribute("style") ?? "");
 	expect(style).toContain("--accent: #5ee");
 	expect(style).not.toContain("red");
 	expect(style).not.toContain("--long");
-	// A message the page posts to itself is not Winku's.
-	await frameOf(page).evaluate(() => window.postMessage({ winku: "theme", vars: { "--accent": "#f00" } }, "*"));
+	// A message the page posts to itself is not Achilles'.
+	await frameOf(page).evaluate(() => window.postMessage({ achilles: "theme", vars: { "--accent": "#f00" } }, "*"));
 	await page.waitForTimeout(50);
 	expect(await frameOf(page).evaluate(() => document.documentElement.style.getPropertyValue("--accent"))).toBe("#5ee");
 	await page.close();

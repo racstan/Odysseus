@@ -1,7 +1,7 @@
 // Developer switches that never matter to a normal run (docs/TESTING.md):
-//   WINKU_FAUX_SCRIPT=<file.json>  run the real app on the scripted `winku-faux` model, in its
+//   ACHILLES_FAUX_SCRIPT=<file.json>  run the real app on the scripted `achilles-faux` model, in its
 //                                  own data dir, so a person can type to it and watch.
-//   WINKU_DATA_DIR=<dir>           use this data dir instead of <data>/winku.
+//   ACHILLES_DATA_DIR=<dir>           use this data dir instead of <data>/achilles.
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
@@ -9,34 +9,34 @@ use std::path::{Path, PathBuf};
 /// thinking visibly streams.
 const DEFAULT_TOKENS_PER_SECOND: u64 = 30;
 
-/// The data dir under the OS data dir: `winku`, `winku-dev` when a faux script is set, or
-/// WINKU_DATA_DIR. One place, so settings, memory, threads and the visuals protocol agree.
+/// The data dir under the OS data dir: `achilles`, `achilles-dev` when a faux script is set, or
+/// ACHILLES_DATA_DIR. One place, so settings, memory, threads and the visuals protocol agree.
 pub fn data_dir(os_data_dir: &Path) -> PathBuf {
     resolve_data_dir(
         os_data_dir,
-        std::env::var_os("WINKU_DATA_DIR").map(PathBuf::from),
-        std::env::var_os("WINKU_FAUX_SCRIPT").is_some(),
+        std::env::var_os("ACHILLES_DATA_DIR").map(PathBuf::from),
+        std::env::var_os("ACHILLES_FAUX_SCRIPT").is_some(),
     )
 }
 
 fn resolve_data_dir(os_data_dir: &Path, over: Option<PathBuf>, faux: bool) -> PathBuf {
     match over.filter(|p| !p.as_os_str().is_empty()) {
         Some(dir) => dir,
-        None if faux => os_data_dir.join("winku-dev"),
-        None => os_data_dir.join("winku"),
+        None if faux => os_data_dir.join("achilles-dev"),
+        None => os_data_dir.join("achilles"),
     }
 }
 
 /// The faux options (the engine's `faux` field of `configure`) from the file named by
-/// WINKU_FAUX_SCRIPT. None when the variable is not set; a bad file is reported and reads as an
+/// ACHILLES_FAUX_SCRIPT. None when the variable is not set; a bad file is reported and reads as an
 /// empty script (the scripted model then just echoes).
 pub fn faux_options_from_env() -> Option<Value> {
-    let path = std::env::var_os("WINKU_FAUX_SCRIPT")?;
+    let path = std::env::var_os("ACHILLES_FAUX_SCRIPT")?;
     let result = std::fs::read_to_string(&path)
         .map_err(|e| format!("can't read {}: {e}", Path::new(&path).display()))
         .and_then(|text| parse_script(&text));
     Some(result.unwrap_or_else(|e| {
-        eprintln!("winku: WINKU_FAUX_SCRIPT: {e}");
+        eprintln!("achilles: ACHILLES_FAUX_SCRIPT: {e}");
         parse_script("[]").unwrap_or(Value::Null)
     }))
 }
@@ -64,7 +64,7 @@ pub fn parse_script(text: &str) -> Result<Value, String> {
 pub fn faux_configure(base: Option<Value>, data_dir: &Path, faux: &Value) -> Value {
     let mut message = base.unwrap_or_else(|| json!({ "type": "configure" }));
     message["dataDir"] = json!(data_dir);
-    message["provider"] = json!({ "kind": "catalog", "id": "winku-faux" });
+    message["provider"] = json!({ "kind": "catalog", "id": "achilles-faux" });
     message["main"] = json!({ "id": "faux-1", "thinking": "medium" });
     message["memoryTidy"] = json!(false);
     message["faux"] = faux.clone();
@@ -74,7 +74,7 @@ pub fn faux_configure(base: Option<Value>, data_dir: &Path, faux: &Value) -> Val
 /// With a faux script, the dev settings name the scripted model, so the bar opens straight to a
 /// text box instead of the Connect form. Only fills what is empty.
 pub fn seed_settings(store: &crate::settings::Store) {
-    if std::env::var_os("WINKU_FAUX_SCRIPT").is_none() {
+    if std::env::var_os("ACHILLES_FAUX_SCRIPT").is_none() {
         return;
     }
     let current = store.get();
@@ -82,11 +82,12 @@ pub fn seed_settings(store: &crate::settings::Store) {
         return;
     }
     let result = store.update(|settings| {
-        settings.provider = Some(json!({ "kind": "catalog", "id": "winku-faux" }));
-        settings.main = serde_json::from_value(json!({ "id": "faux-1", "thinking": "medium" })).ok();
+        settings.provider = Some(json!({ "kind": "catalog", "id": "achilles-faux" }));
+        settings.main =
+            serde_json::from_value(json!({ "id": "faux-1", "thinking": "medium" })).ok();
     });
     if let Err(e) = result {
-        eprintln!("winku: could not prepare the dev settings: {e}");
+        eprintln!("achilles: could not prepare the dev settings: {e}");
     }
 }
 
@@ -121,10 +122,16 @@ mod tests {
     #[test]
     fn the_dev_data_dir_is_apart_from_the_real_one() {
         let os = Path::new("data");
-        assert_eq!(resolve_data_dir(os, None, false), os.join("winku"));
-        assert_eq!(resolve_data_dir(os, None, true), os.join("winku-dev"));
-        assert_eq!(resolve_data_dir(os, Some("x".into()), true), PathBuf::from("x"));
-        assert_eq!(resolve_data_dir(os, Some("".into()), false), os.join("winku"));
+        assert_eq!(resolve_data_dir(os, None, false), os.join("achilles"));
+        assert_eq!(resolve_data_dir(os, None, true), os.join("achilles-dev"));
+        assert_eq!(
+            resolve_data_dir(os, Some("x".into()), true),
+            PathBuf::from("x")
+        );
+        assert_eq!(
+            resolve_data_dir(os, Some("".into()), false),
+            os.join("achilles")
+        );
     }
 
     #[test]
@@ -132,9 +139,12 @@ mod tests {
         let faux = parse_script("[]").unwrap();
         let base = json!({ "type": "configure", "provider": { "kind": "catalog", "id": "anthropic" }, "askBeforeRunning": true });
         let message = faux_configure(Some(base), Path::new("d"), &faux);
-        assert_eq!(message["provider"]["id"], "winku-faux");
+        assert_eq!(message["provider"]["id"], "achilles-faux");
         assert_eq!(message["askBeforeRunning"], true);
         assert_eq!(message["faux"]["reasoning"], true);
-        assert_eq!(faux_configure(None, Path::new("d"), &faux)["type"], "configure");
+        assert_eq!(
+            faux_configure(None, Path::new("d"), &faux)["type"],
+            "configure"
+        );
     }
 }

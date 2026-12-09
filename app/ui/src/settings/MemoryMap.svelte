@@ -21,7 +21,7 @@
 	// The memory map: topics as hubs, notes around them, dotted lines between notes in different
 	// topics that mean similar things. Drag to pan, scroll to zoom, drag a dot to move it, click one
 	// to pick it (App shows it below). The list view stays the accessible way through the same notes.
-	import type { MemoryLink } from "../../../../engine/src/protocol.ts";
+	import type { MemoryLink } from "../lib/protocol.ts";
 	import { buildGraph, fitView, hit, layout, type MapNode, neighbours, radius, type View } from "../lib/memorymap.ts";
 
 	let { notes, links, picked = $bindable(null) }: { notes: MapNote[]; links: MemoryLink[]; picked?: Picked | null } = $props();

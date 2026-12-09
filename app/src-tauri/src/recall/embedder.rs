@@ -54,7 +54,7 @@ fn environment() -> Result<Environment, String> {
         return Ok(env.clone());
     }
     let built = ort::init()
-        .with_name("winku-recall")
+        .with_name("achilles-recall")
         .with_telemetry(false)
         .build()
         .map_err(|e| e.to_string())?;

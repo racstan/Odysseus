@@ -1,6 +1,6 @@
 // Visuals in a reply (SPEC §3): where each one sits in the reply's text, and where its page loads
-// from. The shell serves each saved page from Winku's own URL scheme (app/src-tauri/src/visuals.rs).
-import type { TranscriptItem } from "../../../../engine/src/protocol.ts";
+// from. The shell serves each saved page from Achilles' own URL scheme (app/src-tauri/src/visuals.rs).
+import type { TranscriptItem } from "../lib/protocol.ts";
 
 /** A visual the model put in the current reply with `show`. */
 export interface ReplyVisual {
@@ -58,21 +58,21 @@ export function replyParts(text: string, visuals: readonly ReplyVisual[]): Reply
 
 /** Tauri serves custom schemes as http://<scheme>.localhost on Windows, <scheme>://localhost elsewhere. */
 export function visualUrl(id: string, windows = typeof navigator !== "undefined" && navigator.userAgent.includes("Windows")): string {
-	return windows ? `http://winku-visual.localhost/${id}.html` : `winku-visual://localhost/${id}.html`;
+	return windows ? `http://achilles-visual.localhost/${id}.html` : `achilles-visual://localhost/${id}.html`;
 }
 
 /** Every message a page's bridge may post to the frame's parent, and nothing else (SPEC §3: the
- * page's height, link and image clicks, Winku's keys). Keep in step with BRIDGE in visuals.rs.
+ * page's height, link and image clicks, Achilles' keys). Keep in step with BRIDGE in visuals.rs.
  * Pages are untrusted: nothing here can send a message, run a tool or start a turn. */
 export type BridgeMessage =
-	| { winku: "visual"; kind: "height"; height: number }
-	| { winku: "visual"; kind: "loaded"; height: number }
-	| { winku: "visual"; kind: "error"; message: string }
+	| { achilles: "visual"; kind: "height"; height: number }
+	| { achilles: "visual"; kind: "loaded"; height: number }
+	| { achilles: "visual"; kind: "error"; message: string }
 	/** A link was clicked; the page didn't follow it. Only http(s) ever opens. */
-	| { winku: "visual"; kind: "link"; href: string }
+	| { achilles: "visual"; kind: "link"; href: string }
 	/** The visual itself (an image, or anywhere that isn't a link or a control) was clicked. */
-	| { winku: "visual"; kind: "click" }
-	| ({ winku: "visual"; kind: "key" } & KeyPress);
+	| { achilles: "visual"; kind: "click" }
+	| ({ achilles: "visual"; kind: "key" } & KeyPress);
 
 export interface KeyPress {
 	key: string;
@@ -88,7 +88,7 @@ const MAX_HREF = 2048;
 export function isBridgeMessage(data: unknown): data is BridgeMessage {
 	if (!data || typeof data !== "object") return false;
 	const m = data as Record<string, unknown>;
-	if (m.winku !== "visual") return false;
+	if (m.achilles !== "visual") return false;
 	switch (m.kind) {
 		case "height":
 		case "loaded":
@@ -106,10 +106,10 @@ export function isBridgeMessage(data: unknown): data is BridgeMessage {
 	}
 }
 
-/** What a key press does in Winku, wherever focus is (the bar, or a visual's frame). */
-export type WinkuKey = "escape" | "transcript";
+/** What a key press does in Achilles, wherever focus is (the bar, or a visual's frame). */
+export type AchillesKey = "escape" | "transcript";
 
-export function winkuKey(press: KeyPress): WinkuKey | null {
+export function achillesKey(press: KeyPress): AchillesKey | null {
 	if (press.key === "Escape") return "escape";
 	if (press.key.toLowerCase() === "j" && press.ctrl && !press.alt && !press.shift) return "transcript";
 	return null;

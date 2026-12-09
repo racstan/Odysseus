@@ -1,6 +1,6 @@
-// A picture dropped on Winku, made ready for the model like a screenshot (capture.rs): the
+// A picture dropped on Achilles, made ready for the model like a screenshot (capture.rs): the
 // long edge at most MAX_EDGE px, as PNG, JPEG or WebP.
-import type { ImageAttachment } from "../../../../engine/src/protocol.ts";
+import type { ImageAttachment } from "./protocol.ts";
 import type { DroppedImage } from "./shell.ts";
 
 /** The long edge the shell scales screenshots to (capture.rs MAX_EDGE). */

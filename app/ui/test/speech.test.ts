@@ -22,5 +22,5 @@ test("code blocks and tables are mentioned once, not read", () => {
 test("a reply with a visual reads only its written words: the visual never reaches speech", () => {
 	// The visual is held beside the text (ReplyVisual), not inside it, so only the words are read.
 	expect(speakable("Here is the chart of your build times.")).toBe("Here is the chart of your build times.");
-	expect(speakable("Chart below.\n\n<iframe src=\"winku-visual://localhost/ab12.html\"></iframe>")).toBe("Chart below.");
+	expect(speakable("Chart below.\n\n<iframe src=\"achilles-visual://localhost/ab12.html\"></iframe>")).toBe("Chart below.");
 });

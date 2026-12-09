@@ -18,15 +18,15 @@
 	// show tool's result. The frame never scrolls; a tall page scrolls with the bubble. In the
 	// transcript and History a visual is shown again from its file and answers nothing; History has
 	// no main window state, so its handlers send links and "Open in browser" to the shell directly.
-	// The frame and Winku pass only what isBridgeMessage lists (SPEC §3): link clicks open http(s)
+	// The frame and Achilles pass only what isBridgeMessage lists (SPEC §3): link clicks open http(s)
 	// in the browser, a click on the visual opens it larger, Esc and Ctrl+J work as in the bar, and
-	// Winku's theme goes the other way. Nothing from a page sends a message or runs a tool.
+	// Achilles' theme goes the other way. Nothing from a page sends a message or runs a tool.
 	import { onDestroy } from "svelte";
 	import { isBridgeMessage, type ReplyVisual, visualUrl } from "./visuals.ts";
 
 	let { handlers, visual, large = false }: { handlers: VisualHandlers; visual: ReplyVisual; large?: boolean } = $props();
 
-	/** Winku's palette and fonts, handed to the page as CSS variables once it has loaded. */
+	/** Achilles' palette and fonts, handed to the page as CSS variables once it has loaded. */
 	const THEME_VARS = ["--text", "--muted", "--accent", "--error", "--line", "--font", "--mono"];
 	function sendTheme() {
 		const style = getComputedStyle(document.documentElement);
@@ -36,7 +36,7 @@
 			if (value) vars[name] = value;
 		}
 		// The frame's origin is opaque, so there is no origin to name; nothing in this is private.
-		frame?.contentWindow?.postMessage({ winku: "theme", vars }, "*");
+		frame?.contentWindow?.postMessage({ achilles: "theme", vars }, "*");
 	}
 
 	/** Heights often change right after load (fonts, a chart drawing itself): wait this long for them. */

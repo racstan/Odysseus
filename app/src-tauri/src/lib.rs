@@ -3,8 +3,10 @@ mod capture;
 mod clipboard;
 mod clipboard_history;
 mod commands;
+mod devmode;
 mod drop;
 mod engine;
+mod eventlog;
 mod eyes_fx;
 mod fullscreen;
 mod gaze;
@@ -19,8 +21,6 @@ mod settings;
 mod tasks;
 mod update;
 mod visuals;
-mod devmode;
-mod eventlog;
 mod voice;
 mod window;
 
@@ -88,7 +88,10 @@ pub fn run() {
             }
             window::place_pill(handle)?;
             window::set_mode(handle, window::Mode::Pill)?;
-            engine::Engine::start(handle)?;
+            // No engine ships with Achilles yet (Hermes Agent replaces it): start without one.
+            if let Err(e) = engine::Engine::start(handle) {
+                eprintln!("achilles: no engine started: {e}");
+            }
             scheduler::start(handle);
             commands::apply_launch_at_login(handle, current.launch_at_login);
             fullscreen::start(handle);
@@ -163,7 +166,7 @@ pub fn run() {
             commands::gaze_follow,
         ])
         .build(tauri::generate_context!())
-        .expect("failed to build Winku")
+        .expect("failed to build Achilles")
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 visuals::remove_browser_dir();

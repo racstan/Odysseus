@@ -1,8 +1,8 @@
-# How much Winku costs everything else on the desktop. Run after a release build.
+# How much Achilles costs everything else on the desktop. Run after a release build.
 #
-# 1. Without Winku: idle CPU of dwm.exe, and the time to move a test window 300 times
+# 1. Without Achilles: idle CPU of dwm.exe, and the time to move a test window 300 times
 #    (raw SetWindowPos, then one DwmFlush per move so composition cost shows too).
-# 2. With Winku resting as the pill (smoke mode): the same, plus CPU per Winku process and how
+# 2. With Achilles resting as the pill (smoke mode): the same, plus CPU per Achilles process and how
 #    often the main window was shown, hidden, moved or resized while nothing was happening.
 # 3. With a Chromium window in front (Edge in app mode, a page that changes 400 text nodes every
 #    frame, like a busy Electron app): Edge's CPU and the time to move its window, before and
@@ -10,11 +10,11 @@
 #    element. Chromium builds its accessibility tree once a UIA/MSAA client asks for it, and
 #    keeps it until restart; that shows up as Edge CPU.
 #
-# Fails the job only when moving a window with Winku running takes more than twice as long as
+# Fails the job only when moving a window with Achilles running takes more than twice as long as
 # without it and at least a second longer (300 moves normally take well under a second, so this
 # is far outside run-to-run noise). Everything else is reported, with warnings.
 param(
-  [string]$Exe = "$PSScriptRoot\..\src-tauri\target\release\winku.exe",
+  [string]$Exe = "$PSScriptRoot\..\src-tauri\target\release\achilles.exe",
   [int]$Moves = 300,
   [int]$SettleSeconds = 20,
   [int]$IdleSeconds = 20,
@@ -163,7 +163,7 @@ public static class Probe {
     return new double[] { Math.Round(100.0 * inner / Math.Max(innerN, 1), 1), Math.Round(100.0 * outer / Math.Max(outerN, 1), 1) };
   }
 
-  // Taps Ctrl+Alt+Space, Winku's default summon hotkey.
+  // Taps Ctrl+Alt+Space, Achilles' default summon hotkey.
   public static void Summon() {
     keybd_event(VK_CONTROL, 0, 0, UIntPtr.Zero);
     keybd_event(VK_MENU, 0, 0, UIntPtr.Zero);
@@ -228,28 +228,28 @@ Step "DwmFlush returns: $flush"
 $results = [ordered]@{}
 $uiaKey = "UIA read of Edge after the summon (text = its accessibility was already on)"
 
-# ── 1. Without Winku ───────────────────────────────────────────────────────────
+# ── 1. Without Achilles ───────────────────────────────────────────────────────────
 Step "opening the test window"
 $form = [Probe]::NewForm()
 $null = [Probe]::Focus($form)
-$results["Foreground during moves (no Winku)"] = [Probe]::IsForeground($form)
+$results["Foreground during moves (no Achilles)"] = [Probe]::IsForeground($form)
 $null = [Probe]::Move($form, 50, $false) # warm up
-$results["Move test window x$Moves, raw (no Winku) ms"] = [math]::Round([Probe]::Move($form, $Moves, $false), 0)
-if ($flush) { $results["Move test window x$Moves, DwmFlush (no Winku) ms"] = [math]::Round([Probe]::Move($form, $Moves, $true), 0) }
-Step "moves without Winku done"
+$results["Move test window x$Moves, raw (no Achilles) ms"] = [math]::Round([Probe]::Move($form, $Moves, $false), 0)
+if ($flush) { $results["Move test window x$Moves, DwmFlush (no Achilles) ms"] = [math]::Round([Probe]::Move($form, $Moves, $true), 0) }
+Step "moves without Achilles done"
 $idle0 = Measure-Cpu $dwm $IdleSeconds
-Step "idle sample without Winku done"
-$results["dwm.exe idle CPU % (no Winku)"] = Sum-Cpu $idle0
+Step "idle sample without Achilles done"
+$results["dwm.exe idle CPU % (no Achilles)"] = Sum-Cpu $idle0
 
-# ── 2. With Winku resting ─────────────────────────────────────────────────────
-$env:WINKU_SMOKE = "1"
-$env:WINKU_SMOKE_STAY = "1"
-$out = Join-Path $temp "winku-probe.out"
+# ── 2. With Achilles resting ─────────────────────────────────────────────────────
+$env:ACHILLES_SMOKE = "1"
+$env:ACHILLES_SMOKE_STAY = "1"
+$out = Join-Path $temp "achilles-probe.out"
 $app = Start-Process -FilePath $Exe -PassThru -RedirectStandardOutput $out
-Step "started Winku ($($app.Id)), settling"
+Step "started Achilles ($($app.Id)), settling"
 Start-Sleep -Seconds $SettleSeconds
-$main = [Probe]::FindWindow($app.Id, "Winku")
-$results["Winku main window"] = if ($main -ne [IntPtr]::Zero) { [Probe]::Rect($main) } else { "not found" }
+$main = [Probe]::FindWindow($app.Id, "Achilles")
+$results["Achilles main window"] = if ($main -ne [IntPtr]::Zero) { [Probe]::Rect($main) } else { "not found" }
 
 # The resting pill and 24 px around it, for the transparency and shadow check at the end.
 $pad = 24
@@ -259,39 +259,39 @@ if ($main -ne [IntPtr]::Zero) {
   $pillShot = [Probe]::Grab($pillArea, (Join-Path $temp "probe-pill.png"))
 }
 
-$winkuIds = @(Get-Tree $app.Id)
-$winkuAndDwm = { @($winkuIds | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue }) + (& $dwm) }
-$idle1 = Measure-Cpu $winkuAndDwm $IdleSeconds {
+$achillesIds = @(Get-Tree $app.Id)
+$achillesAndDwm = { @($achillesIds | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue }) + (& $dwm) }
+$idle1 = Measure-Cpu $achillesAndDwm $IdleSeconds {
   if ($main -ne [IntPtr]::Zero) { [Probe]::Watch($main, $IdleSeconds * 1000) } else { Start-Sleep -Seconds $IdleSeconds; @(0, 0) }
 }
-Step "idle sample with Winku done"
+Step "idle sample with Achilles done"
 $idle1.Rows | Sort-Object Cpu -Descending | Format-Table -AutoSize | Out-String | Write-Host
-$results["Winku tree idle CPU % (all processes)"] = [math]::Round((Sum-Cpu $idle1) - (Sum-Cpu $idle1 "dwm"), 2)
-$results["dwm.exe idle CPU % (Winku resting)"] = Sum-Cpu $idle1 "dwm"
+$results["Achilles tree idle CPU % (all processes)"] = [math]::Round((Sum-Cpu $idle1) - (Sum-Cpu $idle1 "dwm"), 2)
+$results["dwm.exe idle CPU % (Achilles resting)"] = Sum-Cpu $idle1 "dwm"
 $results["Main window show/hide flips while idle"] = $idle1.Extra[0]
 $results["Main window moves/resizes while idle"] = $idle1.Extra[1]
 
 $null = [Probe]::Focus($form)
-$results["Foreground during moves (Winku)"] = [Probe]::IsForeground($form)
+$results["Foreground during moves (Achilles)"] = [Probe]::IsForeground($form)
 $null = [Probe]::Move($form, 50, $false)
-$moveWinku = Measure-Cpu $winkuAndDwm 0 {
+$moveAchilles = Measure-Cpu $achillesAndDwm 0 {
   [pscustomobject]@{
     Raw   = [math]::Round([Probe]::Move($form, $Moves, $false), 0)
     Flush = if ($flush) { [math]::Round([Probe]::Move($form, $Moves, $true), 0) } else { "skipped" }
   }
 }
-$results["Move test window x$Moves, raw (Winku) ms"] = $moveWinku.Extra.Raw
-$results["Move test window x$Moves, DwmFlush (Winku) ms"] = $moveWinku.Extra.Flush
-$results["Winku tree CPU % during moves"] = [math]::Round((Sum-Cpu $moveWinku) - (Sum-Cpu $moveWinku "dwm"), 2)
-$results["dwm.exe CPU % during moves (Winku)"] = Sum-Cpu $moveWinku "dwm"
-Step "moves with Winku done"
+$results["Move test window x$Moves, raw (Achilles) ms"] = $moveAchilles.Extra.Raw
+$results["Move test window x$Moves, DwmFlush (Achilles) ms"] = $moveAchilles.Extra.Flush
+$results["Achilles tree CPU % during moves"] = [math]::Round((Sum-Cpu $moveAchilles) - (Sum-Cpu $moveAchilles "dwm"), 2)
+$results["dwm.exe CPU % during moves (Achilles)"] = Sum-Cpu $moveAchilles "dwm"
+Step "moves with Achilles done"
 [Probe]::TestForm.Close()
 
 # ── 3. A Chromium window in front ─────────────────────────────────────────────
 $edgeExe = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") |
   Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($edgeExe) {
-  $page = Join-Path $temp "winku-probe.html"
+  $page = Join-Path $temp "achilles-probe.html"
   @"
 <!doctype html><title>probe</title>
 <textarea id=t rows=4 cols=60>The quick brown fox jumps over the lazy dog</textarea><div id=g></div>
@@ -303,7 +303,7 @@ let n = 0;
 (function tick() { n++; for (let i = 0; i < spans.length; i++) spans[i].textContent = ((n + i) % 97) + " "; requestAnimationFrame(tick); })();
 </script>
 "@ | Set-Content -Path $page -Encoding utf8
-  $edgeProfile = Join-Path $temp "winku-probe-edge"
+  $edgeProfile = Join-Path $temp "achilles-probe-edge"
   $url = "file:///" + ($page -replace '\\', '/')
   Start-Process -FilePath $edgeExe -ArgumentList @("--user-data-dir=$edgeProfile", "--no-first-run", "--no-default-browser-check", "--window-position=200,150", "--window-size=900,600", "--app=$url") | Out-Null
   Step "started Edge"
@@ -319,7 +319,7 @@ let n = 0;
     Step "Edge sampled before summon"
     [Probe]::Summon()
     Start-Sleep -Milliseconds 1500
-    $results["Winku main window after summon"] = if ($main -ne [IntPtr]::Zero) { [Probe]::Rect($main) } else { "not found" }
+    $results["Achilles main window after summon"] = if ($main -ne [IntPtr]::Zero) { [Probe]::Rect($main) } else { "not found" }
     [Probe]::Summon()
     Start-Sleep -Milliseconds 1500
     $null = [Probe]::Focus($edgeHwnd)
@@ -328,9 +328,9 @@ let n = 0;
     $results["Move Edge window x$Moves, raw, after summon ms"] = [math]::Round([Probe]::Move($edgeHwnd, $Moves, $false), 0)
 
     Step "Edge sampled after summon"
-    # The same query Winku made at summon before this fix, straight from here. Chromium answers
+    # The same query Achilles made at summon before this fix, straight from here. Chromium answers
     # with its real elements (the textarea's text pattern) only when its accessibility tree is
-    # already on, i.e. when an earlier query (Winku's) switched it on; otherwise it answers with
+    # already on, i.e. when an earlier query (Achilles') switched it on; otherwise it answers with
     # a bare pane and switches the tree on now.
     try {
       $focused = [System.Windows.Automation.AutomationElement]::FocusedElement
@@ -355,7 +355,7 @@ let n = 0;
 
 Get-Tree $app.Id | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
 
-# Same area with Winku gone. Transparent eyes change only part of their rect; an opaque box
+# Same area with Achilles gone. Transparent eyes change only part of their rect; an opaque box
 # changes all of it. Changes outside the rect would be a shadow or border.
 if ($pillShot) {
   Start-Sleep -Seconds 2
@@ -374,8 +374,8 @@ if ($env:GITHUB_STEP_SUMMARY) {
   $table | ForEach-Object { "| $($_.Measure) | $($_.Value) |" } | Out-File $env:GITHUB_STEP_SUMMARY -Append
 }
 
-$raw0 = $results["Move test window x$Moves, raw (no Winku) ms"]
-$raw1 = $results["Move test window x$Moves, raw (Winku) ms"]
+$raw0 = $results["Move test window x$Moves, raw (no Achilles) ms"]
+$raw1 = $results["Move test window x$Moves, raw (Achilles) ms"]
 if ($results["Main window show/hide flips while idle"] -gt 0) { Write-Host "::warning::The main window was shown or hidden $($results["Main window show/hide flips while idle"]) times while idle" }
 if ($results[$uiaKey] -eq "The quick brown fox jumps over the lazy dog") {
   Write-Host "::warning::Summoning the bar over Edge switched on Edge's accessibility tree"
@@ -385,5 +385,5 @@ if ($before -ne $null -and $after -gt 1.5 * $before -and $after - $before -gt 5)
   Write-Host "::warning::Edge CPU went from $before% to $after% after summoning the bar over it"
 }
 if ($raw1 -gt 2 * $raw0 -and $raw1 - $raw0 -gt 1000) {
-  throw "Moving a window with Winku running took $raw1 ms against $raw0 ms without it"
+  throw "Moving a window with Achilles running took $raw1 ms against $raw0 ms without it"
 }

@@ -15,7 +15,7 @@
 		TaskInfo,
 		ThinkingLevel,
 		VoiceProfileInfo,
-	} from "../../../../engine/src/protocol.ts";
+	} from "../lib/protocol.ts";
 	import {
 		CUSTOM,
 		DEFAULT_CUSTOM_CONTEXT,
@@ -78,7 +78,7 @@
 	const ALL_LEVELS: ThinkingLevel[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 	let settings = $state<Settings | null>(null);
-	// The page follows the OS scheme; Winku's theme shows only in the pill previews (SPEC §4).
+	// The page follows the OS scheme; Achilles' theme shows only in the pill previews (SPEC §4).
 	$effect(() => followSystemScheme());
 	$effect(() => applyFaceTheme(settings));
 	let hasKey = $state(false);
@@ -174,7 +174,7 @@
 	let memoryLinks = $state<MemoryLink[]>([]);
 	let picked = $state<Picked | null>(null);
 	let map = $state<ReturnType<typeof MemoryMap>>();
-	/** Try a message: what Winku would add to it, without sending it. */
+	/** Try a message: what Achilles would add to it, without sending it. */
 	let tryText = $state("");
 	let preview = $state<MemoryPreview | null>(null);
 	let previewing = $state(false);
@@ -507,7 +507,7 @@
 					{ label: "Attach a screenshot", get: (s: Settings) => s.hotkeys.screenshot, key: "screenshot" as const },
 					{ label: "Clear context", get: (s: Settings) => s.hotkeys.clear, key: "clear" as const },
 					{ label: "Cycle thinking level", get: (s: Settings) => s.hotkeys.cycleThinking, key: "cycleThinking" as const },
-					{ label: "Bring Winku here", get: (s: Settings) => s.hotkeys.bring, key: "bring" as const },
+					{ label: "Bring Achilles here", get: (s: Settings) => s.hotkeys.bring, key: "bring" as const },
 				]
 			: [],
 	);
@@ -634,15 +634,15 @@
 			case "checking":
 				return "Checking…";
 			case "available":
-				return `Winku ${u.version} is available.`;
+				return `Achilles ${u.version} is available.`;
 			case "downloading":
-				return `Downloading Winku ${u.version}…`;
+				return `Downloading Achilles ${u.version}…`;
 			case "ready":
-				return `Winku ${u.version} installs when you quit or restart.`;
+				return `Achilles ${u.version} installs when you quit or restart.`;
 			case "error":
 				return `Couldn't check for updates${u.error ? `: ${u.error}` : "."}`;
 			default:
-				return version ? `Winku ${version}.` : "";
+				return version ? `Achilles ${version}.` : "";
 		}
 	}
 
@@ -951,9 +951,9 @@
 	const keysAlert = $derived(dupes.size > 0 || hotkeys.failed.length > 0 || altGrConflicts.length > 0);
 
 	const pages = $derived([
-		{ id: "model", name: "Model", desc: "The AI model Winku talks to.", alert: settings !== null && !settings.main },
-		{ id: "conversation", name: "Conversation", desc: "How Winku talks to you, and when it summarizes.", alert: false },
-		{ id: "tools", name: "Tools", desc: "What Winku may do on this computer.", alert: false },
+		{ id: "model", name: "Model", desc: "The AI model Achilles talks to.", alert: settings !== null && !settings.main },
+		{ id: "conversation", name: "Conversation", desc: "How Achilles talks to you, and when it summarizes.", alert: false },
+		{ id: "tools", name: "Tools", desc: "What Achilles may do on this computer.", alert: false },
 		{
 			id: "speech",
 			name: "Speech",
@@ -963,11 +963,11 @@
 		{ id: "memory", name: "Memory and voice", desc: "Plain markdown files you can edit in any editor.", alert: false },
 		{ id: "actions", name: "Actions", desc: "Select text in any app, then press the action's key.", alert: false },
 		{ id: "keys", name: "Keys", desc: "Click a key, then press the new combination. Esc cancels.", alert: keysAlert },
-		{ id: "appearance", name: "Appearance", desc: "How Winku looks and sits on your screen.", alert: false },
+		{ id: "appearance", name: "Appearance", desc: "How Achilles looks and sits on your screen.", alert: false },
 		{
 			id: "schedules",
 			name: "Schedules",
-			desc: "Reminders, loops and watches Winku set up when you asked. They run while Winku is open.",
+			desc: "Reminders, loops and watches Achilles set up when you asked. They run while Achilles is open.",
 			alert: false,
 		},
 		{ id: "app", name: "App", desc: "Startup and updates.", alert: false },
@@ -977,7 +977,7 @@
 	const NAV_GROUPS = [
 		{ label: "Assistant", ids: ["model", "conversation", "tools", "memory"] },
 		{ label: "Controls", ids: ["speech", "actions", "keys"] },
-		{ label: "Winku", ids: ["appearance", "schedules", "app"] },
+		{ label: "Achilles", ids: ["appearance", "schedules", "app"] },
 	];
 	/** A section id as shown; the old Eyes section is now part of Appearance. */
 	const pageOf = (id: string) => {
@@ -1000,7 +1000,7 @@
 		else if (task.everyMs) parts.push(`Every ${duration(task.everyMs)}`);
 		if (task.status === "running") parts.push("running now");
 		else if (task.status === "waiting") parts.push("waiting for your answer");
-		else if (task.status === "due") parts.push("due, waiting for Winku to be free");
+		else if (task.status === "due") parts.push("due, waiting for Achilles to be free");
 		else if (task.nextRunAt) parts.push(`next at ${clock(task.nextRunAt)}`);
 		if (task.runs > 0) parts.push(task.runs === 1 ? "1 run" : `${task.runs} runs`);
 		return parts.join(" · ");
@@ -1078,7 +1078,7 @@
 		{/each}
 		{#if version}
 			<p class="version">
-				<span class="mono">Winku {version}</span>
+				<span class="mono">Achilles {version}</span>
 				{#if update.state === "ready"}<span class="update-dot" aria-label="Update ready"></span>{/if}
 			</p>
 		{/if}
@@ -1264,7 +1264,7 @@
 						/>
 					</div>
 					<div class="row stack">
-						<div class="label"><span class="title">Its voice</span><span class="desc">How Winku talks to you.</span></div>
+						<div class="label"><span class="title">Its voice</span><span class="desc">How Achilles talks to you.</span></div>
 						<textarea
 							rows="4"
 							aria-label="Its voice"
@@ -1279,7 +1279,7 @@
 					<div class="row">
 						<div class="label">
 							<span class="title">Ask before running</span>
-							<span class="desc">Check with me before Winku writes files, runs commands or opens things.</span>
+							<span class="desc">Check with me before Achilles writes files, runs commands or opens things.</span>
 						</div>
 						<Switch label="Ask before running" checked={settings.askBeforeRunning} onchange={(v) => save({ askBeforeRunning: v })} />
 					</div>
@@ -1293,7 +1293,7 @@
 				<h3>Web search</h3>
 				<div class="group">
 					<div class="row">
-						<div class="label"><span class="title">Search with</span><span class="desc">{settings.search.provider === "off" ? "No search provider chosen. Winku can still read pages you or it link to; pick one to let it search." : keyedSearch ? `Needs a ${keyedSearch.name} API key.` : "Needs no account or key."}</span></div>
+						<div class="label"><span class="title">Search with</span><span class="desc">{settings.search.provider === "off" ? "No search provider chosen. Achilles can still read pages you or it link to; pick one to let it search." : keyedSearch ? `Needs a ${keyedSearch.name} API key.` : "Needs no account or key."}</span></div>
 						<div class="inline">
 							<Select label="Search provider" options={SEARCH_OPTIONS} value={settings.search.provider} onchange={changeSearchProvider} />
 						</div>
@@ -1319,7 +1319,7 @@
 							<div class="row stack">
 								<div class="label">
 									<span class="title">{keyedSearch.name} key</span>
-									<span class="desc">Without it Winku can still read web pages you or it link to, but can't search.</span>
+									<span class="desc">Without it Achilles can still read web pages you or it link to, but can't search.</span>
 								</div>
 								<form class="inline" onsubmit={(e) => (e.preventDefault(), saveSearchKey())}>
 									<input type="password" aria-label="{keyedSearch.name} API key" autocomplete="off" spellcheck="false" placeholder="{keyedSearch.name} API key" bind:value={searchKeyDraft} />
@@ -1358,7 +1358,7 @@
 				<h3>Devices</h3>
 				<div class="group">
 					<div class="row">
-						<div class="label"><span class="title">Microphone</span><span class="desc">What Winku listens to while you hold the key.</span></div>
+						<div class="label"><span class="title">Microphone</span><span class="desc">What Achilles listens to while you hold the key.</span></div>
 						<div class="inline">
 							<Select label="Microphone" options={deviceOptions(devices.inputs, settings.voice.inputDevice)} value={settings.voice.inputDevice} onchange={chooseMic} />
 							<button type="button" class="btn" aria-pressed={micTesting} onclick={toggleMicTest}>{micTesting ? "Stop" : "Test"}</button>
@@ -1460,7 +1460,7 @@
 						</div>
 						<div class="inline">
 							<Select label="Reading voice" options={voiceOptions} value={readingVoice(settings.voice)} onchange={setReadingVoice} />
-							<button type="button" class="btn" onclick={() => shell.speak("Hi, I'm Winku. This is how I sound.").catch((e) => (voiceError = String(e)))}>Test</button>
+							<button type="button" class="btn" onclick={() => shell.speak("Hi, I'm Achilles. This is how I sound.").catch((e) => (voiceError = String(e)))}>Test</button>
 						</div>
 					</div>
 					{#if settings.voice.tts === "supertonic"}
@@ -1509,13 +1509,13 @@
 			{:else if page === "memory"}
 				<div class="group">
 					<div class="row">
-						<div class="label"><span class="title">About me</span><span class="desc">What Winku should know about you, in your words. Winku only reads it.</span></div>
+						<div class="label"><span class="title">About me</span><span class="desc">What Achilles should know about you, in your words. Achilles only reads it.</span></div>
 						<button type="button" class="btn" onclick={() => shell.openDataPath("about_me")}>Open in editor</button>
 					</div>
 					<div class="row">
 						<div class="label">
 							<span class="title">Bring up related notes</span>
-							<span class="desc">Before each message, Winku looks through its notes and brings along the ones that relate.</span>
+							<span class="desc">Before each message, Achilles looks through its notes and brings along the ones that relate.</span>
 						</div>
 						<Switch label="Bring up related notes" checked={settings.memory.recall} onchange={(v) => saveMemory({ recall: v })} />
 					</div>
@@ -1553,7 +1553,7 @@
 								rows="3"
 								aria-label="Profile"
 								spellcheck="false"
-								placeholder="Nothing yet. Winku adds facts as you talk, or write your own."
+								placeholder="Nothing yet. Achilles adds facts as you talk, or write your own."
 								value={cores.profile}
 								onfocus={() => (editingCore = "profile")}
 								onblur={() => flushCore("profile")}
@@ -1596,7 +1596,7 @@
 						{/if}
 					</div>
 					{#if memory.notes.length === 0}
-						<p class="empty">No notes yet. Winku saves one when you tell it something worth keeping, and when it tidies.</p>
+						<p class="empty">No notes yet. Achilles saves one when you tell it something worth keeping, and when it tidies.</p>
 					{:else if notesView === "map"}
 						<div class="group">
 							<MemoryMap bind:this={map} bind:picked notes={memory.notes} links={memoryLinks} />
@@ -1719,7 +1719,7 @@
 				</div>
 				<div class="group">
 					<div class="row">
-						<div class="label"><span class="title">How Winku does things</span><span class="desc">Short guides for kinds of tasks. Winku reads one before a task like it, and adds a note when you correct it or a task took trial and error.</span></div>
+						<div class="label"><span class="title">How Achilles does things</span><span class="desc">Short guides for kinds of tasks. Achilles reads one before a task like it, and adds a note when you correct it or a task took trial and error.</span></div>
 					</div>
 					{#each skills.filter((s) => !s.archived) as skill (skill.name)}
 						<div class="row">
@@ -1745,7 +1745,7 @@
 					{#if skillError}<p class="status bad">{skillError}</p>{/if}
 					{#if skills.some((s) => s.archived)}
 						<div class="row">
-							<div class="label"><span class="title">Archived</span><span class="desc">Kept on disk, not shown to Winku.</span></div>
+							<div class="label"><span class="title">Archived</span><span class="desc">Kept on disk, not shown to Achilles.</span></div>
 							<button type="button" class="btn" onclick={() => (archivedShown = !archivedShown)}>{archivedShown ? "Hide" : "Show"}</button>
 						</div>
 						{#if archivedShown}
@@ -1760,7 +1760,7 @@
 				</div>
 				<div class="group spaced">
 					<div class="row">
-						<div class="label"><span class="title">Memory files</span><span class="desc">{forgetResult ?? "Plain markdown. Edit them in any editor; Winku picks up the changes."}</span></div>
+						<div class="label"><span class="title">Memory files</span><span class="desc">{forgetResult ?? "Plain markdown. Edit them in any editor; Achilles picks up the changes."}</span></div>
 						<div class="inline end">
 							<button type="button" class="btn" onclick={() => shell.openDataPath("memory")}>Open folder</button>
 							{#if !confirmForget}
@@ -1770,7 +1770,7 @@
 					</div>
 					{#if confirmForget}
 						<div class="row confirm">
-							<div class="label"><span class="title bad">Forget everything?</span><span class="desc">This deletes everything Winku remembers: profile, goals, recap and notes. About me and your voice stay.</span></div>
+							<div class="label"><span class="title bad">Forget everything?</span><span class="desc">This deletes everything Achilles remembers: profile, goals, recap and notes. About me and your voice stay.</span></div>
 							<div class="inline end">
 								<button type="button" class="btn" onclick={() => (confirmForget = false)}>Cancel</button>
 								<button type="button" class="btn danger" onclick={forgetEverything}>Forget everything</button>
@@ -1936,7 +1936,7 @@
 				</div>
 			{:else if page === "schedules"}
 				{#if tasks.length === 0}
-					<p class="empty">Nothing scheduled. Ask Winku to remind you, check something every few minutes, or tell you when something happens.</p>
+					<p class="empty">Nothing scheduled. Ask Achilles to remind you, check something every few minutes, or tell you when something happens.</p>
 				{:else}
 					<div class="group">
 						{#each tasks as task (task.id)}
@@ -1954,7 +1954,7 @@
 				<div class="group">
 					<div class="row">
 						<div class="label"><span class="title">Start when I sign in</span></div>
-						<Switch label="Start Winku when I sign in" checked={settings.launchAtLogin} onchange={(v) => save({ launchAtLogin: v })} />
+						<Switch label="Start Achilles when I sign in" checked={settings.launchAtLogin} onchange={(v) => save({ launchAtLogin: v })} />
 					</div>
 					<div class="row">
 						<div class="label">
@@ -1984,13 +1984,13 @@
 				<div class="group">
 					<div class="row">
 						<div class="label">
-							<span class="title">Winku{version ? ` ${version}` : ""}</span>
+							<span class="title">Achilles{version ? ` ${version}` : ""}</span>
 							<span class="desc">Open source under the MIT licence. No account, no telemetry.</span>
 						</div>
 						<div class="inline end">
-							<button type="button" class="btn ghost" onclick={() => shell.openExternal("https://winku.ryder.pro")}>Website</button>
-							<button type="button" class="btn ghost" onclick={() => shell.openExternal("https://github.com/RyderAsKing/Winku")}>Source code</button>
-							<button type="button" class="btn" onclick={() => shell.openExternal("https://github.com/RyderAsKing/Winku/issues/new/choose")}>Report a problem</button>
+							<button type="button" class="btn ghost" onclick={() => shell.openExternal("https://achilles.ryder.pro")}>Website</button>
+							<button type="button" class="btn ghost" onclick={() => shell.openExternal("https://github.com/racstan/Achilles")}>Source code</button>
+							<button type="button" class="btn" onclick={() => shell.openExternal("https://github.com/racstan/Achilles/issues/new/choose")}>Report a problem</button>
 						</div>
 					</div>
 				</div>

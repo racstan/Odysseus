@@ -23,7 +23,7 @@ for (const size of ["small", "large"]) {
 		for (const hair of STYLES) {
 			for (const side of ["right", "left"]) {
 				await page.goto(`${baseURL}/?clip&size=${size}&hair=${hair}${side === "left" ? "&left" : ""}`);
-				const eyes = page.getByRole("button", { name: "Open Winku" });
+				const eyes = page.getByRole("button", { name: "Open Achilles" });
 				await eyes.waitFor();
 				await eyes.click();
 				const box = page.getByRole("textbox", { name: "Message" });

@@ -1,6 +1,6 @@
 // Mirror of app/src-tauri/src/settings.rs. Keep the two in sync; docs/ARCHITECTURE.md has the schema.
 import type { Appearance, EyeColourId, ThemeId } from "./appearance.ts";
-import type { ActionSpec, ModelChoice, ProviderConfig, SpeechLength } from "../../../../engine/src/protocol.ts";
+import type { ActionSpec, ModelChoice, ProviderConfig, SpeechLength } from "./protocol.ts";
 
 export type ReplyMode = "mirror" | "always_voice" | "always_text";
 export type UpdateMode = "auto" | "notify" | "off";

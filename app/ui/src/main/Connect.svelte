@@ -1,6 +1,6 @@
 <script lang="ts">
 	// First run: "Connect a model" inline in the bar (SPEC §3). No wizard.
-	import type { ModelInfo, ProviderInfo } from "../../../../engine/src/protocol.ts";
+	import type { ModelInfo, ProviderInfo } from "../lib/protocol.ts";
 	import {
 		CUSTOM,
 		DEFAULT_CUSTOM_CONTEXT,

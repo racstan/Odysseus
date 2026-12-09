@@ -471,8 +471,8 @@ pub fn same_monitor(a: WindowHandle, b: WindowHandle) -> bool {
 }
 
 /// The front window on `own`'s monitor (top-level, in z-order): what the user is looking at
-/// when they click Winku there, though keyboard focus may still be in a window on another
-/// monitor. Skips Winku's own windows and ones not really shown: hidden, minimized, cloaked
+/// when they click Achilles there, though keyboard focus may still be in a window on another
+/// monitor. Skips Achilles' own windows and ones not really shown: hidden, minimized, cloaked
 /// (other virtual desktops, suspended Store apps), tool and no-activate windows, untitled ones.
 pub fn front_window_on_monitor_of(own: WindowHandle) -> Option<WindowHandle> {
     use windows_sys::Win32::Foundation::BOOL;
@@ -528,7 +528,7 @@ pub fn front_window_on_monitor_of(own: WindowHandle) -> Option<WindowHandle> {
     search.found.map(|h| WindowHandle(h as isize))
 }
 
-/// True for windows that belong to Winku itself.
+/// True for windows that belong to Achilles itself.
 pub fn is_own_window(window: WindowHandle) -> bool {
     let mut pid = 0u32;
     // SAFETY: plain Win32 calls.
@@ -973,7 +973,7 @@ impl Saved {
     }
 }
 
-/// Private, unless the mark is Winku's own: its paste-back text and the clipboard it restores
+/// Private, unless the mark is Achilles' own: its paste-back text and the clipboard it restores
 /// carry the "exclude from history" formats, but content that wasn't private before stays
 /// readable (clipboard_history.rs, `private`).
 fn private_now(open: &Open) -> bool {
@@ -1017,10 +1017,10 @@ impl Open {
     }
 }
 
-/// Marks Winku's own clipboard changes until dropped, so the history skips them.
+/// Marks Achilles' own clipboard changes until dropped, so the history skips them.
 struct OwnChanges {
     id: u64,
-    /// What Winku leaves on the clipboard was private before.
+    /// What Achilles leaves on the clipboard was private before.
     private: bool,
 }
 
@@ -1057,7 +1057,7 @@ pub fn clipboard_read() -> Result<crate::clipboard::Raw, String> {
     })
 }
 
-/// Replaces the clipboard with text (the clipboard_write tool). Unlike Winku's own paste-back
+/// Replaces the clipboard with text (the clipboard_write tool). Unlike Achilles' own paste-back
 /// it isn't marked: it is the user's clipboard now, history included.
 pub fn clipboard_write(text: &str) -> Result<(), String> {
     let owner = Owner::new()?;
@@ -1218,7 +1218,7 @@ pub fn watch_clipboard() {
         std::thread::spawn(|| {
             // SAFETY: the window belongs to this thread and is serviced by its message loop.
             unsafe {
-                let class: Vec<u16> = "WinkuClipboardWatch\0".encode_utf16().collect();
+                let class: Vec<u16> = "AchillesClipboardWatch\0".encode_utf16().collect();
                 let wc = WNDCLASSW {
                     lpfnWndProc: Some(proc),
                     lpszClassName: class.as_ptr(),
@@ -1240,7 +1240,7 @@ pub fn watch_clipboard() {
                     std::ptr::null(),
                 );
                 if hwnd.is_null() || AddClipboardFormatListener(hwnd) == 0 {
-                    eprintln!("winku: clipboard listener failed, no clipboard history");
+                    eprintln!("achilles: clipboard listener failed, no clipboard history");
                     return;
                 }
                 let mut msg: MSG = std::mem::zeroed();
@@ -1257,9 +1257,9 @@ pub fn watch_clipboard() {
 ///
 /// The sequence number is read when the message is handled, with the clipboard open, so it
 /// belongs to the content read, not necessarily to the change the message announced: if more
-/// changes followed, only the newest is seen. Winku's own content is still recognised, since
-/// its spans cover every number up to what Winku left, and the history also remembers the last
-/// state Winku left after its span has been dropped. A copy the user makes just before Winku
+/// changes followed, only the newest is seen. Achilles' own content is still recognised, since
+/// its spans cover every number up to what Achilles left, and the history also remembers the last
+/// state Achilles left after its span has been dropped. A copy the user makes just before Achilles
 /// opens a span can be missed when its message is handled after the span has begun.
 fn on_clipboard_change() {
     use crate::clipboard_history::Change;
@@ -1371,7 +1371,7 @@ static FOREGROUND_CALLBACK: std::sync::OnceLock<ForegroundCallback> = std::sync:
 /// The message Explorer sends the appbar window with its notifications.
 const APPBAR_CALLBACK: u32 = WM_APP + 1;
 
-/// Calls `callback` with the foreground window's class, whether it is Winku's, its rect and its
+/// Calls `callback` with the foreground window's class, whether it is Achilles', its rect and its
 /// monitor's rect whenever the foreground changes, and again whenever Explorer says a
 /// fullscreen app opened or closed (F11 or a video going fullscreen in the window that already
 /// has focus). Runs a dedicated thread that sleeps in GetMessageW between events: no polling.
@@ -1411,7 +1411,7 @@ pub fn watch_foreground(callback: ForegroundCallback) {
 /// It is never shown and never asks for space (no ABM_SETPOS). Explorer drops it when the
 /// process exits.
 unsafe fn register_appbar() {
-    let class: Vec<u16> = "WinkuFullscreenWatch\0".encode_utf16().collect();
+    let class: Vec<u16> = "AchillesFullscreenWatch\0".encode_utf16().collect();
     let wc = WNDCLASSW {
         lpfnWndProc: Some(appbar_proc),
         lpszClassName: class.as_ptr(),
@@ -1589,7 +1589,7 @@ pub fn cursor_position() -> Option<(i32, i32)> {
 
 /// The text caret of the foreground window's thread, screen px (the middle of the caret), or
 /// None when that window shows no caret (many Chromium and custom-drawn editors don't expose one
-/// this way), or the foreground window is Winku's own. Plain `GetGUIThreadInfo`: no UI Automation,
+/// this way), or the foreground window is Achilles' own. Plain `GetGUIThreadInfo`: no UI Automation,
 /// no accessibility, so it is safe against Chromium (ARCHITECTURE "Chromium cost").
 pub fn caret_position() -> Option<(i32, i32)> {
     use windows_sys::Win32::Foundation::POINT;
@@ -1711,7 +1711,10 @@ mod front_window_probe {
     fn print_front_window_per_monitor() {
         use windows_sys::Win32::Foundation::LPARAM;
         use windows_sys::Win32::UI::WindowsAndMessaging::EnumWindows;
-        unsafe extern "system" fn all(hwnd: HWND, data: LPARAM) -> windows_sys::Win32::Foundation::BOOL {
+        unsafe extern "system" fn all(
+            hwnd: HWND,
+            data: LPARAM,
+        ) -> windows_sys::Win32::Foundation::BOOL {
             // SAFETY: `data` is the Vec below.
             unsafe { (*(data as *mut Vec<HWND>)).push(hwnd) };
             1

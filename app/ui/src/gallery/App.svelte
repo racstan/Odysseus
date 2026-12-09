@@ -2,7 +2,7 @@
 	// Dev-only gallery (served by `vite`, not part of the build): every eye state, thinking-level
 	// tint and lid level at pill size, for design review and screenshots. `?animate=1` turns on
 	// the loops (listening pulse, speaking bounce).
-	import type { ThinkingLevel } from "../../../../engine/src/protocol.ts";
+	import type { ThinkingLevel } from "../lib/protocol.ts";
 	import Eyes from "../lib/eyes/Eyes.svelte";
 	import Player from "./Player.svelte";
 	import FaceParts from "../lib/eyes/FaceParts.svelte";
@@ -142,7 +142,7 @@
 {/snippet}
 
 <main>
-	<h1>Winku eyes</h1>
+	<h1>Achilles eyes</h1>
 
 	<section class="addons">
 		<h2>Add-ons (apply to every tile below)</h2>

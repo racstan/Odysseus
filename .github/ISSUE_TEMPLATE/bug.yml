@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Winku doesn't work as it should.
+description: Something in Achilles doesn't work as it should.
 labels: [needs-triage]
 body:
   - type: textarea
@@ -22,25 +22,25 @@ body:
   - type: input
     id: version
     attributes:
-      label: Winku version
-      description: Shown at the bottom of Settings.
-      placeholder: "0.1.8"
+      label: Achilles version
+      description: Shown at the bottom of Settings, or the commit you built.
+      placeholder: "0.1.0 or a1b2c3d"
     validations:
       required: true
   - type: input
     id: windows
     attributes:
       label: Operating system
-      description: Windows version; Linux distribution, desktop, and X11 or Wayland; or macOS version and Apple Silicon or Intel.
-      placeholder: "Windows 11 24H2, Ubuntu 24.04 GNOME on Wayland, or macOS 15.1 on Apple Silicon"
+      description: Windows version (Windows is the platform Achilles supports for now).
+      placeholder: "Windows 11 24H2"
     validations:
       required: true
   - type: input
-    id: model
+    id: hermes
     attributes:
-      label: Model provider and model
-      description: If the problem involves a reply.
-      placeholder: "Anthropic, claude-sonnet-4-5"
+      label: Hermes Agent version, model provider and model
+      description: If the problem involves a reply. `hermes --version` shows the version.
+      placeholder: "Hermes Agent 0.x, OpenRouter, some-model"
   - type: textarea
     id: more
     attributes:

@@ -1,4 +1,7 @@
-# Trying Winku by hand
+# Trying Achilles by hand
+
+> [!WARNING]
+> Inherited text: parts of this page describe the old built-in engine (`engine/`), which Achilles no longer has. Hermes Agent replaces it ([ADR 0001](adr/0001-hermes-is-the-whole-backend.md)); this page will be rewritten.
 
 The automated checks are in [ARCHITECTURE.md](ARCHITECTURE.md#testing-and-ci). This page is for looking at the app: in a browser on mock data, and in the real app on a scripted model.
 
@@ -40,17 +43,17 @@ For the motion itself (the eyes' life while listening, drawing and changing mood
 
 ## The real app on a scripted model
 
-`WINKU_FAUX_SCRIPT` runs the real app (window, hotkeys, typing) on the scripted `winku-faux` model instead of a provider. It sends no prompt and does not exit: you type, and the model answers from the script.
+`ACHILLES_FAUX_SCRIPT` runs the real app (window, hotkeys, typing) on the scripted `achilles-faux` model instead of a provider. It sends no prompt and does not exit: you type, and the model answers from the script.
 
 ```powershell
 cd app
-$env:WINKU_FAUX_SCRIPT = "$PWD\scripts\faux\thinking.json"
+$env:ACHILLES_FAUX_SCRIPT = "$PWD\scripts\faux\thinking.json"
 bun run dev
 ```
 
 `bun run dev` is a dev build, so WebView2 devtools are available (right-click, Inspect). Scripts: `scripts/faux/thinking.json`, `tools.json` (the engine's `ls`, then a `read` of a file that does not exist), `reply.json`. Each prompt takes the next step; when the script runs out the model echoes what you said.
 
-It uses its own data dir, `%APPDATA%\winku-dev` (on macOS and Linux `winku-dev` under the OS data dir), so your settings, memory and threads are untouched. The first start fills in the dev settings to use the scripted model. `WINKU_DATA_DIR=<dir>` picks another folder in any mode.
+It uses its own data dir, `%APPDATA%\achilles-dev` (on macOS and Linux `achilles-dev` under the OS data dir), so your settings, memory and threads are untouched. The first start fills in the dev settings to use the scripted model. `ACHILLES_DATA_DIR=<dir>` picks another folder in any mode.
 
 ### The script format
 
@@ -72,7 +75,7 @@ A file is an array of steps, or an object with options and the steps as `replies
 
 ## The engine event log
 
-`WINKU_DEBUG=1` makes the shell append every engine record it receives (`"dir": "in"`) and every command it sends (`"dir": "out"`) to `engine-events.jsonl` in the data dir, one JSON line each:
+`ACHILLES_DEBUG=1` makes the shell append every engine record it receives (`"dir": "in"`) and every command it sends (`"dir": "out"`) to `engine-events.jsonl` in the data dir, one JSON line each:
 
 ```json
 {"at":"2026-12-07T15:04:05.123+01:00","dir":"in","msg":{"type":"thinking_delta","id":"p1","delta":"…"}}

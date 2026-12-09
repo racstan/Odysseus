@@ -1,5 +1,5 @@
 // Shared logic for picking a provider, key and model (Connect form and Settings).
-import type { CustomModel, ExtensionInfo, ModelInfo, ProviderConfig, ProviderInfo } from "../../../../engine/src/protocol.ts";
+import type { CustomModel, ExtensionInfo, ModelInfo, ProviderConfig, ProviderInfo } from "./protocol.ts";
 import { shell } from "./shell.ts";
 
 export const CUSTOM = "__custom__";

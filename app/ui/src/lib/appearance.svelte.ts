@@ -29,7 +29,7 @@ function noteLooks(settings: Looks | undefined | null): ThemeId {
 	return id;
 }
 
-/** The main window: Winku's theme on the whole page. */
+/** The main window: Achilles' theme on the whole page. */
 export function applyAppearance(settings: Looks | undefined | null) {
 	const id = noteLooks(settings);
 	setVars(themeVars(id), THEMES[id].light, id === "midnight" ? null : id);

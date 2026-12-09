@@ -6,17 +6,17 @@ const base = process.env.BASE_URL || "http://127.0.0.1:5180";
 const page = await browser.newPage({ viewport: { width: 680, height: 520 }, reducedMotion: "reduce" });
 try {
 	await page.goto(base);
-	await page.getByRole("button", { name: "Open Winku" }).waitFor();
+	await page.getByRole("button", { name: "Open Achilles" }).waitFor();
 	await page.keyboard.press("Tab");
 	await page.keyboard.press("Enter");
 	await page.getByRole("textbox", { name: "Message" }).waitFor();
 	await page.evaluate(() =>
-		window.__winkuMock.engine({ type: "error", errorKind: "auth", message: "https://example.com/" + "long-path".repeat(90) }),
+		window.__achillesMock.engine({ type: "error", errorKind: "auth", message: "https://example.com/" + "long-path".repeat(90) }),
 	);
 	const reply = page.locator(".reply");
 	assert(await reply.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), "Long errors must stay inside the reply");
 	await page.goto(base + "/?long=1");
-	await page.getByRole("button", { name: "Open Winku" }).click();
+	await page.getByRole("button", { name: "Open Achilles" }).click();
 	await page.keyboard.press("Control+j");
 	await page.getByText("Files ready for review", { exact: true }).waitFor();
 	assert(await page.locator(".list").evaluate((el) => el.scrollWidth <= el.clientWidth + 1), "Transcript must not scroll sideways");

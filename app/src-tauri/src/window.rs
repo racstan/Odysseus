@@ -26,7 +26,7 @@ pub const SNAP_DISTANCE: f64 = 24.0;
 const SETTLE: Duration = Duration::from_millis(250);
 /// How long a dropped pill takes to glide onto the edge it snaps to.
 const GLIDE: Duration = Duration::from_millis(140);
-/// How long "Bring Winku here" takes to glide the pill to the pointer.
+/// How long "Bring Achilles here" takes to glide the pill to the pointer.
 const BRING: Duration = Duration::from_millis(420);
 /// Logical px between the pointer and the nearest edge of a brought pill.
 pub const BRING_GAP: f64 = 12.0;
@@ -1164,7 +1164,7 @@ fn emit_bring(app: &AppHandle, payload: serde_json::Value) {
     let _ = app.emit_to(MAIN, "ui", payload);
 }
 
-/// "Bring Winku here": glides the pill to beside the pointer (`bring_target`), stage and all. A
+/// "Bring Achilles here": glides the pill to beside the pointer (`bring_target`), stage and all. A
 /// press during a glide retargets it; a drag that starts during one cancels it. Nothing happens
 /// while the eyes are hidden or tucked away for a fullscreen app, or when the pointer is already
 /// next to the pill. The shell moves the window itself only on Windows and X11, so elsewhere this
@@ -1338,8 +1338,18 @@ pub fn open_page(app: &AppHandle, page: Page, section: Option<&str>) -> Result<(
                 .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
     });
     let (label, url, title, size) = match page {
-        Page::Settings => (SETTINGS, "settings.html", "Winku Settings", (860.0, 600.0)),
-        Page::History => ("history", "history.html", "Winku History", (720.0, 560.0)),
+        Page::Settings => (
+            SETTINGS,
+            "settings.html",
+            "Achilles Settings",
+            (860.0, 600.0),
+        ),
+        Page::History => (
+            "history",
+            "history.html",
+            "Achilles History",
+            (720.0, 560.0),
+        ),
     };
     if let Some(window) = app.get_webview_window(label) {
         if let Some(section) = section {

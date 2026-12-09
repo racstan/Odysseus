@@ -1,14 +1,14 @@
 //! Secrets kept in the OS credential store (Windows Credential Manager; Secret Service on
-//! Linux, Keychain on macOS) under service `winku`: the provider key (account `api-key`) and the
+//! Linux, Keychain on macOS) under service `achilles`: the provider key (account `api-key`) and the
 //! web search keys (`search-api-key` for Brave, `search-key-tavily`, `search-key-exa`,
 //! `search-key-serper`). They go to the engine in `configure` and never
 //! to the UI.
 
 use keyring::Entry;
 
-const SERVICE: &str = "winku";
+const SERVICE: &str = "achilles";
 
-/// A credential-store account Winku uses.
+/// A credential-store account Achilles uses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Account {
     /// The provider API key.

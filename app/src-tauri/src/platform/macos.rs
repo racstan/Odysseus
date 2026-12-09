@@ -61,7 +61,7 @@ fn cf_ptr<T: ?Sized>(value: &T) -> *const c_void {
     (value as *const T).cast()
 }
 
-/// Whether Winku may use the Accessibility API (and post keystrokes).
+/// Whether Achilles may use the Accessibility API (and post keystrokes).
 fn trusted() -> bool {
     // SAFETY: no arguments.
     unsafe { AXIsProcessTrusted() != 0 }
@@ -72,11 +72,11 @@ pub fn accessibility_granted() -> bool {
     trusted()
 }
 
-const NEEDS_ACCESSIBILITY: &str = "Winku needs the Accessibility permission for this: System \
-     Settings > Privacy & Security > Accessibility, then turn on Winku.";
+const NEEDS_ACCESSIBILITY: &str = "Achilles needs the Accessibility permission for this: System \
+     Settings > Privacy & Security > Accessibility, then turn on Achilles.";
 
-/// Asks macOS to show its Accessibility prompt when Winku doesn't have the permission yet. The
-/// prompt only offers to open System Settings; the user turns Winku on there.
+/// Asks macOS to show its Accessibility prompt when Achilles doesn't have the permission yet. The
+/// prompt only offers to open System Settings; the user turns Achilles on there.
 pub fn request_accessibility() {
     if trusted() {
         return;
@@ -250,7 +250,7 @@ pub fn altgr_keys() -> Option<Vec<char>> {
 }
 
 /// The front app's frontmost ordinary window (layer 0), or its frontmost window of any kind
-/// (Winku's own float above the others). 0 when the front app shows no window.
+/// (Achilles' own float above the others). 0 when the front app shows no window.
 pub fn foreground_window() -> WindowHandle {
     let Some(pid) = front_pid() else {
         return WindowHandle(0);
@@ -259,7 +259,7 @@ pub fn foreground_window() -> WindowHandle {
     front_window_of(pid)
 }
 
-/// The last app other than Winku seen in front (0 for none yet).
+/// The last app other than Achilles seen in front (0 for none yet).
 static LAST_OTHER_PID: AtomicI32 = AtomicI32::new(0);
 
 fn remember_front(pid: i32) {
@@ -268,9 +268,9 @@ fn remember_front(pid: i32) {
     }
 }
 
-/// The front window of the app that was in front before Winku. Clicking the pill brings Winku
+/// The front window of the app that was in front before Achilles. Clicking the pill brings Achilles
 /// to the front, so the window the user was in is this one. 0 when there is none.
-pub fn window_before_winku() -> WindowHandle {
+pub fn window_before_achilles() -> WindowHandle {
     match LAST_OTHER_PID.load(Ordering::Relaxed) {
         0 => WindowHandle(0),
         pid => front_window_of(pid),
@@ -418,7 +418,7 @@ pub fn window_text(_window: WindowHandle) -> Option<String> {
 // ---------------------------------------------------------------------------------------------
 // Window info and capture
 
-/// True for windows that belong to Winku itself.
+/// True for windows that belong to Achilles itself.
 pub fn is_own_window(handle: WindowHandle) -> bool {
     window_pid(handle) == Some(std::process::id())
 }
@@ -493,13 +493,13 @@ pub fn capture_window(handle: WindowHandle) -> Result<RawImage, String> {
         // SAFETY: no arguments.
         unsafe { CGRequestScreenCaptureAccess() };
         return Err(
-            "Winku needs the Screen Recording permission for this: System Settings > \
-             Privacy & Security > Screen Recording, turn on Winku, then quit and reopen it."
+            "Achilles needs the Screen Recording permission for this: System Settings > \
+             Privacy & Security > Screen Recording, turn on Achilles, then quit and reopen it."
                 .into(),
         );
     }
     let path = std::env::temp_dir().join(format!(
-        "winku-capture-{}-{}.png",
+        "achilles-capture-{}-{}.png",
         std::process::id(),
         COUNT.fetch_add(1, Ordering::Relaxed)
     ));
@@ -517,14 +517,14 @@ pub fn capture_window(handle: WindowHandle) -> Result<RawImage, String> {
             crate::clipboard::decode_png(&bytes).ok_or_else(|| "could not read the capture".into())
         }
         _ => Err(
-            "Capturing the window failed. Winku needs the Screen Recording permission: System \
+            "Capturing the window failed. Achilles needs the Screen Recording permission: System \
              Settings > Privacy & Security > Screen Recording."
                 .into(),
         ),
     }
 }
 
-/// Not here: Winku's own windows are placed through Tauri on macOS.
+/// Not here: Achilles' own windows are placed through Tauri on macOS.
 pub fn set_window_rect(_window: WindowHandle, _x: i32, _y: i32, _w: i32, _h: i32) -> bool {
     false
 }
@@ -574,7 +574,7 @@ pub fn set_window_region(_window: WindowHandle, _rects: &[RoundRect]) {}
 // ---------------------------------------------------------------------------------------------
 // Clipboard
 //
-// The general pasteboard. Winku's own changes are marked with the nspasteboard.org transient
+// The general pasteboard. Achilles' own changes are marked with the nspasteboard.org transient
 // type, which clipboard managers skip; password managers mark theirs concealed. macOS has no
 // change notification, so the history polls the change count.
 
@@ -779,7 +779,7 @@ impl Saved {
     }
 }
 
-/// Marks Winku's own clipboard changes until dropped, so the history skips them.
+/// Marks Achilles' own clipboard changes until dropped, so the history skips them.
 struct OwnChanges {
     id: u64,
     private: bool,
@@ -936,7 +936,7 @@ pub fn watch_clipboard() {
         return;
     }
     std::thread::Builder::new()
-        .name("winku-clipboard".into())
+        .name("achilles-clipboard".into())
         .spawn(|| {
             let mut last = sequence();
             loop {
@@ -970,11 +970,11 @@ fn on_clipboard_change() {
 // Fullscreen watching
 
 /// Calls `callback` with whether the app in front fills a whole display (a fullscreen app or
-/// game, not Winku) whenever that changes. macOS has no event for it, so a thread looks once a
+/// game, not Achilles) whenever that changes. macOS has no event for it, so a thread looks once a
 /// second; the window list is cheap to read.
 pub fn watch_fullscreen(callback: Box<dyn Fn(bool) + Send>) {
     std::thread::Builder::new()
-        .name("winku-fullscreen".into())
+        .name("achilles-fullscreen".into())
         .spawn(move || {
             let mut last = None;
             loop {

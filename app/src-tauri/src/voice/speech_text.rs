@@ -303,7 +303,7 @@ mod tests {
     #[test]
     fn links_are_said_as_their_site() {
         assert_eq!(
-            to_speech("See https://www.github.com/RyderAsKing/winku/pulls?q=open for the list."),
+            to_speech("See https://www.github.com/racstan/achilles/pulls?q=open for the list."),
             "See github dot com for the list."
         );
         assert_eq!(
@@ -319,7 +319,7 @@ mod tests {
             "Saved to report dot pdf."
         );
         assert_eq!(
-            to_speech("Open ~/projects/winku/src/main.rs now"),
+            to_speech("Open ~/projects/achilles/src/main.rs now"),
             "Open main dot rs now"
         );
         assert_eq!(
@@ -333,8 +333,8 @@ mod tests {
     #[test]
     fn versions_are_said_point_by_point() {
         assert_eq!(
-            to_speech("Winku 0.1.7 is out, up from v0.1.6."),
-            "Winku zero point one point seven is out, up from version zero point one point six."
+            to_speech("Achilles 0.1.7 is out, up from v0.1.6."),
+            "Achilles zero point one point seven is out, up from version zero point one point six."
         );
         assert_eq!(
             to_speech("Python v3.12 or 3.2.1"),

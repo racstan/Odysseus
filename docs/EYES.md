@@ -1,6 +1,9 @@
 # The eyes
 
-The eyes show what Winku is doing. They turn teal while you talk, amber while the model thinks, lavender while it answers, and lime while it draws a visual. They close into happy arcs when a reply lands, and slowly fall asleep when nothing has happened for a while.
+> [!WARNING]
+> Inherited text: parts of this page describe the old built-in engine (`engine/`), which Achilles no longer has. Hermes Agent replaces it ([ADR 0001](adr/0001-hermes-is-the-whole-backend.md)); this page will be rewritten.
+
+The eyes show what Achilles is doing. They turn teal while you talk, amber while the model thinks, lavender while it answers, and lime while it draws a visual. They close into happy arcs when a reply lands, and slowly fall asleep when nothing has happened for a while.
 
 <p align="center">
   <img src="media/eyes.png" alt="The main eye states: idle, listening, thinking, speaking, happy, hearts, sad, surprised, pondering, error, cleared, sleeping and drawing. More moods are described below." width="720">
@@ -8,10 +11,10 @@ The eyes show what Winku is doing. They turn teal while you talk, amber while th
 
 - **Context.** The lids droop a little as the conversation fills the model's context, so you can tell when it's time to clear it.
 - **Thinking level.** At rest, the colour shows how hard the model thinks: pale mint when off, through cyan, to indigo at the most. `Ctrl+Alt+T` changes it, and the eyes hop when it goes up.
-- **The dot field.** Behind the eyes, a grid of dots lights up with what Winku is doing: rings while you talk, specks drifting off while it thinks, a voice meter while it speaks. These run along the bar beside the face, never across the eyes, mouth and nose.
+- **The dot field.** Behind the eyes, a grid of dots lights up with what Achilles is doing: rings while you talk, specks drifting off while it thinks, a voice meter while it speaks. These run along the bar beside the face, never across the eyes, mouth and nose.
 - **Following.** While awake and at rest or listening, the eyes look toward your pointer, wherever it is on screen.
 - **Tickles.** Rub the pointer quickly back and forth over the eyes and they giggle into happy arcs; the third tickle in a row is hearts. Asleep, a tickle wakes them with a start.
-- **Dropping files.** Hold a file over Winku and the eyes go wide; drop it and they look pleased.
+- **Dropping files.** Hold a file over Achilles and the eyes go wide; drop it and they look pleased.
 - **Quiet.** The eyes never start a conversation. They only speak up for an error or a scheduled task you asked for.
 
 - **More moods.** Besides happy, hearts, sad, surprised and pondering, the model can show curious, confused, proud, excited, annoyed, embarrassed, bored and a wink, by ending a reply with the matching hidden mood tag. The everyday feelings are there too: angry, scared, disgusted, sorry, grateful, calm, laughing, amazed, determined, nervous, sympathetic, disappointed, frustrated, dizzy and sleepy. After a really hard mouse shake the relieved look sweats, and the drop gets wiped away.
@@ -38,15 +41,15 @@ All of it is compositor-only (translate, scale, rotate, opacity) on timers, runs
 
 ## Colours
 
-Only what Winku is doing has a colour of its own: teal while listening, amber while thinking, lavender while speaking, lime while drawing, coral for an error and near-white for a fresh start. Every feeling, micro-face and shake stage (angry, disgusted, calm, dizzy, the shake's spirals and the rest) stays in the eye colour you chose in Settings > Appearance, as do the mouth, nose and the dot field's bursts, hearts included. The tear, the sweat drop and the blush keep their own colours.
+Only what Achilles is doing has a colour of its own: teal while listening, amber while thinking, lavender while speaking, lime while drawing, coral for an error and near-white for a fresh start. Every feeling, micro-face and shake stage (angry, disgusted, calm, dizzy, the shake's spirals and the rest) stays in the eye colour you chose in Settings > Appearance, as do the mouth, nose and the dot field's bursts, hearts included. The tear, the sweat drop and the blush keep their own colours.
 
 ## Skin
 
-Settings > Appearance > Skin gives Winku a face in a natural human skin tone: porcelain, ivory, sand, honey, caramel, bronze, umber or ebony, or any colour from the picker. Classic (the default) keeps today's dark face. The theme never changes the face: on every theme the face, eyes, brows, lashes, mouth, nose and hair look the same, and the theme only styles the thin rim round the face, the bar and the bubbles. The skin fills the pill behind the eyes, under the dot field, with that thin rim round it; in the open bar it sits at the eyes' corner while the bar keeps the theme. On a light tone the eyes, mouth and nose are drawn darker so they stand out, on a deep tone lighter when needed, and automatic eyebrows and lashes turn dark on a light tone. The code is `Skin.svelte` and `onSkin` in `app/ui/src/lib/appearance.ts`.
+Settings > Appearance > Skin gives Achilles a face in a natural human skin tone: porcelain, ivory, sand, honey, caramel, bronze, umber or ebony, or any colour from the picker. Classic (the default) keeps today's dark face. The theme never changes the face: on every theme the face, eyes, brows, lashes, mouth, nose and hair look the same, and the theme only styles the thin rim round the face, the bar and the bubbles. The skin fills the pill behind the eyes, under the dot field, with that thin rim round it; in the open bar it sits at the eyes' corner while the bar keeps the theme. On a light tone the eyes, mouth and nose are drawn darker so they stand out, on a deep tone lighter when needed, and automatic eyebrows and lashes turn dark on a light tone. The code is `Skin.svelte` and `onSkin` in `app/ui/src/lib/appearance.ts`.
 
 ## The mouth and nose
 
-Winku has a mouth by default, and can have a nose. Settings > Appearance picks them, with buttons under the preview to try a few moods:
+Achilles has a mouth by default, and can have a nose. Settings > Appearance picks them, with buttons under the preview to try a few moods:
 
 - **Mouth:** Line (the default: a soft glowing curve), Cartoon (an outlined mouth with a dark inside, teeth and a tongue when it opens), Cat (a little ω), Dot (a small dot that stretches into a smile or an O), or None.
 - **Nose:** None (the default), Button (a small round nose with a highlight), Cat (a rounded triangle) or Curve (a little side hook).
@@ -129,7 +132,7 @@ A new activity clears any mood, so activity beats moods in practice. A look flas
 | Determined | digging in on a long run | a run passes 20 tool steps or 2 minutes | 1.8 s, once per run | thinking → thinking |
 | Cleared | fresh start | clear the context, or a new thread | wipe blink, then 1.6 s | any → idle |
 | Noted | saved to memory | `memory_save` | one small blink | — |
-| Surprised, then happy | off to the pointer, and there | Bring Winku here | for the trip, then 1.1 s | idle → idle |
+| Surprised, then happy | off to the pointer, and there | Bring Achilles here | for the trip, then 1.1 s | idle → idle |
 | Embarrassed (blush) | being picked up | dragging the pill | while held | idle → idle |
 | Sleepy (with a yawn) | tired | late at night (23:00–05:00) or 3 h into a session, now and then (at most every 20 min), in place of a micro-face; stacks on the context lids | 2.8 s | idle → idle |
 | Sleeping | asleep: crescents in the resting colour, slow breathing, "z z z" drifting up | idle 10 min | until woken | idle → surprised blink |

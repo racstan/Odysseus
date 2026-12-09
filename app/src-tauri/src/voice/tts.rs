@@ -153,7 +153,7 @@ where
                     frame.fill(sample);
                 }
             },
-            |e| eprintln!("winku: speaker stream error: {e}"),
+            |e| eprintln!("achilles: speaker stream error: {e}"),
             None,
         )
         .map_err(|e| format!("Couldn't use the speakers: {e}"))
@@ -293,12 +293,12 @@ fn synthesise(
     let first = generate();
     let suspect = match &first {
         None => {
-            eprintln!("winku: Supertonic returned no audio for {piece:?}; trying again");
+            eprintln!("achilles: Supertonic returned no audio for {piece:?}; trying again");
             true
         }
         Some(samples) if cut_short(piece, samples.len(), rate) => {
             eprintln!(
-                "winku: Supertonic made {:.2}s for {} characters, so it probably skipped some of {piece:?}; trying again",
+                "achilles: Supertonic made {:.2}s for {} characters, so it probably skipped some of {piece:?}; trying again",
                 samples.len() as f32 / rate as f32,
                 piece.chars().count()
             );
@@ -311,9 +311,11 @@ fn synthesise(
     }
     let second = generate();
     match (&second, &first) {
-        (None, None) => eprintln!("winku: Supertonic returned no audio again; skipping {piece:?}"),
+        (None, None) => {
+            eprintln!("achilles: Supertonic returned no audio again; skipping {piece:?}")
+        }
         (Some(again), _) if cut_short(piece, again.len(), rate) => {
-            eprintln!("winku: Supertonic cut {piece:?} short again")
+            eprintln!("achilles: Supertonic cut {piece:?} short again")
         }
         _ => {}
     }
@@ -585,7 +587,7 @@ mod os {
         use std::sync::atomic::{AtomicU32, Ordering};
         static COUNT: AtomicU32 = AtomicU32::new(0);
         let path = std::env::temp_dir().join(format!(
-            "winku-say-{}-{}.wav",
+            "achilles-say-{}-{}.wav",
             std::process::id(),
             COUNT.fetch_add(1, Ordering::Relaxed)
         ));
@@ -644,7 +646,7 @@ mod os {
 
 pub fn os_voices() -> Vec<OsVoice> {
     os::voices().unwrap_or_else(|e| {
-        eprintln!("winku: listing OS voices failed: {e}");
+        eprintln!("achilles: listing OS voices failed: {e}");
         Vec::new()
     })
 }

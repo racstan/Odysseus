@@ -3,7 +3,7 @@
 // layout is a small force simulation run to rest before anything is drawn, so nothing drifts on
 // screen; positions carry over between reloads so the map doesn't rearrange when one note changes.
 
-import type { MemoryLink, MemoryOverview } from "../../../../engine/src/protocol.ts";
+import type { MemoryLink, MemoryOverview } from "./protocol.ts";
 
 export type MapNote = MemoryOverview["notes"][number];
 

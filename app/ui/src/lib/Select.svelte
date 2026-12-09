@@ -12,7 +12,7 @@
 </script>
 
 <script lang="ts" generics="T">
-	// A dropdown drawn in Winku's own style, in place of the native <select> (whose popup is the
+	// A dropdown drawn in Achilles' own style, in place of the native <select> (whose popup is the
 	// OS's own, light on some systems). Keyboard: arrows, Home/End, Enter or Space to pick,
 	// typing jumps to a match, Esc closes without letting the window see it.
 	// `inline`: the list opens in the page's flow, pushing what follows down. The bar uses it:

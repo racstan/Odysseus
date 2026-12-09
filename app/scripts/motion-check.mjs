@@ -72,7 +72,7 @@ function expect(name, ok, detail) {
 async function streamReply(page) {
 	await page.getByRole("textbox", { name: "Message" }).fill("hello");
 	await page.keyboard.press("Enter");
-	await page.waitForFunction(() => document.querySelector(".eyes[role=img]")?.getAttribute("aria-label") === "Winku is speaking");
+	await page.waitForFunction(() => document.querySelector(".eyes[role=img]")?.getAttribute("aria-label") === "Achilles is speaking");
 }
 
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}) });
@@ -94,7 +94,7 @@ try {
 		const page = await context.newPage();
 		page.on("pageerror", (e) => console.error("page error:", e.message));
 		await page.goto(baseURL);
-		const pill = page.getByRole("button", { name: "Open Winku" });
+		const pill = page.getByRole("button", { name: "Open Achilles" });
 		await pill.waitFor({ timeout: 60000 }); // the first load compiles the UI
 		const tag = `${reducedMotion === "reduce" ? " (reduce motion)" : ""} [${effects}]`;
 
@@ -139,12 +139,12 @@ try {
 		// and with reduced motion), and once it leaves nothing keeps running.
 		const label = () => page.evaluate(() => document.querySelector(".eyes[role=img]")?.getAttribute("aria-label") ?? "");
 		await pill.hover();
-		await page.waitForFunction(() => document.querySelector(".eyes[role=img]")?.getAttribute("aria-label") === "Winku is hover");
-		expect(`hover shows the hover look${tag}`, (await label()) === "Winku is hover", await label());
+		await page.waitForFunction(() => document.querySelector(".eyes[role=img]")?.getAttribute("aria-label") === "Achilles is hover");
+		expect(`hover shows the hover look${tag}`, (await label()) === "Achilles is hover", await label());
 		await page.waitForTimeout(1500);
 		expect(`hovering runs no endless loop${tag}`, !(await running(page)).some((a) => a.endless), null);
 		await page.mouse.move(4, 4);
-		await page.waitForFunction(() => document.querySelector(".eyes[role=img]")?.getAttribute("aria-label") !== "Winku is hover");
+		await page.waitForFunction(() => document.querySelector(".eyes[role=img]")?.getAttribute("aria-label") !== "Achilles is hover");
 		await page.waitForTimeout(1500);
 		anims = await running(page);
 		if (lively) expect(`leaving the hover leaves no endless loop${tag}`, !anims.some((a) => a.endless), anims);
@@ -158,7 +158,7 @@ try {
 			await page.waitForTimeout(50);
 		}
 		if (lively) {
-			expect(`shaking strains the eyes${tag}`, /^Winku is (rattled|reeling|overloaded)$/.test(await label()), await label());
+			expect(`shaking strains the eyes${tag}`, /^Achilles is (rattled|reeling|overloaded)$/.test(await label()), await label());
 			expect(`the strain wobbles while it lasts${tag}`, (await running(page)).some((a) => a.endless), null);
 			await page.waitForFunction(() => !/rattled|reeling|overloaded|dazed|relieved/.test(document.querySelector(".eyes[role=img]")?.getAttribute("aria-label") ?? ""), null, { timeout: 20000 });
 			await page.waitForTimeout(1500);

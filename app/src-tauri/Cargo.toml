@@ -1,20 +1,20 @@
 [package]
-name = "winku"
+name = "achilles"
 version = "1.0.0"
 description = "A small desktop assistant that lives as a pair of eyes"
-license = "MIT"
+license = "PolyForm-Noncommercial-1.0.0"
 edition = "2021"
 
-# A plain Rust library: Winku is desktop only. Tauri's template also asks for a static and a
+# A plain Rust library: Achilles is desktop only. Tauri's template also asks for a static and a
 # dynamic library (for mobile), and each one is another full link of the speech libraries on
 # every build.
 [lib]
-name = "winku_lib"
+name = "achilles_lib"
 doctest = false
 
 # main.rs only calls the library; without this, `cargo test` links a second, empty test program.
 [[bin]]
-name = "winku"
+name = "achilles"
 path = "src/main.rs"
 test = false
 
@@ -115,7 +115,7 @@ raw-window-handle = "0.6"
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }
 # AppKit, Quartz and Core Foundation (platform/macos.rs, hint/eventtap.rs): the same crates Tauri
-# already builds on macOS, with only the parts Winku calls.
+# already builds on macOS, with only the parts Achilles calls.
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSDictionary", "NSEnumerator", "NSString", "NSURL"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "libc", "NSAccessibility", "NSBitmapImageRep", "NSImageRep", "NSPasteboard", "NSPasteboardItem", "NSRunningApplication", "NSWorkspace"] }

@@ -1,9 +1,9 @@
 //! The scheduler (docs/ARCHITECTURE.md, "Scheduled tasks"): a 1 s tick on wall-clock time that
-//! starts due jobs when Winku is idle, answers the engine's `task_*` Requests, runs watch
+//! starts due jobs when Achilles is idle, answers the engine's `task_*` Requests, runs watch
 //! commands, sends notices, and tells the windows (`tasks_changed`). The rules are in
 //! `tasks.rs`; this module is the glue to Tauri, the engine and the processes.
 //!
-//! `Activity` tracks whether Winku is idle. The engine owns it (`Engine::activity`) because it
+//! `Activity` tracks whether Achilles is idle. The engine owns it (`Engine::activity`) because it
 //! sees every message going out and coming in.
 
 use std::collections::{HashMap, HashSet};
@@ -48,7 +48,7 @@ struct ActivityState {
     draft: bool,
 }
 
-/// Whether Winku is busy: a due job waits while a prompt or action runs, a permission ask is
+/// Whether Achilles is busy: a due job waits while a prompt or action runs, a permission ask is
 /// open, the talk key is held or the bar has a draft. Runs also wait for the engine's `ready`.
 #[derive(Debug, Default)]
 pub struct Activity(Mutex<ActivityState>);
@@ -191,13 +191,13 @@ pub fn start(app: &AppHandle) {
     with_tasks(app, |_| ());
     let app = app.clone();
     let spawned = std::thread::Builder::new()
-        .name("winku-scheduler".into())
+        .name("achilles-scheduler".into())
         .spawn(move || loop {
             std::thread::sleep(TICK);
             tick(&app);
         });
     if let Err(e) = spawned {
-        eprintln!("winku: scheduler thread failed: {e}");
+        eprintln!("achilles: scheduler thread failed: {e}");
     }
 }
 
@@ -264,7 +264,7 @@ fn refresh(app: &AppHandle) {
         if *saved != text {
             match tasks::save(&scheduler.data_dir, &text) {
                 Ok(()) => *saved = text,
-                Err(e) => eprintln!("winku: could not save tasks: {e}"),
+                Err(e) => eprintln!("achilles: could not save tasks: {e}"),
             }
         }
     }
@@ -305,7 +305,7 @@ fn launch(app: &AppHandle, fire: Fire) {
         message["speak"] = json!(speak);
     }
     if let Err(e) = app.state::<Engine>().send(&message) {
-        eprintln!("winku: scheduled run: {e}");
+        eprintln!("achilles: scheduled run: {e}");
         with_tasks(app, |tasks| {
             tasks.run_failed(&fire.prompt_id, "engine", now_ms())
         });
@@ -447,7 +447,7 @@ fn watch_command(job: &tasks::Job) -> Command {
 }
 
 /// Windows: one job object for every watch command, set to kill its processes when the last
-/// handle closes, which happens when Winku exits however it exits (a crash or End task too).
+/// handle closes, which happens when Achilles exits however it exits (a crash or End task too).
 #[cfg(windows)]
 mod job {
     use std::os::windows::io::AsRawHandle;
@@ -559,7 +559,7 @@ fn start_watch(app: &AppHandle, id: &str) {
     let app = app.clone();
     let id = id.to_string();
     let spawned = std::thread::Builder::new()
-        .name("winku-watch".into())
+        .name("achilles-watch".into())
         .spawn(move || {
             if let Some(stdout) = stdout {
                 for line in read_lines(stdout) {
@@ -589,7 +589,7 @@ fn start_watch(app: &AppHandle, id: &str) {
             }
         });
     if let Err(e) = spawned {
-        eprintln!("winku: watch thread failed: {e}");
+        eprintln!("achilles: watch thread failed: {e}");
     }
 }
 

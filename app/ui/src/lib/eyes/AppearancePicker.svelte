@@ -120,7 +120,7 @@
 <div class="appearance">
 	<!-- The chosen theme on the preview only: the Settings page itself follows the OS scheme. -->
 	<div class="preview" style={themeStyle(theme, true)} style:padding-top="{hairAbove(d.pillW)}px" style:padding-bottom="{Math.max(beardBelow(d.pillW), hairReach(appearance.hair, d.pillW).down - d.pillH)}px">
-		<div class="pill" role="img" aria-label="Preview of Winku with the chosen hair, eyes and face" style:width="{d.pillW}px" style:height="{d.pillH}px">
+		<div class="pill" role="img" aria-label="Preview of Achilles with the chosen hair, eyes and face" style:width="{d.pillW}px" style:height="{d.pillH}px">
 			<Eyes expression={mood} {tint} eyeSize={d.eye} spacing={d.spacing} {theme} lashes={appearance.lashes} brows={appearance.brows} lashColour={appearance.lashColour} browColour={appearance.browColour} mouth={appearance.mouth} nose={appearance.nose} mustache={appearance.mustache} skin={appearance.skin} />
 			<Hair kind={appearance.hair} pillW={d.pillW} colour={inks.hair} />
 			<FaceParts mustache={appearance.mustache} beard={appearance.beard} pillW={d.pillW} pillH={d.pillH} mustacheColour={inks.mustache} beardColour={inks.beard} />
@@ -168,7 +168,7 @@
 				Custom
 			</label>
 		</div>
-		<p class="note">A face in this tone fills the pill behind the eyes. Classic is Winku's dark face. The theme never changes the face, only the bar and bubbles.</p>
+		<p class="note">A face in this tone fills the pill behind the eyes. Classic is Achilles' dark face. The theme never changes the face, only the bar and bubbles.</p>
 	</div>
 
 	<!-- Every part on one page, in the order they sit on the face, top to bottom. -->

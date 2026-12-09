@@ -7,7 +7,7 @@
 // is one-off timers, never loops, and off while asleep, hidden, under a fullscreen app or with
 // reduced motion. One-off reactions (noted, yawn, wipe) always play because they mark events.
 import { untrack } from "svelte";
-import type { Mood } from "../../../../../engine/src/protocol.ts";
+import type { Mood } from "../protocol.ts";
 import { defaultMotion, type Motion, type Tune } from "./motion.ts";
 import { Pressure, STEAM_AT } from "./pressure.ts";
 import { BIG_SACCADE, blinkGap, blinkKind, distance, gazeToward, type Vec } from "./gaze.ts";
@@ -20,7 +20,7 @@ type Transient = MoodLook | "cleared" | "squint";
 export type Point = { x: number; y: number };
 /** What the eyes do after a puff: dazed (big build-up only), then relieved, with sweat after a big one. */
 type Aftermath = "dazed" | "relieved" | "relievedSweat";
-/** Winku is waiting on the user: a risky-action permission prompt. */
+/** Achilles is waiting on the user: a risky-action permission prompt. */
 export type Waiting = "permission";
 /** Looks flashed in the middle of a run; a change of activity within the run leaves them be. */
 const RUN_LOOKS: ReadonlySet<Transient> = new Set(["determined"]);
@@ -114,7 +114,7 @@ const DETERMINED_MS = 1800;
 /** A run at least this long (ms) or with this many tool steps that ends well gets a proud bounce. */
 export const PROUD_RUN_MS = 60_000;
 export const PROUD_RUN_STEPS = 6;
-/** The error look shows this long, ms, then Winku looks sorry for `SORRY_AFTER_ERROR_MS`. */
+/** The error look shows this long, ms, then Achilles looks sorry for `SORRY_AFTER_ERROR_MS`. */
 export const ERROR_MS = 3000;
 export const SORRY_AFTER_ERROR_MS = 2600;
 /** Waking up: a small surprised blink this long, ms. */
@@ -195,7 +195,7 @@ export class EyeController {
 	readonly hoverStill: boolean = $derived(this.reduceMotion || this.#effects === "saver");
 	/** Continuous loops allowed right now. */
 	readonly animate: boolean = $derived(this.barVisible && !this.sleeping && !this.reduceMotion);
-	/** Files are being dragged over Winku. */
+	/** Files are being dragged over Achilles. */
 	dragging = $state(false);
 	/** Lively effects allowed right now: the setting, eyes shown, no fullscreen app. */
 	readonly lively: boolean = $derived(this.#effects === "lively" && !this.#hidden && !this.#fullscreen);
@@ -452,7 +452,7 @@ export class EyeController {
 		if (this.#asks === 0 && this.waiting === "permission") this.#stopWaiting();
 	}
 
-	/** The user answered whatever Winku was waiting on. */
+	/** The user answered whatever Achilles was waiting on. */
 	answered() {
 		this.#stopWaiting();
 	}
@@ -520,7 +520,7 @@ export class EyeController {
 		this.#handle?.noted();
 	}
 
-	/** Winku sets off toward the pointer: wide eyes for the trip. */
+	/** Achilles sets off toward the pointer: wide eyes for the trip. */
 	travelling() {
 		this.touch();
 		// Never over a mood halfway through.
@@ -553,7 +553,7 @@ export class EyeController {
 		} else this.#flash("happy", 1400);
 	}
 
-	/** Files came over Winku (true) or left or landed (false): wide eyes while they hover. */
+	/** Files came over Achilles (true) or left or landed (false): wide eyes while they hover. */
 	setDragging(over: boolean) {
 		if (over === this.dragging) return;
 		this.dragging = over;

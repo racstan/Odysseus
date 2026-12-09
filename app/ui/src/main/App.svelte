@@ -183,7 +183,7 @@
 		return !typing;
 	}
 
-	// Focus moving into a visual's frame blurs the window too; only a click outside Winku counts.
+	// Focus moving into a visual's frame blurs the window too; only a click outside Achilles counts.
 	function onblur() {
 		setTimeout(() => {
 			if (!document.hasFocus()) void app.focusLost();
@@ -198,7 +198,7 @@
 	}
 </script>
 
-<!-- Any of these over Winku keeps the open bar from folding away when idle. -->
+<!-- Any of these over Achilles keeps the open bar from folding away when idle. -->
 <!-- Nothing in the bar is draggable: a press-and-drag on the message (selected text, a link in
      the reply) would lift a ghost copy of it off the bar. Files dropped in from outside still land. -->
 <svelte:window

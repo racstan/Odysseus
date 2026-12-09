@@ -4,8 +4,8 @@
 # close are also captured as bursts of frames (open-NN.png, close-NN.png) to check the transition.
 # The open bar is also dragged by its eyes, and must stay where it was dropped once closed.
 param(
-  [string]$Exe = "$PSScriptRoot\..\src-tauri\target\release\winku.exe",
-  [string]$OutDir = (Join-Path $env:RUNNER_TEMP "winku-shots")
+  [string]$Exe = "$PSScriptRoot\..\src-tauri\target\release\achilles.exe",
+  [string]$OutDir = (Join-Path $env:RUNNER_TEMP "achilles-shots")
 )
 $ErrorActionPreference = "Stop"
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
@@ -48,7 +48,7 @@ public static class Mouse {
 "@
 [Keys]::SetProcessDPIAware() | Out-Null
 # Windows Server turns animation effects off, which browsers report as "reduce motion", and then
-# Winku skips its transitions. Turn them on (SPI_SETCLIENTAREAANIMATION) so the bursts show them.
+# Achilles skips its transitions. Turn them on (SPI_SETCLIENTAREAANIMATION) so the bursts show them.
 [Keys]::SystemParametersInfo(0x1043, 0, [IntPtr]1, 3) | Out-Null
 
 function Shot([string]$Name) {
@@ -83,11 +83,11 @@ function Burst([string]$Name, [int]$Count) {
   Write-Host "saved $Count $Name frames over $($clock.ElapsedMilliseconds) ms"
 }
 
-# The shell logs hotkey_hint events here when WINKU_DEBUG_HINT=1.
+# The shell logs hotkey_hint events here when ACHILLES_DEBUG_HINT=1.
 $hintLog = Join-Path $OutDir "hint.log"
 Remove-Item $hintLog -ErrorAction SilentlyContinue
-$env:WINKU_DEBUG_HINT = "1"
-$env:WINKU_DEBUG_HINT_LOG = $hintLog
+$env:ACHILLES_DEBUG_HINT = "1"
+$env:ACHILLES_DEBUG_HINT_LOG = $hintLog
 
 $app = Start-Process -FilePath $Exe -PassThru
 try {
@@ -96,7 +96,7 @@ try {
   $ready = $false
   for ($i = 0; $i -lt 120 -and -not $ready; $i++) {
     Start-Sleep -Milliseconds 250
-    $hwnd = [Keys]::FindWindow([IntPtr]::Zero, "Winku")
+    $hwnd = [Keys]::FindWindow([IntPtr]::Zero, "Achilles")
     if ($hwnd -eq [IntPtr]::Zero) { continue }
     $rgn = [Keys]::CreateRectRgn(0, 0, 0, 0)
     $ready = [Keys]::GetWindowRgn($hwnd, $rgn) -eq 3
@@ -106,8 +106,8 @@ try {
   Start-Sleep -Seconds 3
   Shot "1-pill"
   # The window region follows the pill's rounded ends, so nothing shows in the corners of its box.
-  $hwnd = [Keys]::FindWindow([IntPtr]::Zero, "Winku")
-  if ($hwnd -eq [IntPtr]::Zero) { throw "no Winku window" }
+  $hwnd = [Keys]::FindWindow([IntPtr]::Zero, "Achilles")
+  if ($hwnd -eq [IntPtr]::Zero) { throw "no Achilles window" }
   $rgn = [Keys]::CreateRectRgn(0, 0, 0, 0)
   try {
     $kind = [Keys]::GetWindowRgn($hwnd, $rgn)
@@ -127,8 +127,8 @@ try {
   Shot "2-bar"
   # Drag the open bar by its eyes. On a fresh profile the pill rests at the right edge with the
   # bar growing left, so the eyes are at the window's top-right.
-  $hwnd = [Mouse]::FindWindow([IntPtr]::Zero, "Winku")
-  if ($hwnd -eq [IntPtr]::Zero) { throw "no Winku window" }
+  $hwnd = [Mouse]::FindWindow([IntPtr]::Zero, "Achilles")
+  if ($hwnd -eq [IntPtr]::Zero) { throw "no Achilles window" }
   $scale = [Mouse]::GetDpiForWindow($hwnd) / 96.0
   $before = [Mouse]::Rect($hwnd)
   $x = [int]($before.Right - 46 * $scale); $y = [int]($before.Top + 28 * $scale)

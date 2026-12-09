@@ -42,7 +42,7 @@ impl Fetch for Https {
             .timeout_recv_response(Some(Duration::from_secs(30)))
             // A stalled connection fails instead of hanging the download forever.
             .timeout_per_read(Some(Duration::from_secs(60)))
-            .user_agent(concat!("winku/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("achilles/", env!("CARGO_PKG_VERSION")))
             .build()
             .into();
         let response = agent.get(url).call().map_err(|e| e.to_string())?;

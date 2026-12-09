@@ -1,5 +1,5 @@
 //! Linux implementations, on X11 (docs/adr/0003-linux-runs-on-x11.md). On a Wayland desktop
-//! Winku runs through XWayland (`force_x11_backend`), so everything here talks to an X server:
+//! Achilles runs through XWayland (`force_x11_backend`), so everything here talks to an X server:
 //! the session's own, or XWayland's. Apps that run natively on Wayland aren't visible to X11
 //! clients, so there the foreground app, its selection, paste-back and capture are unavailable.
 //!
@@ -53,7 +53,7 @@ x11rb::atom_manager! {
         _NET_WM_WINDOW_TYPE_DOCK,
         _NET_FRAME_EXTENTS,
         _GTK_FRAME_EXTENTS,
-        WINKU_SELECTION,
+        ACHILLES_SELECTION,
         PNG: b"image/png",
         URI_LIST: b"text/uri-list",
         GNOME_FILES: b"x-special/gnome-copied-files",
@@ -508,7 +508,7 @@ pub fn window_text(_window: WindowHandle) -> Option<String> {
 // ---------------------------------------------------------------------------------------------
 // Window info and capture
 
-/// True for windows that belong to Winku itself.
+/// True for windows that belong to Achilles itself.
 pub fn is_own_window(handle: WindowHandle) -> bool {
     let (Some(x), Some(w)) = (x(), window(handle)) else {
         return false;
@@ -786,10 +786,10 @@ pub(crate) fn region_strips(rects: &[RoundRect]) -> Vec<(i32, i32, i32, i32)> {
 // Clipboard
 //
 // X11 has no clipboard store: the app that copied keeps the data and hands it to whoever asks.
-// `Clip` is Winku's side of that: a hidden window that asks for selections (`read`) and serves
-// what Winku put on the clipboard (`own`), with a thread that handles the events for both and
+// `Clip` is Achilles' side of that: a hidden window that asks for selections (`read`) and serves
+// what Achilles put on the clipboard (`own`), with a thread that handles the events for both and
 // counts clipboard changes (XFixes), the Linux stand-in for Windows' clipboard sequence number.
-// What Winku owns is served until another app copies or Winku quits.
+// What Achilles owns is served until another app copies or Achilles quits.
 
 const COPY_TIMEOUT: Duration = Duration::from_millis(700);
 const PASTE_RESTORE_DELAY: Duration = Duration::from_millis(500);
@@ -814,13 +814,13 @@ struct Clip {
     conn: RustConnection,
     window: Window,
     atoms: Atoms,
-    /// What Winku serves while it owns CLIPBOARD.
+    /// What Achilles serves while it owns CLIPBOARD.
     served: Mutex<Option<Vec<Item>>>,
     /// One read at a time; reads wait on `replies`.
     reading: Mutex<mpsc::Receiver<Event>>,
 }
 
-/// Bumped on every clipboard change, Winku's own included.
+/// Bumped on every clipboard change, Achilles' own included.
 static SEQUENCE: AtomicU32 = AtomicU32::new(1);
 
 fn sequence() -> u32 {
@@ -875,7 +875,7 @@ fn clip() -> Option<&'static Arc<Clip>> {
         });
         let events = clip.clone();
         std::thread::Builder::new()
-            .name("winku-clipboard".into())
+            .name("achilles-clipboard".into())
             .spawn(move || events.run(tx))
             .ok()?;
         Some(clip)
@@ -888,7 +888,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl Clip {
-    /// The event loop: serves requests for what Winku owns, passes replies to the waiting read,
+    /// The event loop: serves requests for what Achilles owns, passes replies to the waiting read,
     /// and counts clipboard changes.
     fn run(&self, replies: mpsc::Sender<Event>) {
         while let Ok(event) = self.conn.wait_for_event() {
@@ -900,7 +900,7 @@ impl Clip {
                 Event::XfixesSelectionNotify(change)
                     if change.selection == self.atoms.CLIPBOARD =>
                 {
-                    // Winku's own takes are counted when they're made (`own`).
+                    // Achilles' own takes are counted when they're made (`own`).
                     if change.owner != self.window {
                         SEQUENCE.fetch_add(1, Ordering::SeqCst);
                         if let Some(changes) = CHANGES.get() {
@@ -989,7 +989,7 @@ impl Clip {
     fn read(&self, selection: Atom, target: Atom) -> Option<(Atom, u8, Vec<u8>)> {
         let replies = lock(&self.reading);
         while replies.try_recv().is_ok() {}
-        let property = self.atoms.WINKU_SELECTION;
+        let property = self.atoms.ACHILLES_SELECTION;
         self.conn
             .delete_property(self.window, property)
             .ok()?
@@ -1114,7 +1114,7 @@ impl Clip {
 
     /// Copies what the owner offers, for restoring. Text that is also offered as UTF-8 is read
     /// once and served again under its other names; other images are skipped when there is a
-    /// PNG. Within limits (`SAVE_*`). When Winku owns the clipboard, its own items are copied.
+    /// PNG. Within limits (`SAVE_*`). When Achilles owns the clipboard, its own items are copied.
     fn save(&self) -> Saved {
         let a = &self.atoms;
         let owner = self.owner(a.CLIPBOARD);
@@ -1241,7 +1241,7 @@ impl Clip {
     }
 
     /// The mark KDE's clipboard manager (and others) read to keep a copy out of their history:
-    /// Winku's paste-back text and the clipboard it puts back, like the Windows formats.
+    /// Achilles' paste-back text and the clipboard it puts back, like the Windows formats.
     fn private_mark(&self) -> Item {
         Item {
             target: self.atoms.PASSWORD_HINT,
@@ -1341,7 +1341,7 @@ impl Saved {
     }
 }
 
-/// Marks Winku's own clipboard changes until dropped, so the history skips them.
+/// Marks Achilles' own clipboard changes until dropped, so the history skips them.
 struct OwnChanges {
     id: u64,
     private: bool,
@@ -1363,7 +1363,7 @@ impl Drop for OwnChanges {
     }
 }
 
-const NO_CLIPBOARD: &str = "The clipboard isn't available: Winku needs an X11 display.";
+const NO_CLIPBOARD: &str = "The clipboard isn't available: Achilles needs an X11 display.";
 
 /// What is on the clipboard now (the clipboard_read tool). Private content is never read.
 pub fn clipboard_read() -> Result<crate::clipboard::Raw, String> {
@@ -1383,7 +1383,7 @@ pub fn clipboard_read() -> Result<crate::clipboard::Raw, String> {
 }
 
 /// Replaces the clipboard with text (the clipboard_write tool). Unmarked: it is the user's
-/// clipboard now, history included. Winku serves it until another app copies or Winku quits.
+/// clipboard now, history included. Achilles serves it until another app copies or Achilles quits.
 pub fn clipboard_write(text: &str) -> Result<(), String> {
     let clip = clip().ok_or(NO_CLIPBOARD)?;
     if clip.own(clip.text_items(text)) {
@@ -1498,7 +1498,7 @@ pub fn watch_clipboard() {
         return;
     }
     if clip().is_none() {
-        eprintln!("winku: no X11 display, no clipboard history");
+        eprintln!("achilles: no X11 display, no clipboard history");
         return;
     }
     std::thread::spawn(move || {
@@ -1530,14 +1530,14 @@ fn on_clipboard_change() {
 // Fullscreen watching
 
 /// Calls `callback` with whether the active window is fullscreen (`_NET_WM_STATE_FULLSCREEN`,
-/// not Winku's own, not the desktop) whenever the active window changes or changes state. A
+/// not Achilles' own, not the desktop) whenever the active window changes or changes state. A
 /// thread sleeps on X events between changes: no polling.
 pub fn watch_fullscreen(callback: Box<dyn Fn(bool) + Send>) {
     std::thread::Builder::new()
-        .name("winku-fullscreen".into())
+        .name("achilles-fullscreen".into())
         .spawn(move || {
             let Some(()) = fullscreen_loop(&*callback) else {
-                eprintln!("winku: no X11 display, fullscreen apps won't hide the eyes");
+                eprintln!("achilles: no X11 display, fullscreen apps won't hide the eyes");
                 return;
             };
         })

@@ -1,19 +1,23 @@
 # Security
 
-Winku can run commands, read and write files, and see your screen, so security problems matter a lot here.
+Achilles drives Hermes Agent, which can run commands, read and write files, and see your screen, so security problems matter a lot here.
 
 ## Reporting a problem
 
-Please don't open a public issue. Report it privately through [GitHub's private vulnerability reporting](https://github.com/RyderAsKing/Winku/security/advisories/new) instead. Include what an attacker could do, the steps to reproduce it, and the Winku version.
+Please don't open a public issue. Report it privately through [GitHub's private vulnerability reporting](https://github.com/racstan/Achilles/security/advisories/new). Include what an attacker could do, the steps to reproduce it, and the Achilles version (or commit).
 
 You'll get a reply within a week. Once a fix ships, the advisory is published with credit to you, unless you'd rather stay anonymous.
 
 ## Supported versions
 
-Only the latest release gets fixes. Winku updates itself, so most people are on it within a few hours of a release.
+Achilles has no releases yet. Until it does, only the `main` branch gets fixes.
 
 ## In scope
 
-- A web page, file, clipboard entry or other content that gets Winku to run a tool the user didn't ask for, or to get around "Ask before running".
-- API keys leaving Windows Credential Manager, or anything leaving the machine except for the chosen model provider and the chosen search provider (your SearXNG, Brave Search, Tavily, Exa or Serper).
-- An update that installs without a valid signature.
+- Anything in the Achilles app (`app/`) that lets a web page, file, clipboard entry or other content make Hermes Agent act without the user asking, or get around Hermes's approval prompts.
+- Achilles reading or changing a Hermes setup other than its own **Hermes home**.
+- Data leaving the machine through Achilles itself (not through Hermes).
+
+## Out of scope
+
+Problems in Hermes Agent itself: report those to [Nous Research's Hermes Agent](https://github.com/NousResearch/hermes-agent/security).

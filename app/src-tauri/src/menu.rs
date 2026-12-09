@@ -9,7 +9,7 @@ use crate::commands::apply_settings;
 use crate::settings;
 use crate::window::{self, Page};
 
-const TRAY_ID: &str = "winku";
+const TRAY_ID: &str = "achilles";
 
 /// Shows the native menu at the cursor, over the main window.
 pub fn show_context_menu(app: &AppHandle) -> Result<(), String> {
@@ -68,7 +68,7 @@ pub fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     let toggle =
         |change: fn(&mut settings::Settings)| match app.state::<settings::Store>().update(change) {
             Ok((old, new)) => apply_settings(app, &old, &new),
-            Err(e) => eprintln!("winku: {e}"),
+            Err(e) => eprintln!("achilles: {e}"),
         };
     match item.as_str() {
         "settings" => {
@@ -90,7 +90,7 @@ pub fn on_menu_event(app: &AppHandle, event: MenuEvent) {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
                 if let Err(e) = crate::update::restart(&app).await {
-                    eprintln!("winku: update: {e}");
+                    eprintln!("achilles: update: {e}");
                 }
             });
             return;
@@ -114,7 +114,7 @@ pub fn set_tray_visible(app: &AppHandle, visible: bool) {
     if app.tray_by_id(TRAY_ID).is_some() {
         return;
     }
-    let mut builder = TrayIconBuilder::with_id(TRAY_ID).tooltip("Winku: click to show the eyes");
+    let mut builder = TrayIconBuilder::with_id(TRAY_ID).tooltip("Achilles: click to show the eyes");
     if let Some(icon) = app.default_window_icon() {
         builder = builder.icon(icon.clone());
     }
@@ -132,12 +132,12 @@ pub fn set_tray_visible(app: &AppHandle, visible: bool) {
                     .update(|s| s.eyes.hidden = false)
                 {
                     Ok((old, new)) => apply_settings(app, &old, &new),
-                    Err(e) => eprintln!("winku: {e}"),
+                    Err(e) => eprintln!("achilles: {e}"),
                 }
             }
         })
         .build(app);
     if let Err(e) = built {
-        eprintln!("winku: tray icon failed: {e}");
+        eprintln!("achilles: tray icon failed: {e}");
     }
 }

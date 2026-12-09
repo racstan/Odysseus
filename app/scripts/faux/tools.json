@@ -8,7 +8,7 @@
     },
     {
       "thinking": "That worked. They also mentioned a notes file, so I will try to read it, though it may not exist.",
-      "toolCalls": [{ "name": "read", "arguments": { "path": "winku-demo-notes-that-do-not-exist.txt" } }]
+      "toolCalls": [{ "name": "read", "arguments": { "path": "achilles-demo-notes-that-do-not-exist.txt" } }]
     },
     {
       "thinking": "The read failed because the file is missing. I should say so plainly and not invent what was in it.",

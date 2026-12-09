@@ -1,6 +1,6 @@
 // Themes and eye colour (SPEC §4). Pure logic: no DOM, so it is tested directly. The DOM side
 // (setting the variables on <html>) is in appearance.svelte.ts.
-import type { ThinkingLevel } from "../../../../engine/src/protocol.ts";
+import type { ThinkingLevel } from "./protocol.ts";
 import { TINTS } from "./eyes/look.ts";
 
 export const THEME_IDS = ["midnight", "graphite", "snow", "ocean", "rose", "forest"] as const;
@@ -90,7 +90,7 @@ export function themeStyle(id: ThemeId, explicit = false): string {
 		.join(";");
 }
 
-// ── Settings and History: the OS colour scheme, not Winku's theme (SPEC §4) ──
+// ── Settings and History: the OS colour scheme, not Achilles' theme (SPEC §4) ──
 
 /** The light palette of Settings and History, with the same structure as a theme. */
 export const SYSTEM_LIGHT: ThemeSpec = {
@@ -179,7 +179,7 @@ export const SKIN_TONES = [
 ] as const;
 
 /**
- * The face is Winku's own and never follows the theme (the theme styles only the bar, bubbles and
+ * The face is Achilles' own and never follows the theme (the theme styles only the bar, bubbles and
  * windows). Without a skin tone it is today's dark face: Midnight's face colours, on every theme.
  */
 export const DEFAULT_FACE = { hi: "#181B22", lo: "#07080C", edge: "#000000" } as const;

@@ -3,7 +3,7 @@
 	// in the trigger map (docs/EYES.md), and a shake slider that sets the Confusion pressure. Every
 	// button calls the same controller methods the app calls, so what plays here is what plays there.
 	import { onDestroy, untrack } from "svelte";
-	import type { Mood } from "../../../../engine/src/protocol.ts";
+	import type { Mood } from "../lib/protocol.ts";
 	import { EyeController } from "../lib/eyes/controller.svelte.ts";
 	import Dots from "../lib/eyes/Dots.svelte";
 	import Eyes from "../lib/eyes/Eyes.svelte";

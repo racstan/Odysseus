@@ -1,4 +1,4 @@
-//! Runs winku-engine as a child process and bridges its JSON-lines protocol
+//! Runs achilles-engine as a child process and bridges its JSON-lines protocol
 //! (engine/src/protocol.ts) to the webview.
 //!
 //! - Events, `permission` and `visual_show` Requests go to the main window as the `engine` event;
@@ -9,7 +9,7 @@
 //!   worker thread, and so are `clipboard_read` and `clipboard_write` (clipboard.rs).
 //! - `embed` Requests (memory search) are answered by recall/ on a worker thread.
 //! - `task_*` Requests are answered by the scheduler (scheduler.rs), which also sees every
-//!   Event; `activity` follows what goes out and comes in, so it knows when Winku is idle.
+//!   Event; `activity` follows what goes out and comes in, so it knows when Achilles is idle.
 //! - If the engine exits unexpectedly it is restarted with backoff and configured again.
 
 use std::collections::HashMap;
@@ -56,7 +56,7 @@ pub struct Engine {
     next_id: AtomicU64,
     shutting_down: AtomicBool,
     smoke: Smoke,
-    /// WINKU_FAUX_SCRIPT: the scripted model's options (devmode.rs). The app runs normally on it.
+    /// ACHILLES_FAUX_SCRIPT: the scripted model's options (devmode.rs). The app runs normally on it.
     faux: Option<Value>,
     /// Whether a prompt, action or permission ask is open (scheduled runs wait for idle).
     pub activity: crate::scheduler::Activity,
@@ -64,17 +64,17 @@ pub struct Engine {
 
 #[derive(Clone, Copy)]
 struct Smoke {
-    /// WINKU_SMOKE: configure the scripted test model, send one prompt, print engine records.
+    /// ACHILLES_SMOKE: configure the scripted test model, send one prompt, print engine records.
     enabled: bool,
-    /// WINKU_SMOKE_STAY: keep running after the reply (for memory measurement).
+    /// ACHILLES_SMOKE_STAY: keep running after the reply (for memory measurement).
     stay: bool,
 }
 
 impl Smoke {
     fn from_env() -> Self {
         Self {
-            enabled: std::env::var_os("WINKU_SMOKE").is_some(),
-            stay: std::env::var_os("WINKU_SMOKE_STAY").is_some(),
+            enabled: std::env::var_os("ACHILLES_SMOKE").is_some(),
+            stay: std::env::var_os("ACHILLES_SMOKE_STAY").is_some(),
         }
     }
 }
@@ -231,13 +231,13 @@ pub fn configure(app: &AppHandle) -> bool {
             key
         }
         Err(e) => {
-            eprintln!("winku: couldn't read the key: {e}");
+            eprintln!("achilles: couldn't read the key: {e}");
             // Once per run of failures, so a settings change doesn't repeat it.
             if !KEY_READ_REPORTED.swap(true, Ordering::SeqCst) {
                 let _ = app.emit_to(
                     "main",
                     ENGINE_EVENT,
-                    &json!({ "type": "error", "errorKind": "engine", "message": format!("Winku couldn't read your key from the credential store: {e}") }),
+                    &json!({ "type": "error", "errorKind": "engine", "message": format!("Achilles couldn't read your key from the credential store: {e}") }),
                 );
             }
             None
@@ -253,7 +253,7 @@ pub fn configure(app: &AppHandle) -> bool {
         return false;
     };
     if let Err(e) = engine.send(&message) {
-        eprintln!("winku: configure failed: {e}");
+        eprintln!("achilles: configure failed: {e}");
         return false;
     }
     true
@@ -263,7 +263,7 @@ fn smoke_configure(app: &AppHandle) -> Value {
     json!({
         "type": "configure",
         "dataDir": app.state::<settings::Store>().data_dir,
-        "provider": { "kind": "catalog", "id": "winku-faux" },
+        "provider": { "kind": "catalog", "id": "achilles-faux" },
         "main": { "id": "faux-1", "thinking": "off" },
         "askBeforeRunning": false,
         "alwaysAllow": [],
@@ -271,14 +271,14 @@ fn smoke_configure(app: &AppHandle) -> Value {
     })
 }
 
-/// `data_dir` goes in as WINKU_DATA_DIR, so the engine finds its provider extensions before `configure`.
+/// `data_dir` goes in as ACHILLES_DATA_DIR, so the engine finds its provider extensions before `configure`.
 fn spawn_process(
     data_dir: &Path,
 ) -> Result<(ChildStdin, Child, std::process::ChildStdout), String> {
     let path = engine_path()?;
     let mut command = Command::new(&path);
     command
-        .env("WINKU_DATA_DIR", data_dir)
+        .env("ACHILLES_DATA_DIR", data_dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit());
@@ -393,7 +393,7 @@ fn read_loop(app: AppHandle, stdout: std::process::ChildStdout, started: Instant
         let record: Value = match serde_json::from_str(&line) {
             Ok(record) => record,
             Err(_) => {
-                eprintln!("winku: ignoring non-JSON engine output: {line}");
+                eprintln!("achilles: ignoring non-JSON engine output: {line}");
                 continue;
             }
         };
@@ -506,7 +506,7 @@ fn on_exit(app: &AppHandle, started: Instant) {
         return;
     }
     if engine.smoke.enabled {
-        eprintln!("winku: engine exited during the smoke test");
+        eprintln!("achilles: engine exited during the smoke test");
         app.exit(1);
         return;
     }
@@ -526,7 +526,7 @@ fn on_exit(app: &AppHandle, started: Instant) {
             match Engine::start(&app) {
                 Ok(()) => return,
                 Err(e) => {
-                    eprintln!("winku: engine restart failed: {e}");
+                    eprintln!("achilles: engine restart failed: {e}");
                     attempt += 1;
                 }
             }
@@ -552,14 +552,14 @@ fn backoff(attempt: u32) -> Duration {
 
 /// The sidecar sits next to the app executable, both in `tauri dev` and in installed builds.
 fn engine_path() -> Result<PathBuf, String> {
-    if let Some(path) = std::env::var_os("WINKU_ENGINE_BIN") {
+    if let Some(path) = std::env::var_os("ACHILLES_ENGINE_BIN") {
         return Ok(PathBuf::from(path));
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let dir = exe
         .parent()
         .ok_or("app executable has no parent directory")?;
-    Ok(dir.join(format!("winku-engine{}", std::env::consts::EXE_SUFFIX)))
+    Ok(dir.join(format!("achilles-engine{}", std::env::consts::EXE_SUFFIX)))
 }
 
 #[cfg(test)]
@@ -568,7 +568,10 @@ mod tests {
 
     #[test]
     fn slow_calls_wait_longer() {
-        assert_eq!(call_timeout(&json!({ "type": "list_models" })), CALL_TIMEOUT);
+        assert_eq!(
+            call_timeout(&json!({ "type": "list_models" })),
+            CALL_TIMEOUT
+        );
         assert_eq!(call_timeout(&json!({})), CALL_TIMEOUT);
         for kind in ["extension_install", "memory_tidy"] {
             assert_eq!(call_timeout(&json!({ "type": kind })), LONG_CALL_TIMEOUT);

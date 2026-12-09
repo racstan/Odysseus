@@ -232,7 +232,7 @@ struct Run {
     decided: bool,
 }
 
-/// A watch's state while Winku runs (never written to disk).
+/// A watch's state while Achilles runs (never written to disk).
 #[derive(Debug, Default)]
 struct WatchState {
     lines: LineBuffer,
@@ -258,7 +258,7 @@ pub struct Tasks {
 }
 
 impl Tasks {
-    /// Jobs as loaded from the file, after Winku was closed: the restart pass. Late timers end,
+    /// Jobs as loaded from the file, after Achilles was closed: the restart pass. Late timers end,
     /// loops that missed a run run at the first idle moment, watches start again (unless
     /// `hold_watches`, "Ask before running" being on: they stay listed, paused); each gets a
     /// notice.
@@ -273,7 +273,7 @@ impl Tasks {
                     let at = job.next_run_at.unwrap_or(now);
                     if at <= now && now - at > LATE {
                         tasks.effects.notices.push(format!(
-                            "Missed while Winku was closed: \"{}\" was due at {}.",
+                            "Missed while Achilles was closed: \"{}\" was due at {}.",
                             job.name,
                             clock(at)
                         ));
@@ -287,7 +287,7 @@ impl Tasks {
                     let at = job.next_run_at.unwrap_or(now);
                     if at < now {
                         tasks.effects.notices.push(format!(
-                            "Missed while Winku was closed: \"{}\" was due at {}.",
+                            "Missed while Achilles was closed: \"{}\" was due at {}.",
                             job.name,
                             clock(at)
                         ));
@@ -298,7 +298,7 @@ impl Tasks {
                         // Approved while the switch was off: not started unasked. It stays
                         // listed; a restart with the switch off starts it, or Cancel ends it.
                         tasks.effects.notices.push(format!(
-                            "Watch \"{}\" is paused: \"Ask before running\" is on. Turn it off and restart Winku to start it again, or cancel it.",
+                            "Watch \"{}\" is paused: \"Ask before running\" is on. Turn it off and restart Achilles to start it again, or cancel it.",
                             job.name
                         ));
                     } else if !job.expired(now) {
@@ -486,7 +486,7 @@ impl Tasks {
         self.effects.notices.push(notice);
     }
 
-    /// The tick. Ends late timers and finished watches, kills expired watches, and when Winku
+    /// The tick. Ends late timers and finished watches, kills expired watches, and when Achilles
     /// is idle (`idle`) and no run is going, starts the job that has been due longest.
     pub fn poll(&mut self, now: u64, idle: bool) -> Option<Fire> {
         self.housekeeping(now);
@@ -896,7 +896,7 @@ impl LineBuffer {
         self.flush = true;
     }
 
-    /// When the lines became ready to wake Winku, if they are.
+    /// When the lines became ready to wake Achilles, if they are.
     pub fn ready_since(&self, now: u64) -> Option<u64> {
         let (first, last) = (self.first_at?, self.last_at?);
         if self.lines.is_empty() {
@@ -946,7 +946,7 @@ pub fn load(data_dir: &Path) -> Vec<Job> {
         Ok(parsed) => parsed.jobs,
         Err(e) => {
             eprintln!(
-                "winku: {} is invalid ({e}); starting without tasks",
+                "achilles: {} is invalid ({e}); starting without tasks",
                 file.display()
             );
             let _ = fs::rename(&file, data_dir.join(format!("{FILE_NAME}.bad")));
@@ -1411,11 +1411,11 @@ mod tests {
             effects.notices,
             [
                 format!(
-                    "Missed while Winku was closed: \"job 00000003\" was due at {}.",
+                    "Missed while Achilles was closed: \"job 00000003\" was due at {}.",
                     clock(now - 2 * 60 * MINUTE)
                 ),
                 format!(
-                    "Missed while Winku was closed: \"job 00000005\" was due at {}.",
+                    "Missed while Achilles was closed: \"job 00000005\" was due at {}.",
                     clock(now - 30 * MINUTE)
                 ),
                 "Restarted watch \"job 00000006\".".to_string(),
@@ -1450,7 +1450,11 @@ mod tests {
         let effects = tasks.take_effects();
         assert!(effects.start_watches.is_empty());
         assert_eq!(effects.notices.len(), 1);
-        assert!(effects.notices[0].contains("paused"), "{:?}", effects.notices);
+        assert!(
+            effects.notices[0].contains("paused"),
+            "{:?}",
+            effects.notices
+        );
         // Still listed, so it can be cancelled.
         assert_eq!(tasks.jobs().len(), 1);
     }

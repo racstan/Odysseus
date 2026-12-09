@@ -119,8 +119,10 @@ pub fn cap_text(text: String) -> String {
     let total = text.chars().count();
     let mut out = text;
     out.truncate(end);
-    out.push_str(&format!("
-(truncated, {total} characters in all)"));
+    out.push_str(&format!(
+        "
+(truncated, {total} characters in all)"
+    ));
     out
 }
 

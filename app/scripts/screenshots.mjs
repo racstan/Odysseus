@@ -5,7 +5,7 @@
 //   BASE_URL=http://127.0.0.1:5173 bun run screenshots after bar reply
 //
 // Output: app/.screenshots/<label>/<case>-<viewport>.png
-// Winku is a desktop app, so the two sizes are a normal and a high-DPI display, not mobile.
+// Achilles is a desktop app, so the two sizes are a normal and a high-DPI display, not mobile.
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { chromium } from "playwright";
@@ -15,7 +15,7 @@ const label = process.argv[2] || "after";
 const selected = process.argv.slice(3);
 
 const summon = async (page) => {
-	await page.getByRole("button", { name: "Open Winku" }).click();
+	await page.getByRole("button", { name: "Open Achilles" }).click();
 	await page.getByRole("textbox", { name: "Message" }).waitFor();
 };
 /** The Settings window's default size (window.rs). */
@@ -25,14 +25,14 @@ const pick = async (page, name, option) => {
 	await page.getByRole("combobox", { name, exact: true }).click();
 	await page.getByRole("option", { name: option }).click();
 };
-const ui = (page, event) => page.evaluate((e) => window.__winkuMock.ui(e), event);
-const action = (page, slot, selection) => page.evaluate(([s, t]) => window.__winkuMock.action(s, t), [slot, selection]);
-const engine = (page, event) => page.evaluate((e) => window.__winkuMock.engine(e), event);
-const talk = (page, text, ms) => page.evaluate(([t, m]) => window.__winkuMock.talk(t, m), [text, ms]);
+const ui = (page, event) => page.evaluate((e) => window.__achillesMock.ui(e), event);
+const action = (page, slot, selection) => page.evaluate(([s, t]) => window.__achillesMock.action(s, t), [slot, selection]);
+const engine = (page, event) => page.evaluate((e) => window.__achillesMock.engine(e), event);
+const talk = (page, text, ms) => page.evaluate(([t, m]) => window.__achillesMock.talk(t, m), [text, ms]);
 
 const cases = [
-	{ name: "pill", path: "/", ready: "role=button[name='Open Winku']" },
-	{ name: "pill-full-context", path: "/?ctx=0.95&thinking=high", ready: "role=button[name='Open Winku']" },
+	{ name: "pill", path: "/", ready: "role=button[name='Open Achilles']" },
+	{ name: "pill-full-context", path: "/?ctx=0.95&thinking=high", ready: "role=button[name='Open Achilles']" },
 	{ name: "bar", path: "/", ready: "text=23% ctx", prepare: summon },
 	{
 		name: "reply",
@@ -85,7 +85,7 @@ const cases = [
 	{
 		name: "listening",
 		path: "/?voice=1",
-		ready: ".eyes[aria-label='Winku is listening']",
+		ready: ".eyes[aria-label='Achilles is listening']",
 		prepare: (page) => talk(page, "", -1),
 	},
 	{
@@ -97,13 +97,13 @@ const cases = [
 	{
 		name: "spoken-reply",
 		path: "/?voice=1",
-		ready: ".eyes[aria-label='Winku is speaking']",
+		ready: ".eyes[aria-label='Achilles is speaking']",
 		prepare: async (page) => {
-			await page.getByRole("button", { name: "Open Winku" }).waitFor();
+			await page.getByRole("button", { name: "Open Achilles" }).waitFor();
 			await talk(page, "How do I take a screenshot of part of the screen?", 600);
 			await page.getByText("to save or share it.").waitFor();
 			// After reply_end the happy look plays, then text-to-speech takes over.
-			await page.locator(".eyes[aria-label='Winku is speaking']").waitFor();
+			await page.locator(".eyes[aria-label='Achilles is speaking']").waitFor();
 		},
 	},
 	{
@@ -340,7 +340,7 @@ const cases = [
 		path: "/",
 		ready: "role=status[name='Ctrl+Alt keys']",
 		prepare: async (page) => {
-			await page.getByRole("button", { name: "Open Winku" }).waitFor();
+			await page.getByRole("button", { name: "Open Achilles" }).waitFor();
 			await ui(page, { kind: "hotkey_hint", show: true });
 		},
 	},
@@ -349,7 +349,7 @@ const cases = [
 		path: "/?left&low",
 		ready: "role=status[name='Ctrl+Alt keys']",
 		prepare: async (page) => {
-			await page.getByRole("button", { name: "Open Winku" }).waitFor();
+			await page.getByRole("button", { name: "Open Achilles" }).waitFor();
 			await ui(page, { kind: "hotkey_hint", show: true });
 		},
 	},
@@ -391,15 +391,15 @@ const cases = [
 	{
 		name: "pill-tasks",
 		path: "/?tasks=1",
-		ready: "role=button[name='Open Winku']",
+		ready: "role=button[name='Open Achilles']",
 	},
 	{ name: "bar-tasks", path: "/?tasks=1", ready: "text=3 waiting", prepare: summon },
 	{
 		name: "scheduled-run",
 		path: "/?tasks=1",
-		ready: "role=button[name='Open Winku']",
+		ready: "role=button[name='Open Achilles']",
 		prepare: async (page) => {
-			await page.evaluate(() => window.__winkuMock.scheduled("Reply to Eg0"));
+			await page.evaluate(() => window.__achillesMock.scheduled("Reply to Eg0"));
 			await page.waitForTimeout(3500);
 		},
 	},
@@ -410,7 +410,7 @@ const cases = [
 		prepare: async (page) => {
 			await summon(page);
 			await page.keyboard.press("Control+j");
-			await page.getByText("Missed while Winku was closed").waitFor();
+			await page.getByText("Missed while Achilles was closed").waitFor();
 		},
 	},
 	{
@@ -836,7 +836,7 @@ try {
 				const page = await context.newPage();
 				const response = await page.goto(new URL(item.path, baseURL).href, { waitUntil: "domcontentloaded" });
 				if (!response?.ok()) throw new Error(`${item.name}: HTTP ${response?.status() ?? "no response"}`);
-				await page.getByRole("button", { name: "Open Winku" }).or(page.locator("main")).first().waitFor();
+				await page.getByRole("button", { name: "Open Achilles" }).or(page.locator("main")).first().waitFor();
 				if (item.prepare) await item.prepare(page);
 				await page.locator(item.ready).first().waitFor({ state: "visible" });
 				await page.evaluate(() => document.fonts.ready);

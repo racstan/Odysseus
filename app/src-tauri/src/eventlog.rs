@@ -1,4 +1,4 @@
-// WINKU_DEBUG=1: every engine record the shell receives and every command it sends goes, one JSON
+// ACHILLES_DEBUG=1: every engine record the shell receives and every command it sends goes, one JSON
 // line each, to engine-events.jsonl in the data dir (docs/TESTING.md). Off by default: one atomic
 // load per call, nothing else.
 use serde_json::{json, Value};
@@ -26,20 +26,20 @@ fn wanted(value: Option<&str>) -> bool {
     matches!(value, Some(v) if !v.is_empty() && v != "0" && !v.eq_ignore_ascii_case("false"))
 }
 
-/// Starts logging into `data_dir` if WINKU_DEBUG asks for it.
+/// Starts logging into `data_dir` if ACHILLES_DEBUG asks for it.
 pub fn init(data_dir: &Path) {
-    if !wanted(std::env::var("WINKU_DEBUG").ok().as_deref()) {
+    if !wanted(std::env::var("ACHILLES_DEBUG").ok().as_deref()) {
         return;
     }
     let _ = fs::create_dir_all(data_dir);
     let path = data_dir.join(FILE_NAME);
     match open(&path) {
         Ok(log) => {
-            eprintln!("winku: logging engine events to {}", path.display());
+            eprintln!("achilles: logging engine events to {}", path.display());
             *LOG.lock().unwrap_or_else(|e| e.into_inner()) = Some(log);
             ON.store(true, Ordering::Relaxed);
         }
-        Err(e) => eprintln!("winku: can't open {}: {e}", path.display()),
+        Err(e) => eprintln!("achilles: can't open {}: {e}", path.display()),
     }
 }
 
@@ -94,7 +94,7 @@ mod tests {
 
     #[test]
     fn a_full_file_moves_to_dot_one() {
-        let dir = std::env::temp_dir().join(format!("winku-eventlog-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("achilles-eventlog-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join(FILE_NAME);
@@ -103,7 +103,12 @@ mod tests {
         log.bytes = MAX_BYTES;
         write_line(&mut log, "second");
         assert_eq!(fs::read_to_string(&path).unwrap().trim(), "second");
-        assert_eq!(fs::read_to_string(dir.join("engine-events.jsonl.1")).unwrap().trim(), "first");
+        assert_eq!(
+            fs::read_to_string(dir.join("engine-events.jsonl.1"))
+                .unwrap()
+                .trim(),
+            "first"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }

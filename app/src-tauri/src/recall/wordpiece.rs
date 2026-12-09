@@ -238,12 +238,12 @@ mod tests {
     }
 
     /// Ids from Hugging Face's tokenizer for bge-small-en-v1.5 (no special tokens). Needs the
-    /// real vocab: `WINKU_EMBED_E2E=<folder with vocab.txt> cargo test wordpiece -- --ignored`.
+    /// real vocab: `ACHILLES_EMBED_E2E=<folder with vocab.txt> cargo test wordpiece -- --ignored`.
     #[test]
     #[ignore]
     fn matches_hugging_face() {
-        let Some(dir) = std::env::var_os("WINKU_EMBED_E2E") else {
-            eprintln!("WINKU_EMBED_E2E not set; skipping");
+        let Some(dir) = std::env::var_os("ACHILLES_EMBED_E2E") else {
+            eprintln!("ACHILLES_EMBED_E2E not set; skipping");
             return;
         };
         let vocab = std::fs::read_to_string(std::path::Path::new(&dir).join("vocab.txt")).unwrap();
@@ -257,7 +257,7 @@ mod tests {
                 ],
             ),
             (
-                "Rajat's Winku app (v0.1.11) uses `cargo build --release` && bun.",
+                "Rajat's Achilles app (v0.1.11) uses `cargo build --release` && bun.",
                 &[
                     10164, 2102, 1005, 1055, 16837, 2226, 10439, 1006, 1058, 2692, 1012, 1015,
                     1012, 2340, 1007, 3594, 1036, 6636, 3857, 1011, 1011, 2713, 1036, 1004, 1004,

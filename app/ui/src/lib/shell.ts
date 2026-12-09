@@ -9,7 +9,7 @@ import type {
 	Response as EngineResponse,
 	TaskInfo,
 	TaskKind,
-} from "../../../../engine/src/protocol.ts";
+} from "./protocol.ts";
 import type { Settings } from "./settings.ts";
 
 /** Credential Manager accounts: the provider key (default) and one key per hosted search provider. */
@@ -52,7 +52,7 @@ export type UiEvent =
 	| { kind: "menu"; item: MenuItem }
 	/** An update is downloaded (auto) or available (notify): the eyes show a small dot. */
 	| { kind: "update_ready"; version: string }
-	/** "Bring Winku here": the pill starts gliding to the pointer (how far, logical px), or has arrived. */
+	/** "Bring Achilles here": the pill starts gliding to the pointer (how far, logical px), or has arrived. */
 	| { kind: "bring"; phase: "start"; dx: number; dy: number }
 	| { kind: "bring"; phase: "end" }
 	/** The pill moved across the screen: things now grow the other way. */
@@ -74,7 +74,7 @@ export type UiEvent =
 	/** While `gazeFollow(true)`: the pointer moved, logical px from the main window's top-left. */
 	| { kind: "gaze"; x: number; y: number };
 
-/** A picture dropped on Winku, before it is scaled for the model (dropimage.ts). */
+/** A picture dropped on Achilles, before it is scaled for the model (dropimage.ts). */
 export interface DroppedImage {
 	path: string;
 	name: string;

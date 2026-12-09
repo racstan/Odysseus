@@ -14,7 +14,7 @@
 //                  scripted reply with real timing (reasoning, tool steps, streamed text);
 //                  add &noauto to wait for your own first send instead
 //   ?tasks=1       three scheduled tasks, and a scheduled run and a notice in the transcript
-import type { Command, ExtensionInfo, HistoryEntry, MemoryOverview, MemoryPreview, ModelInfo, ProviderInfo, TaskInfo, ThinkingLevel, TranscriptItem } from "../../../../engine/src/protocol.ts";
+import type { Command, ExtensionInfo, HistoryEntry, MemoryOverview, MemoryPreview, ModelInfo, ProviderInfo, TaskInfo, ThinkingLevel, TranscriptItem } from "./protocol.ts";
 import { appearanceOf, customColourOf, eyeColourOf, themeOf } from "./appearance.ts";
 import { defaultSettings } from "./defaults.ts";
 import type { Settings } from "./settings.ts";
@@ -58,7 +58,7 @@ const SAMPLE_TASKS: TaskInfo[] = [
 const TASK_TRANSCRIPT: TranscriptItem[] = [
 	{ kind: "user", id: "su1", text: "Check Eg0's DM in Discord and answer anything new.", images: 0, scheduled: { name: "Reply to Eg0", kind: "loop" }, at: now - 40_000 },
 	{ kind: "assistant", id: "sa1", text: "Nothing new from Eg0 since the last check.", at: now - 38_000 },
-	{ kind: "notice", id: "n1", text: 'Missed while Winku was closed: "Stand-up notes" was due at 09:00.', at: now - 30_000 },
+	{ kind: "notice", id: "n1", text: 'Missed while Achilles was closed: "Stand-up notes" was due at 09:00.', at: now - 30_000 },
 ];
 
 const SAMPLE_HISTORY: HistoryEntry[] = [
@@ -251,7 +251,7 @@ export function createMockShell(): ShellImpl {
 		let tries = 0;
 		const timer = setInterval(() => {
 			if (++tries > 100) return clearInterval(timer);
-			const open = document.querySelector<HTMLElement>('button[aria-label="Open Winku"]');
+			const open = document.querySelector<HTMLElement>('button[aria-label="Open Achilles"]');
 			const box = document.querySelector<HTMLTextAreaElement | HTMLInputElement>('[aria-label="Message"]');
 			if (open && !box) open.click();
 			if (!box) return;
@@ -559,7 +559,7 @@ export function createMockShell(): ShellImpl {
 		? { profile: "", goals: "", recap: "", notes: [], indexed: { notes: 0, embedded: 0 }, lastTidy: null, tidying: false }
 		: {
 				profile: "- Lives in Lisbon, works from home\n- Has a dog called Biscuit who needs a walk at six\n- Writes TypeScript and Rust; prefers Bun\n- Likes short answers with the command first",
-				goals: "- Ship Winku 0.2 with memory by Friday\n- Run a half marathon in March",
+				goals: "- Ship Achilles 0.2 with memory by Friday\n- Run a half marathon in March",
 				recap: "Planned the 0.2 release: memory is the main item, the settings page needs a notes list, screenshots still to do.",
 				notes: [
 					{ id: "n1", topic: "work", title: "Release checklist", date: now - 2 * day, preview: "Bump versions in three places, tag, then let the release workflow sign and upload the installers.", important: true },
@@ -647,7 +647,7 @@ export function createMockShell(): ShellImpl {
 	};
 
 	// Hooks for the screenshot script: fire shell `ui` events or engine events by hand.
-	(window as unknown as { __winkuMock: unknown }).__winkuMock = {
+	(window as unknown as { __achillesMock: unknown }).__achillesMock = {
 		ui: (event: unknown) => emit("ui", event),
 		engine: (event: unknown) => emit("engine", event),
 		action,
@@ -716,7 +716,7 @@ export function createMockShell(): ShellImpl {
 					if (provider !== "searxng" && !searchKeys.has(provider === "brave" ? "search-api-key" : `search-key-${provider}`)) throw new Error("Web search is not set up (no search key)");
 					if (provider === "searxng" && searxngUrl.includes("9999")) throw new Error(`SearXNG at ${searxngUrl} could not be reached. Is it running?`);
 					const hits = [
-						{ title: "Winku, a desktop assistant", url: "https://example.com/winku", snippet: "An open source desktop assistant." },
+						{ title: "Achilles, a desktop assistant", url: "https://example.com/achilles", snippet: "An open source desktop assistant." },
 						{ title: "Open source assistants compared", url: "https://example.org/assistants", snippet: "A look at the field." },
 						{ title: "Getting started with SearXNG", url: "https://docs.searxng.org/", snippet: "Install guide." },
 					];
@@ -827,7 +827,7 @@ export function createMockShell(): ShellImpl {
 					window.onpointermove = args?.on ? (e: PointerEvent) => emit("ui", { kind: "gaze", x: e.clientX, y: e.clientY }) : null;
 					return undefined as T;
 				case "now_line":
-					return { app: "Code.exe", windowTitle: "main.rs - winku" } as T;
+					return { app: "Code.exe", windowTitle: "main.rs - achilles" } as T;
 				case "window_shape":
 					// ?clip cuts the page to the shapes, as Windows' window region does (window.rs
 					// `set_shape`), so anything the real window would cut off is cut off here too.
@@ -851,7 +851,7 @@ export function createMockShell(): ShellImpl {
 
 /** More notes for the memory map: a few topics with a handful each, and links across them. */
 const MAP_NOTES: [topic: string, title: string, preview: string][] = [
-	["work", "Winku 0.2 scope", "Memory first: profile, goals and recap in every prompt, notes recalled by meaning."],
+	["work", "Achilles 0.2 scope", "Memory first: profile, goals and recap in every prompt, notes recalled by meaning."],
 	["work", "Code review on Thursdays", "Reviews the week's PRs on Thursday mornings, before standup."],
 	["work", "Prefers small PRs", "One change per PR, with screenshots for anything visible."],
 	["rust", "Tauri window flags", "Transparent windows on Windows need the shadow turned off or a border shows."],
@@ -932,7 +932,7 @@ function previewMemory(memory: MemoryOverview, text: string, byMeaning: boolean)
 		? `\n\n<recalled_memories>\n${sent.map((n) => `<note id="${n.id}" topic="${n.topic}" date="${new Date(n.date).toISOString().slice(0, 10)}">\n${n.title}\n${n.body}\n</note>`).join("\n")}\n</recalled_memories>`
 		: "";
 	return {
-		block: parts.length ? `<winku_memory>\n${parts.join("\n")}\n</winku_memory>` : "<winku_memory>\n(nothing yet)\n</winku_memory>",
+		block: parts.length ? `<achilles_memory>\n${parts.join("\n")}\n</achilles_memory>` : "<achilles_memory>\n(nothing yet)\n</achilles_memory>",
 		stale: false,
 		recallOn: true,
 		recalled,

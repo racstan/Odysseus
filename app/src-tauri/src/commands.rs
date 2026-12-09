@@ -41,7 +41,7 @@ pub fn apply_settings(app: &AppHandle, old: &Settings, new: &Settings) {
     let _ = app.emit(SETTINGS_CHANGED, new);
 }
 
-/// Registers or removes Winku from launch at login. Release builds only: dev runs never
+/// Registers or removes Achilles from launch at login. Release builds only: dev runs never
 /// register themselves.
 pub fn apply_launch_at_login(app: &AppHandle, enabled: bool) {
     #[cfg(not(debug_assertions))]
@@ -54,7 +54,7 @@ pub fn apply_launch_at_login(app: &AppHandle, enabled: bool) {
             _ => Ok(()),
         };
         if let Err(e) = result {
-            eprintln!("winku: launch at login: {e}");
+            eprintln!("achilles: launch at login: {e}");
         }
     }
     #[cfg(debug_assertions)]
@@ -436,9 +436,13 @@ mod tests {
         let key = || Ok(Some("saved".to_string()));
         let mut m = serde_json::json!({ "type": "list_models", "useSavedKey": true });
         with_saved_key(&mut m, key);
-        assert_eq!(m, serde_json::json!({ "type": "list_models", "apiKey": "saved" }));
+        assert_eq!(
+            m,
+            serde_json::json!({ "type": "list_models", "apiKey": "saved" })
+        );
 
-        let mut typed = serde_json::json!({ "type": "list_models", "useSavedKey": true, "apiKey": "typed" });
+        let mut typed =
+            serde_json::json!({ "type": "list_models", "useSavedKey": true, "apiKey": "typed" });
         with_saved_key(&mut typed, key);
         assert_eq!(typed["apiKey"], "typed");
 

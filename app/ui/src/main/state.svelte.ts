@@ -6,7 +6,7 @@ import type {
 	TaskInfo,
 	ThinkingLevel,
 	TranscriptItem,
-} from "../../../../engine/src/protocol.ts";
+} from "../lib/protocol.ts";
 import { pathsText, toAttachment } from "../lib/dropimage.ts";
 import { EyeController } from "../lib/eyes/controller.svelte.ts";
 import { defaultMotion } from "../lib/eyes/motion.ts";
@@ -32,7 +32,7 @@ import {
 } from "../lib/shell.ts";
 import { shouldSpeak, speakable } from "../lib/speech.ts";
 import type { Layout } from "../lib/shell.ts";
-import { isWebLink, type KeyPress, placeVisual, replaceInTranscript, type ReplyVisual, type VisualHandlers, winkuKey } from "./visuals.ts";
+import { isWebLink, type KeyPress, placeVisual, replaceInTranscript, type ReplyVisual, type VisualHandlers, achillesKey } from "./visuals.ts";
 import { AUTO_FOLD_MS, bubbleLinger, collapseAfter, DEFAULT_LAYOUT, mayCollapse, type Dims, type Drawn, dimsFor, STRIP, shapesFor, sideFor, stageSize, stripFor } from "./stage.ts";
 import { addReasoning, foldReasoning, type ReasoningState } from "./reasoning.ts";
 
@@ -158,7 +158,7 @@ export class MainState {
 	/** The message, typed or being heard, has reached the meter and thinking level: they float off
 	 * the bar to give it the room. */
 	crowded = $state(false);
-	/** Winku is gliding to the pointer ("Bring Winku here"), and which way it is going. */
+	/** Achilles is gliding to the pointer ("Bring Achilles here"), and which way it is going. */
 	travelling: { dx: number; dy: number } | null = $state(null);
 	/** It has just arrived: the eyes settle with a wobble. */
 	arrived = $state(false);
@@ -256,7 +256,7 @@ export class MainState {
 		this.focusTick += 1;
 	}
 
-	/** Files landed on Winku: the first picture is attached, every other path goes in the message. */
+	/** Files landed on Achilles: the first picture is attached, every other path goes in the message. */
 	async #onDrop(image: DroppedImage | null, paths: string[]) {
 		const rest = [...paths];
 		if (image) {
@@ -495,10 +495,10 @@ export class MainState {
 		await shell.respond({ type: "response", id: visual.requestId, ok: true, data: { height, errors } }).catch(() => {});
 	}
 
-	/** Winku's keys, pressed in the bar or in a visual's frame: true if the key was Winku's. */
+	/** Achilles' keys, pressed in the bar or in a visual's frame: true if the key was Achilles'. */
 	key(press: KeyPress): boolean {
 		this.nudge();
-		const action = winkuKey(press);
+		const action = achillesKey(press);
 		if (action === "escape") void this.escape();
 		else if (action === "transcript") void this.toggleTranscript();
 		return action !== null;
@@ -521,7 +521,7 @@ export class MainState {
 		await shell.openVisual(visual.id).catch(() => this.showToast("Couldn't open the visual"));
 	}
 
-	/** The bar is open and Winku lost focus to a click elsewhere: a bubble holding a visual goes. */
+	/** The bar is open and Achilles lost focus to a click elsewhere: a bubble holding a visual goes. */
 	async focusLost() {
 		if (this.mode === "pill" || !this.holdsVisual) return;
 		await this.hide();

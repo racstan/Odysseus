@@ -1,5 +1,5 @@
 /* What every visual page starts with (SPEC §3). Inserted first in <head>, so the page's own
-   styles win. Winku's palette and fonts as variables, a bare base, and the house style. */
+   styles win. Achilles' palette and fonts as variables, a bare base, and the house style. */
 :root{
 --text:#f4f1ea;--muted:#aaaeb9;--faint:#979daa;--accent:#5ef6f0;--hot:#ffd56a;--error:#ff8b82;
 --line:rgb(255 255 255/.1);--line-strong:rgb(255 255 255/.22);--panel:#0c0e13;--panel-raised:#151820;
@@ -16,7 +16,7 @@ h1,h2,h3{text-wrap:balance}p{text-wrap:pretty}
 a{color:var(--accent)}
 code,pre{font-family:var(--mono)}
 
-/* House style: charts and diagrams are dot matrices in Winku's palette, like the dot field behind
+/* House style: charts and diagrams are dot matrices in Achilles' palette, like the dot field behind
    the eyes. Dots are 8px apart, 4.6px across. Only lit dots exist: no faint unlit ones.
    A bar chart in plain HTML:
    <figure class="w-chart"><figcaption>Title</figcaption><div class="w-bars">

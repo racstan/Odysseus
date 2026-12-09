@@ -40,7 +40,7 @@ for (const size of ["small", "large"]) {
 	for (const hair of STYLES) {
 		for (const side of ["right", "left"]) {
 			await page.goto(`${baseURL}/?clip&size=${size}&hair=${hair}${side === "left" ? "&left" : ""}${hex ? `&hairhex=${hex}` : ""}`);
-			await page.getByRole("button", { name: "Open Winku" }).waitFor();
+			await page.getByRole("button", { name: "Open Achilles" }).waitFor();
 			await page.waitForTimeout(400);
 			// The whole window: the stage plus its room past the pill's outer side.
 			const box = await page.locator(".stage").evaluate((el) => {

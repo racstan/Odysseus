@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Winku",
+  "productName": "Achilles",
   "version": "1.0.0",
-  "identifier": "app.winku",
+  "identifier": "com.racstan.achilles",
   "build": {
     "frontendDist": "../ui/dist",
     "devUrl": "http://localhost:5173",
@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Winku",
+        "title": "Achilles",
         "url": "index.html",
         "width": 140,
         "height": 84,
@@ -30,7 +30,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-src winku-visual: http://winku-visual.localhost"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-src achilles-visual: http://achilles-visual.localhost"
     }
   },
   "bundle": {
@@ -38,25 +38,18 @@
     "targets": [
       "nsis"
     ],
-    "externalBin": [
-      "binaries/winku-engine",
-      "binaries/agent-desktop"
-    ],
-    "resources": {
-      "licenses/agent-desktop.txt": "licenses/agent-desktop.txt"
-    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/icon.ico",
       "icons/icon.png"
     ],
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": false
   },
   "plugins": {
     "updater": {
       "endpoints": [
-        "https://github.com/RyderAsKing/Winku/releases/latest/download/latest.json"
+        "https://github.com/racstan/Achilles/releases/latest/download/latest.json"
       ],
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDRENjJBQjgwN0ZCOTFGQzQKUldURUg3bC9nS3RpVFd5Y0JWN3JtUlY5dGl6ODg1R2Z2L3dtOGpKOWg3eHdDWjZkaE1kM0k2RGQK",
       "windows": {

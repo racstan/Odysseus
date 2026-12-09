@@ -1,8 +1,8 @@
 # Starts the release build in smoke mode, lets it settle, and reports idle memory for the
-# whole process tree: winku.exe, winku-engine.exe and the WebView2 processes it spawned.
+# whole process tree: achilles.exe, achilles-engine.exe and the WebView2 processes it spawned.
 # Then samples CPU time over a quiet window with the resting pill showing (SPEC §4: close to 0%).
 param(
-  [string]$Exe = "$PSScriptRoot\..\src-tauri\target\release\winku.exe",
+  [string]$Exe = "$PSScriptRoot\..\src-tauri\target\release\achilles.exe",
   [int]$SettleSeconds = 20,
   [int]$BudgetMB = 150,
   [int]$CpuSampleSeconds = 20,
@@ -10,9 +10,9 @@ param(
 )
 $ErrorActionPreference = "Stop"
 
-$env:WINKU_SMOKE = "1"
-$env:WINKU_SMOKE_STAY = "1"
-$out = Join-Path $env:RUNNER_TEMP "winku-smoke.out"
+$env:ACHILLES_SMOKE = "1"
+$env:ACHILLES_SMOKE_STAY = "1"
+$out = Join-Path $env:RUNNER_TEMP "achilles-smoke.out"
 $app = Start-Process -FilePath $Exe -PassThru -RedirectStandardOutput $out
 Start-Sleep -Seconds $SettleSeconds
 

@@ -4,8 +4,8 @@
 <dict>
   <!-- macOS only: Tauri merges this into the app bundle's Info.plist. -->
   <key>NSMicrophoneUsageDescription</key>
-  <string>Winku listens while you hold the talk key, to turn what you say into text on this Mac.</string>
-  <!-- No Dock icon or app menu: Winku lives as the eyes and a menu bar icon. -->
+  <string>Achilles listens while you hold the talk key, to turn what you say into text on this Mac.</string>
+  <!-- No Dock icon or app menu: Achilles lives as the eyes and a menu bar icon. -->
   <key>LSUIElement</key>
   <true/>
 </dict>

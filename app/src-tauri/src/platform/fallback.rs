@@ -46,7 +46,7 @@ pub fn paste_text(_text: &str) -> Result<(), String> {
     Err("pasting is only supported on Windows".into())
 }
 
-/// True for windows that belong to Winku itself.
+/// True for windows that belong to Achilles itself.
 pub fn is_own_window(_window: WindowHandle) -> bool {
     false
 }

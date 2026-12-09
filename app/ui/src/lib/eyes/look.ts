@@ -1,5 +1,5 @@
 // What the eyes look like in each state. Design reference: docs/research/eyes-prototype.js.
-import type { Mood, ThinkingLevel } from "../../../../../engine/src/protocol.ts";
+import type { Mood, ThinkingLevel } from "../protocol.ts";
 import { SPIN_AT, STEAM_AT, UNEVEN_AT } from "./pressure.ts";
 
 export type EyeState =
@@ -112,7 +112,7 @@ const STATE_COLOURS: Partial<Record<EyeState, string>> = {
 	error: "#FF8B82",
 	cleared: "#E7FFFB",
 	drawing: "#C8F27A",
-	// Only what Winku is doing has a signal colour. Every feeling, micro-face and shake stage keeps
+	// Only what Achilles is doing has a signal colour. Every feeling, micro-face and shake stage keeps
 	// the resting tint (the eye colour chosen in Settings), so a chosen colour stays the face's colour.
 };
 

@@ -108,7 +108,7 @@ pub struct Hotkeys {
     pub screenshot: String,
     pub clear: String,
     pub cycle_thinking: String,
-    /// "Bring Winku here". Missing from files saved before 0.1.6; the struct default fills it in.
+    /// "Bring Achilles here". Missing from files saved before 0.1.6; the struct default fills it in.
     pub bring: String,
     #[serde(flatten)]
     pub extra: Extra,
@@ -771,7 +771,10 @@ pub fn load(data_dir: &Path) -> Settings {
             settings
         }
         Err(e) => {
-            eprintln!("winku: {} is invalid ({e}); using defaults", file.display());
+            eprintln!(
+                "achilles: {} is invalid ({e}); using defaults",
+                file.display()
+            );
             let _ = fs::rename(&file, data_dir.join(format!("{FILE_NAME}.bad")));
             Settings::default()
         }

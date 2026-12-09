@@ -339,7 +339,7 @@ pub fn register_all(app: &AppHandle, settings: &Settings) {
     let status = Status { failed };
     for failure in &status.failed {
         eprintln!(
-            "winku: hotkey {} ({}) not registered: {}",
+            "achilles: hotkey {} ({}) not registered: {}",
             failure.name, failure.binding, failure.error
         );
     }
@@ -482,7 +482,7 @@ fn summon(app: &AppHandle, pressed: bool) {
             let window = crate::platform::foreground_window();
             let note = crate::capture::begin_hotkey_note(app, window);
             let Some(note) = note else {
-                // Winku itself is in front: no outside selection to bring.
+                // Achilles itself is in front: no outside selection to bring.
                 let kind = if open { "hide" } else { "summon" };
                 emit_ui(app, json!({ "kind": kind }));
                 return;
@@ -501,7 +501,7 @@ fn summon(app: &AppHandle, pressed: bool) {
         }
         SummonRelease::EndTalk => {
             // Over the resting pill the app keeps focus: its selection goes on the now line
-            // the spoken message carries. With the bar open, it is Winku's (nothing noted).
+            // the spoken message carries. With the bar open, it is Achilles' (nothing noted).
             let window = crate::platform::foreground_window();
             let note = crate::capture::begin_hotkey_note(app, window);
             crate::voice::hold_end(app);

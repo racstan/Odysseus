@@ -1,7 +1,7 @@
 <script lang="ts">
 	// History (SPEC §8): read and search archived threads and actions; restore one as current, or
 	// delete one (a thread's visuals go with it).
-	import type { HistoryEntry, TranscriptItem } from "../../../../engine/src/protocol.ts";
+	import type { HistoryEntry, TranscriptItem } from "../lib/protocol.ts";
 	import "../lib/theme.css";
 	import { followSystemScheme } from "../lib/appearance.svelte.ts";
 	import { onEngine, shell } from "../lib/shell.ts";
@@ -93,7 +93,7 @@
 		return () => clearTimeout(timer);
 	});
 
-	// The page follows the OS light or dark scheme, live, not Winku's theme (SPEC §4).
+	// The page follows the OS light or dark scheme, live, not Achilles' theme (SPEC §4).
 	$effect(() => followSystemScheme());
 
 	$effect(() => {

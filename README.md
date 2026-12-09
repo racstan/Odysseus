@@ -1,77 +1,64 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-light.svg">
-    <img src="docs/brand/lockup-dark.svg" alt="Winku" width="360">
-  </picture>
-</p>
+# Achilles
 
-<p align="center">A desktop assistant that lives as a pair of eyes at the edge of your screen.</p>
+A desktop assistant that lives as a pair of eyes at the edge of your screen, powered by [Hermes Agent](https://github.com/NousResearch/hermes-agent).
 
-<p align="center">
-  <a href="https://github.com/RyderAsKing/Winku/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/RyderAsKing/Winku?color=5EF6F0&labelColor=0C0E13"></a>
-  <img alt="Windows 10 and 11, Linux, macOS" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20%7C%20Linux%20%7C%20macOS-5EF6F0?labelColor=0C0E13">
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/RyderAsKing/Winku?color=5EF6F0&labelColor=0C0E13"></a>
-  <a href="https://github.com/RyderAsKing/Winku/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/RyderAsKing/Winku/actions/workflows/ci.yml/badge.svg"></a>
-</p>
-
-Press a key to type, or hold it to talk. Winku answers in text or out loud. It can look at the window you're using, run things for you, and rewrite selected text in place. It keeps one conversation going until you clear it.
-
-There is no account and no telemetry. Winku talks only to the model provider you choose and the web search you choose: your own SearXNG (on this PC or your network), or, if you add a key, Brave Search, Tavily, Exa or Serper.
+Press a key to type, or hold it to talk. Achilles opens a bar, sends what you say to Hermes Agent, and shows the reply in a bubble under the eyes. Everything behind the eyes (models, tools, memory, skills, add-ons, settings) is Hermes Agent's own; Achilles is the desktop face on top of it.
 
 > [!NOTE]
-> Winku is early: version 0.x, the Windows installer isn't code-signed yet, and the Mac app is unsigned and hasn't been tried on a real Mac. Expect rough edges, and please [report them](https://github.com/RyderAsKing/Winku/issues/new/choose).
+> **Status: early.** Achilles started from Winku's desktop app and is being moved onto Hermes Agent. Right now the app builds and opens, but it is not yet connected to Hermes, so it can't answer. There are no releases yet.
 
-## Install
+## What you need
 
-Windows 10 and 11, Linux (x86_64), and macOS 13 Ventura or newer (an unsigned preview).
+- Windows 10 or 11 (Windows is the first platform; Linux and macOS code is inherited but untested).
+- [Hermes Agent](https://github.com/NousResearch/hermes-agent) installed. Achilles keeps its own **Hermes home** (`%APPDATA%\achilles\hermes`), apart from any Hermes setup you already use.
 
-**Windows**
+## Build from source
 
-1. Download `Winku_<version>_x64-setup.exe` from the [latest release](https://github.com/RyderAsKing/Winku/releases/latest).
-2. Run it. Because the installer isn't signed, Windows SmartScreen may say it "protected your PC". Choose **More info**, then **Run anyway**.
-3. The eyes appear at the edge of the screen. Press `Ctrl+Alt+Space` and connect a model: pick a provider, paste an API key, choose a model and press Test.
+See [CONTRIBUTING.md](CONTRIBUTING.md#build-from-source).
 
-**Linux**
+## How it is put together
 
-1. From the [latest release](https://github.com/RyderAsKing/Winku/releases/latest), download the `.deb` (Debian, Ubuntu, Mint), the `.rpm` (Fedora, openSUSE) or the `.AppImage` (any distribution with glibc 2.35 or newer).
-2. Install the package, or make the AppImage executable (`chmod +x Winku_*.AppImage`) and run it.
-3. Press `Ctrl+Alt+Space` and connect a model, as on Windows.
+- `app/ui`: the Svelte UI (eyes, bar, bubble, transcript, settings).
+- `app/src-tauri`: the Tauri/Rust shell (windows, hotkeys, tray, screen and clipboard access).
+- Hermes Agent is the whole backend. Achilles adds nothing of its own on the backend side; see [ADR 0001](docs/adr/0001-hermes-is-the-whole-backend.md).
 
-Winku on Linux works best in an **X11 session**. On Wayland (the default on GNOME and KDE Plasma) it runs through XWayland and can only see apps that do too. With a native Wayland app in front it can't read the selection, paste back or take a screenshot, and on GNOME the hotkeys don't fire. [Using Winku](docs/USING.md#linux) has the details.
-
-**macOS (unsigned preview)**
-
-The Mac app isn't signed with an Apple Developer ID or notarized ([why](docs/adr/0005-macos-unsigned-build.md)), and nobody has tried it on a real Mac yet, so treat it as a preview and tell us what breaks.
-
-1. From the [latest release](https://github.com/RyderAsKing/Winku/releases/latest), download `Winku_<version>_aarch64.dmg` for Apple Silicon (M1 and newer) or `Winku_<version>_x64.dmg` for an Intel Mac.
-2. Open it and drag Winku to Applications.
-3. macOS blocks unsigned apps it downloaded, often saying Winku "is damaged". To let it run, open Terminal and run:
-
-   ```sh
-   xattr -dr com.apple.quarantine /Applications/Winku.app
-   ```
-
-   Or open Winku once, then choose **Open Anyway** in System Settings > Privacy & Security.
-4. Open Winku and allow **Accessibility** when macOS asks (System Settings > Privacy & Security > Accessibility). Press `Ctrl+Option+Space` and connect a model.
-
-You can also build the app yourself from this repository ([Build from source](CONTRIBUTING.md#build-from-source)). On a Mac, `Alt` in Winku's keys is Option and `Super` is Cmd. [Using Winku](docs/USING.md#macos) has the rest, including the other permissions.
-
-## Use it
-
-- Tap `Ctrl+Alt+Space` to open the bar, or hold it to talk.
-- Select text anywhere and press `Ctrl+Alt+1` to rewrite it in place.
-- Press `Esc` to stop, and again to hide the bar.
-
-The rest is in the docs:
-
-- [Using Winku](docs/USING.md): every key, actions, tools, voice, memory and updates
-- [The eyes](docs/EYES.md): what each look means
-- [Your data](docs/PRIVACY.md): what stays on your computer and what goes to your model provider
+[GLOSSARY.md](GLOSSARY.md) has the words the docs and code use.
 
 ## Contributing
 
-Bug reports and ideas are welcome in [Issues](https://github.com/RyderAsKing/Winku/issues/new/choose). For a pull request, open an issue first so we can agree on the change. [CONTRIBUTING.md](CONTRIBUTING.md) covers building from source and the tests. Security problems go through [SECURITY.md](SECURITY.md).
+Bug reports and ideas are welcome in [Issues](https://github.com/racstan/Achilles/issues/new/choose). For a pull request, open an issue first so we can agree on the change. [CONTRIBUTING.md](CONTRIBUTING.md) covers building and the tests. Security problems go through [SECURITY.md](SECURITY.md).
 
 ## License
 
-[MIT](LICENSE). Winku bundles [agent-desktop](https://github.com/vercel-labs/agent-desktop) (Apache-2.0); its licence is installed alongside the app. The wordmark is set in [Nunito](https://github.com/googlefonts/nunito) (SIL Open Font License).
+[PolyForm Noncommercial 1.0.0](LICENSE): free for any noncommercial use.
+
+Achilles started from the desktop app of [Winku](https://github.com/RyderAsKing/Winku). That code was released under the MIT License, whose notice it keeps:
+
+<details>
+<summary>MIT License (code that came from Winku)</summary>
+
+```
+MIT License
+
+Copyright (c) 2026 Rajat Asthana
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+</details>

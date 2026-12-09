@@ -1,6 +1,6 @@
 //! Visuals (SPEC §3): pages the assistant draws into a reply. The engine saves each one as
-//! `visuals\<id>.html` in the data folder; this serves them from Winku's own URL scheme,
-//! `winku-visual` (`http://winku-visual.localhost/<id>.html` on Windows), with a CSP of their own
+//! `visuals\<id>.html` in the data folder; this serves them from Achilles' own URL scheme,
+//! `achilles-visual` (`http://achilles-visual.localhost/<id>.html` on Windows), with a CSP of their own
 //! (docs/adr/0001-visuals-load-from-the-web.md). The main window shows them in sandboxed frames
 //! (`allow-scripts` only, so an opaque origin): the page can't reach the app, the disk, the engine
 //! or the thread. The only way out is `postMessage` to the frame's parent, which the bridge uses
@@ -11,7 +11,7 @@ use std::path::Path;
 
 use tauri::http::{header, Request, Response, StatusCode};
 
-pub const SCHEME: &str = "winku-visual";
+pub const SCHEME: &str = "achilles-visual";
 
 /// A visual's own policy: inline and remote (https) scripts, styles, pictures and fonts, and
 /// nothing else. No fetch, no forms, no nested frames, no navigation away.
@@ -23,7 +23,7 @@ pub const CSP: &str = "default-src 'none'; \
      media-src https: data: blob:; \
      connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'";
 
-/// Winku's palette and fonts as CSS variables, a bare base (no background, a small margin for focus
+/// Achilles' palette and fonts as CSS variables, a bare base (no background, a small margin for focus
 /// rings) and the house style for charts. Inserted ahead of the page's own styles.
 pub const STYLE: &str = include_str!("visual-style.css");
 
@@ -47,17 +47,17 @@ pub fn visual_id(path: &str) -> Option<&str> {
 pub fn with_bridge(page: &str) -> String {
     insert_first(
         page,
-        &format!("<style id=\"winku-style\">{STYLE}</style>{BRIDGE}"),
+        &format!("<style id=\"achilles-style\">{STYLE}</style>{BRIDGE}"),
     )
 }
 
 /// The page for "Open in browser": the visual policy as a `<meta>` (no response header there),
-/// then Winku's style, first in the page. No bridge: nothing is listening.
+/// then Achilles' style, first in the page. No bridge: nothing is listening.
 pub fn browser_page(page: &str) -> String {
     insert_first(
         page,
         &format!(
-            "<meta http-equiv=\"Content-Security-Policy\" content=\"{CSP}\"><style id=\"winku-style\">{STYLE}</style>"
+            "<meta http-equiv=\"Content-Security-Policy\" content=\"{CSP}\"><style id=\"achilles-style\">{STYLE}</style>"
         ),
     )
 }
@@ -65,7 +65,7 @@ pub fn browser_page(page: &str) -> String {
 /// This run's folder for "Open in browser" copies: per run, so a copy never outlives the run
 /// that made it and the path isn't one fixed, guessable name.
 pub fn browser_dir() -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("winku-visuals-{}", std::process::id()))
+    std::env::temp_dir().join(format!("achilles-visuals-{}", std::process::id()))
 }
 
 /// Deletes this run's browser copies (at quit). A browser that still has one open keeps its
@@ -119,7 +119,7 @@ pub fn saved_file(data_dir: &Path, id: &str) -> Option<std::path::PathBuf> {
     file.is_file().then_some(file)
 }
 
-/// Answers a `winku-visual` request from `data_dir\visuals`.
+/// Answers a `achilles-visual` request from `data_dir\visuals`.
 pub fn serve(data_dir: &Path, request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
     let plain = |status: StatusCode, text: &'static str| {
         Response::builder()
@@ -154,12 +154,12 @@ mod tests {
     use super::*;
 
     fn inserted() -> String {
-        format!("<style id=\"winku-style\">{STYLE}</style>{BRIDGE}")
+        format!("<style id=\"achilles-style\">{STYLE}</style>{BRIDGE}")
     }
 
     #[test]
     fn open_in_browser_opens_a_copy_under_the_visual_policy() {
-        let dir = std::env::temp_dir().join(format!("winku-visual-copy-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("achilles-visual-copy-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("visuals")).unwrap();
         let page = "<!doctype html><html><head><title>t</title></head><body><script>x()</script></body></html>";
         std::fs::write(dir.join("visuals").join("00000000000000ee.html"), page).unwrap();
@@ -169,9 +169,11 @@ mod tests {
         let text = std::fs::read_to_string(&copy).unwrap();
         let meta = format!("<meta http-equiv=\"Content-Security-Policy\" content=\"{CSP}\">");
         assert!(text.starts_with(&format!(
-            "<!doctype html><html><head>{meta}<style id=\"winku-style\">{STYLE}</style><title>"
+            "<!doctype html><html><head>{meta}<style id=\"achilles-style\">{STYLE}</style><title>"
         )));
-        assert!(!text.contains("winku: \"visual\"") && !text.contains(include_str!("bridge.js")));
+        assert!(
+            !text.contains("achilles: \"visual\"") && !text.contains(include_str!("bridge.js"))
+        );
         assert!(text.ends_with("<script>x()</script></body></html>"));
         // The saved file stays as written.
         assert_eq!(
@@ -185,7 +187,7 @@ mod tests {
 
     #[test]
     fn open_in_browser_finds_only_saved_visuals() {
-        let dir = std::env::temp_dir().join(format!("winku-visual-file-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("achilles-visual-file-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("visuals")).unwrap();
         std::fs::write(
             dir.join("visuals").join("00000000000000cc.html"),
@@ -248,11 +250,17 @@ mod tests {
 
     #[test]
     fn browser_copies_live_in_a_per_run_folder_that_can_be_removed() {
-        let data = std::env::temp_dir().join(format!("winku-bc-data-{}", std::process::id()));
+        let data = std::env::temp_dir().join(format!("achilles-bc-data-{}", std::process::id()));
         std::fs::create_dir_all(data.join("visuals")).unwrap();
-        std::fs::write(data.join("visuals").join("00000000000000bb.html"), "<p>x</p>").unwrap();
+        std::fs::write(
+            data.join("visuals").join("00000000000000bb.html"),
+            "<p>x</p>",
+        )
+        .unwrap();
         let out = browser_dir().join("sub");
-        assert!(browser_dir().to_string_lossy().ends_with(&format!("winku-visuals-{}", std::process::id())));
+        assert!(browser_dir()
+            .to_string_lossy()
+            .ends_with(&format!("achilles-visuals-{}", std::process::id())));
         let copy = browser_copy(&data, "00000000000000bb", &out).unwrap();
         assert!(copy.exists());
         remove_browser_dir();
@@ -262,7 +270,7 @@ mod tests {
 
     #[test]
     fn serves_the_saved_page_with_its_own_policy() {
-        let dir = std::env::temp_dir().join(format!("winku-serve-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("achilles-serve-test-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("visuals")).unwrap();
         std::fs::write(
             dir.join("visuals").join("00000000000000aa.html"),
@@ -272,7 +280,7 @@ mod tests {
         let ins = inserted();
         let get = |uri: &str| serve(&dir, &Request::get(uri).body(Vec::new()).unwrap());
 
-        let ok = get("http://winku-visual.localhost/00000000000000aa.html");
+        let ok = get("http://achilles-visual.localhost/00000000000000aa.html");
         assert_eq!(ok.status(), StatusCode::OK);
         assert_eq!(ok.headers()["Content-Security-Policy"], CSP);
         assert_eq!(
@@ -280,11 +288,11 @@ mod tests {
             format!("{ins}<p>chart</p>")
         );
         assert_eq!(
-            get("winku-visual://localhost/00000000000000bb.html").status(),
+            get("achilles-visual://localhost/00000000000000bb.html").status(),
             StatusCode::NOT_FOUND
         );
         assert_eq!(
-            get("winku-visual://localhost/settings.json").status(),
+            get("achilles-visual://localhost/settings.json").status(),
             StatusCode::NOT_FOUND
         );
         std::fs::remove_dir_all(&dir).unwrap();
@@ -296,7 +304,7 @@ mod style_tests {
     use super::*;
 
     #[test]
-    fn pages_start_with_winkus_palette_and_a_bare_base() {
+    fn pages_start_with_achilless_palette_and_a_bare_base() {
         for var in [
             "--text:",
             "--muted:",
@@ -315,8 +323,8 @@ mod style_tests {
         // Styles come before the page's own, and before the bridge's first measurement.
         let page = with_bridge("<head><style>p{color:red}</style></head>");
         let at = |needle: &str| page.find(needle).unwrap();
-        assert!(at("winku-style") < at("p{color:red}"));
-        assert!(at("winku-style") < at(BRIDGE));
+        assert!(at("achilles-style") < at("p{color:red}"));
+        assert!(at("achilles-style") < at(BRIDGE));
     }
 
     #[test]

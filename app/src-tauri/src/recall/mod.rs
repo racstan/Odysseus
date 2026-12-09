@@ -96,7 +96,7 @@ fn load(dir: &std::path::Path) -> Result<Embedder, String> {
         unreachable!("MODEL is an embedder");
     };
     Embedder::load(&dir.join(model), &dir.join(vocab)).map_err(|e| {
-        eprintln!("winku: memory search model: {e}");
+        eprintln!("achilles: memory search model: {e}");
         format!(
             "{} couldn't be loaded; try removing and downloading it again",
             MODEL.name
@@ -193,7 +193,7 @@ pub fn warm(app: &AppHandle) {
     }
     let thread_app = app.clone();
     let spawned = std::thread::Builder::new()
-        .name("winku-recall-warm".into())
+        .name("achilles-recall-warm".into())
         .spawn(move || {
             let app = thread_app;
             let recall = app.state::<Recall>();
@@ -224,7 +224,7 @@ pub fn unload(app: &AppHandle) {
     let app = app.clone();
     // The slot may be busy with a run; don't hold up the caller for it.
     let _ = std::thread::Builder::new()
-        .name("winku-recall-unload".into())
+        .name("achilles-recall-unload".into())
         .spawn(move || lock(&app.state::<Recall>().slot).unload(MODEL.id));
 }
 
@@ -285,11 +285,11 @@ pub fn ensure_download(app: &AppHandle) {
     }
     let thread_app = app.clone();
     let spawned = std::thread::Builder::new()
-        .name("winku-download".into())
+        .name("achilles-download".into())
         .spawn(move || {
             let app = thread_app;
             if let Err(e) = std::fs::create_dir_all(&dir) {
-                eprintln!("winku: creating {}: {e}", dir.display());
+                eprintln!("achilles: creating {}: {e}", dir.display());
             }
             progress(&app, 0.0);
             let result =
@@ -297,7 +297,7 @@ pub fn ensure_download(app: &AppHandle) {
             match result {
                 Ok(()) => progress(&app, 1.0),
                 Err(e) => {
-                    eprintln!("winku: {}", e.message(&MODEL));
+                    eprintln!("achilles: {}", e.message(&MODEL));
                     progress(&app, -1.0);
                 }
             }
@@ -305,7 +305,7 @@ pub fn ensure_download(app: &AppHandle) {
         });
     if let Err(e) = spawned {
         recall.downloads.finish(MODEL.id);
-        eprintln!("winku: couldn't start the memory search download: {e}");
+        eprintln!("achilles: couldn't start the memory search download: {e}");
     }
 }
 
@@ -320,7 +320,7 @@ fn ensure_janitor(app: &AppHandle) {
     }
     let app = app.clone();
     let spawned = std::thread::Builder::new()
-        .name("winku-recall-idle".into())
+        .name("achilles-recall-idle".into())
         .spawn(move || {
             let recall = app.state::<Recall>();
             loop {
@@ -347,7 +347,7 @@ impl Recall {
         match self.slot.try_lock() {
             Ok(mut slot) => {
                 if slot.unload_if_idle(now) {
-                    eprintln!("winku: memory search model unloaded after idling");
+                    eprintln!("achilles: memory search model unloaded after idling");
                 }
                 slot.is_loaded()
             }
@@ -449,15 +449,15 @@ mod e2e {
     }
 
     /// The real model, so not part of `cargo test`. Run with
-    /// `WINKU_EMBED_E2E=/some/dir cargo test --release recall::e2e -- --ignored --nocapture`,
+    /// `ACHILLES_EMBED_E2E=/some/dir cargo test --release recall::e2e -- --ignored --nocapture`,
     /// where the folder holds model.onnx (bge-small-en-v1.5's onnx/model_quantized.onnx) and
-    /// vocab.txt. Loads a sherpa-onnx voice model first when `WINKU_VOICE_E2E` points at a folder
+    /// vocab.txt. Loads a sherpa-onnx voice model first when `ACHILLES_VOICE_E2E` points at a folder
     /// with Supertonic installed, so both use the one ONNX Runtime in the same process.
     #[test]
     #[ignore]
     fn finds_the_relevant_note() {
-        let Some(dir) = std::env::var_os("WINKU_EMBED_E2E").map(PathBuf::from) else {
-            eprintln!("WINKU_EMBED_E2E not set; skipping");
+        let Some(dir) = std::env::var_os("ACHILLES_EMBED_E2E").map(PathBuf::from) else {
+            eprintln!("ACHILLES_EMBED_E2E not set; skipping");
             return;
         };
         let rss = || {
@@ -471,7 +471,7 @@ mod e2e {
                 .unwrap_or_default()
         };
         // sherpa-onnx's own ORT environment and sessions, before ours.
-        let voice_dir = std::env::var_os("WINKU_VOICE_E2E").map(PathBuf::from);
+        let voice_dir = std::env::var_os("ACHILLES_VOICE_E2E").map(PathBuf::from);
         let sherpa = voice_dir.as_ref().and_then(|voice| {
             let model = models::find("supertonic").unwrap();
             model.installed(voice).then(|| {

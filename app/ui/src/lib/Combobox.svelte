@@ -242,7 +242,7 @@
 				{#if query.trim()}
 					<p class="none">No model matches “{query.trim()}”.</p>
 				{:else}
-					<p class="none">No listed model matches. Winku will use <span class="mono">{value.trim()}</span> as typed.</p>
+					<p class="none">No listed model matches. Achilles will use <span class="mono">{value.trim()}</span> as typed.</p>
 				{/if}
 			{/each}
 			</div>

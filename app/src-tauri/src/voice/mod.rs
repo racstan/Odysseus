@@ -96,7 +96,7 @@ fn emit_ui(app: &AppHandle, payload: serde_json::Value) {
 }
 
 fn voice_error(app: &AppHandle, message: &str) {
-    eprintln!("winku: voice: {message}");
+    eprintln!("achilles: voice: {message}");
     emit_ui(app, json!({ "kind": "voice_error", "message": message }));
 }
 
@@ -152,7 +152,7 @@ pub fn hold_start(app: &AppHandle) {
     let thread_app = app.clone();
     let input = app.state::<Store>().get().voice.input_device;
     let spawned = std::thread::Builder::new()
-        .name("winku-mic".into())
+        .name("achilles-mic".into())
         .spawn(move || {
             let app = thread_app;
             let level_app = app.clone();
@@ -215,7 +215,7 @@ pub fn mic_test_start(app: &AppHandle) -> Result<(), String> {
     let input = app.state::<Store>().get().voice.input_device;
     let thread_app = app.clone();
     let spawned = std::thread::Builder::new()
-        .name("winku-mic-test".into())
+        .name("achilles-mic-test".into())
         .spawn(move || {
             let app = thread_app;
             let result = mic::record(
@@ -258,10 +258,10 @@ fn start_partials(app: AppHandle, model: &'static Model, tap: mic::Tap, gate: Ar
         return;
     }
     let spawned = std::thread::Builder::new()
-        .name("winku-partials".into())
+        .name("achilles-partials".into())
         .spawn(move || send_partials(&app, model, &tap, &gate));
     if let Err(e) = spawned {
-        eprintln!("winku: couldn't start live transcription: {e}");
+        eprintln!("achilles: couldn't start live transcription: {e}");
     }
 }
 
@@ -455,12 +455,12 @@ fn ensure_download(app: &AppHandle, model: &'static Model) {
     }
     let thread_app = app.clone();
     let spawned = std::thread::Builder::new()
-        .name("winku-download".into())
+        .name("achilles-download".into())
         .spawn({
             let app = thread_app;
             move || {
                 if let Err(e) = std::fs::create_dir_all(&dir) {
-                    eprintln!("winku: creating {}: {e}", dir.display());
+                    eprintln!("achilles: creating {}: {e}", dir.display());
                 }
                 progress(&app, model, 0.0);
                 let result = download::install(model, &dir, &download::Https, &mut |f| {
@@ -528,7 +528,7 @@ pub fn speak(app: &AppHandle, text: String, append: bool) {
     let settings = app.state::<Store>().get().voice;
     let app = app.clone();
     let spawned = std::thread::Builder::new()
-        .name("winku-speech".into())
+        .name("achilles-speech".into())
         .spawn(move || {
             let mut text = text;
             let mut first = true;
@@ -581,7 +581,7 @@ pub fn speak(app: &AppHandle, text: String, append: bool) {
             }
         });
     if let Err(e) = spawned {
-        eprintln!("winku: couldn't start speech: {e}");
+        eprintln!("achilles: couldn't start speech: {e}");
     }
 }
 
@@ -675,7 +675,7 @@ fn ensure_janitor(app: &AppHandle) {
     }
     let app = app.clone();
     let spawned = std::thread::Builder::new()
-        .name("winku-voice-idle".into())
+        .name("achilles-voice-idle".into())
         .spawn(move || {
             let voice = app.state::<Voice>();
             loop {
@@ -703,7 +703,7 @@ impl Voice {
         match self.stt.try_lock() {
             Ok(mut slot) => {
                 if slot.unload_if_idle(now) {
-                    eprintln!("winku: speech-to-text model unloaded after idling");
+                    eprintln!("achilles: speech-to-text model unloaded after idling");
                 }
                 loaded |= slot.is_loaded();
             }
@@ -712,7 +712,7 @@ impl Voice {
         match self.tts.try_lock() {
             Ok(mut slot) => {
                 if slot.unload_if_idle(now) {
-                    eprintln!("winku: reading voice unloaded after idling");
+                    eprintln!("achilles: reading voice unloaded after idling");
                 }
                 loaded |= slot.is_loaded();
             }
@@ -727,7 +727,7 @@ mod e2e {
     use super::*;
 
     /// Real models over the network, so not part of `cargo test`. Run with
-    /// `WINKU_VOICE_E2E=/some/dir cargo test --release e2e -- --ignored --nocapture`: downloads
+    /// `ACHILLES_VOICE_E2E=/some/dir cargo test --release e2e -- --ignored --nocapture`: downloads
     /// moonshine-base and Supertonic into that folder (through `download::install`), has
     /// Supertonic read sentences with numbers, pushes them through the playback resampler (the
     /// path `tts::play` uses, at 48 kHz in awkward chunks), writes WAVs next to the models and
@@ -735,8 +735,8 @@ mod e2e {
     #[test]
     #[ignore]
     fn supertonic_speech_round_trips_through_moonshine() {
-        let Some(dir) = std::env::var_os("WINKU_VOICE_E2E").map(PathBuf::from) else {
-            eprintln!("WINKU_VOICE_E2E not set; skipping");
+        let Some(dir) = std::env::var_os("ACHILLES_VOICE_E2E").map(PathBuf::from) else {
+            eprintln!("ACHILLES_VOICE_E2E not set; skipping");
             return;
         };
         std::fs::create_dir_all(&dir).unwrap();
@@ -871,7 +871,7 @@ mod e2e {
     }
 
     /// Tricky sentences for listening, not asserted on. Run with
-    /// `WINKU_VOICE_E2E=/some/dir cargo test --release tricky -- --ignored --nocapture`:
+    /// `ACHILLES_VOICE_E2E=/some/dir cargo test --release tricky -- --ignored --nocapture`:
     /// downloads both Supertonic models and Whisper base.en into that folder, reads each sentence
     /// through the same path `speak` uses (`to_speech`, then Supertonic with the default
     /// settings), writes `tricky/<model>/NN.wav`, transcribes each with Whisper and writes
@@ -884,15 +884,15 @@ mod e2e {
             "I can do that.",
             "Sure. The guide is at https://tauri.app/start/prerequisites/ if you want it.",
             r"I saved it to C:\Users\me\Documents\report-final.pdf.",
-            "Winku 0.1.7 fixes it; you had v0.1.6 before.",
+            "Achilles 0.1.7 fixes it; you had v0.1.6 before.",
             "The meeting moved from 2026-03-02 to 11/15/2026.",
             "If x = 5 and y = x + 2, then y is 7.",
             "Sales rose 15% -> 20% & costs fell.",
-            "Done! I renamed **three** files in `~/projects/winku/src` 🎉",
+            "Done! I renamed **three** files in `~/projects/achilles/src` 🎉",
             "Here are three things: first, 12 apples at $4.50 each. Second, a 15% discount. Third, delivery by 9:30 on March 3rd. That should cover the whole order, and I can add more later if you need it.",
         ];
-        let Some(dir) = std::env::var_os("WINKU_VOICE_E2E").map(PathBuf::from) else {
-            eprintln!("WINKU_VOICE_E2E not set; skipping");
+        let Some(dir) = std::env::var_os("ACHILLES_VOICE_E2E").map(PathBuf::from) else {
+            eprintln!("ACHILLES_VOICE_E2E not set; skipping");
             return;
         };
         std::fs::create_dir_all(&dir).unwrap();
