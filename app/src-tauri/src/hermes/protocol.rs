@@ -613,6 +613,52 @@ mod tests {
     }
 
     #[test]
+    fn settings_commands_read_what_the_ui_sends() {
+        let model: Command = serde_json::from_value(
+            json!({ "type": "model_set", "provider": "openrouter", "model": "x/y" }),
+        )
+        .unwrap();
+        assert!(model.is_admin() && model.needs_reload() && !model.needs_link());
+        let task: Command =
+            serde_json::from_value(json!({ "type": "task_set", "id": "abc", "action": "pause" }))
+                .unwrap();
+        assert!(task.changes_settings() && !task.needs_reload());
+        let approvals: Command =
+            serde_json::from_value(json!({ "type": "approvals_set", "mode": "smart" })).unwrap();
+        assert_eq!(
+            approvals,
+            Command::ApprovalsSet {
+                mode: ApprovalMode::Smart
+            }
+        );
+        let browse: Command = serde_json::from_value(
+            json!({ "type": "addon_browse", "kind": "mcp", "query": "wiki" }),
+        )
+        .unwrap();
+        assert_eq!(
+            browse,
+            Command::AddonBrowse {
+                kind: AddonKind::Mcp,
+                query: Some("wiki".into()),
+                page: None
+            }
+        );
+        assert!(!browse.changes_settings());
+        assert!(Command::Cancel.needs_link() && !Command::Restart.needs_link());
+        let info = AddonInfo {
+            id: "a".into(),
+            name: "A".into(),
+            description: String::new(),
+            enabled: true,
+            removable: false,
+            source: "user".into(),
+        };
+        assert_eq!(serde_json::to_value(&info).unwrap()["removable"], false);
+        let event = serde_json::to_value(Event::SettingsChanged).unwrap();
+        assert_eq!(event, json!({ "type": "settings_changed" }));
+    }
+
+    #[test]
     fn run_action_round_trips() {
         let command = Command::RunAction {
             id: "action-1".into(),

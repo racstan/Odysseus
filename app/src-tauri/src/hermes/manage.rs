@@ -387,20 +387,36 @@ mod tests {
         let program = find_hermes(path.as_deref(), local.as_deref()).expect("hermes");
         let ctx = Ctx { program, home };
         let gateway = Gateway::default();
-        let admin = Admin { gateway: &gateway, ctx: &ctx };
+        let admin = Admin {
+            gateway: &gateway,
+            ctx: &ctx,
+        };
         tauri::async_runtime::block_on(async {
             let show = |name: &str, v: &Result<Value, String>| match v {
-                Ok(v) => println!("{name}: {}", v.to_string().chars().take(700).collect::<String>()),
+                Ok(v) => println!(
+                    "{name}: {}",
+                    v.to_string().chars().take(700).collect::<String>()
+                ),
                 Err(e) => println!("{name}: ERROR {e}"),
             };
             show("settings", &admin.run(&Command::HermesSettings).await);
             show("tasks", &admin.run(&Command::TasksList).await);
             for kind in [Plugins, Skills, Mcp, Toolsets] {
-                show(&format!("{kind:?}"), &admin.run(&Command::AddonsList { kind }).await);
+                show(
+                    &format!("{kind:?}"),
+                    &admin.run(&Command::AddonsList { kind }).await,
+                );
             }
             for (kind, query) in [(Skills, None), (Skills, Some("pdf")), (Mcp, Some("wiki"))] {
-                let command = Command::AddonBrowse { kind, query: query.map(String::from), page: None };
-                show(&format!("browse {kind:?} {query:?}"), &admin.run(&command).await);
+                let command = Command::AddonBrowse {
+                    kind,
+                    query: query.map(String::from),
+                    page: None,
+                };
+                show(
+                    &format!("browse {kind:?} {query:?}"),
+                    &admin.run(&command).await,
+                );
             }
         });
     }

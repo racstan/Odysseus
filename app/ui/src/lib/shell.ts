@@ -53,7 +53,7 @@ export interface DroppedImage {
 }
 
 /** Settings sections that can be opened directly. */
-export type SettingsSection = "actions" | "keys" | "appearance" | "hermes" | "app";
+export type SettingsSection = "actions" | "keys" | "appearance" | "model" | "tasks" | "addons" | "hermes" | "app";
 
 /** Which way the bar and bubble grow from the pill: toward the middle of its monitor. */
 export interface Layout {
@@ -194,6 +194,11 @@ export const shell = {
 };
 
 export const onHermes = (handler: (event: HermesEvent) => void) => listen<HermesEvent>("hermes", handler);
+/** A Hermes setting or add-on changed (by any window, or by the shell's own migration). */
+export const onHermesChanged = (handler: () => void) =>
+	listen<HermesEvent>("hermes", (event) => {
+		if (event.type === "settings_changed") handler();
+	});
 export const onUi = (handler: (event: UiEvent) => void) => listen<UiEvent>("ui", handler);
 /** The text caret of the app being typed in, in logical px from the main window's top-left (Lively eyes). */
 /** Lively: the pointer came near the pill (the shell polls while the eyes sleep): wake the eyes. */

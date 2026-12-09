@@ -30,11 +30,21 @@ Odysseus builds nothing on the backend side. A feature Hermes lacks is not rebui
 - **Actions.** Replace and show actions run in a Hermes session of their own (their ids are kept in `action-sessions.json` so History can tell them apart); agent actions are a normal prompt in the thread.
 - **First launch.** When the Hermes home has no provider credentials and the user's own Hermes (`%LOCALAPPDATA%\hermes`) does, the bar offers to copy them: `config.yaml` without its `platforms:` section, `auth.json`, and `.env` without messaging-platform lines (env tokens would make the gateway connect those bots). Existing files are kept as `.bak`. Key values are never shown or logged.
 
+## The admin bridge (Settings)
+
+Settings > Model, Tasks and Add-ons show and change what Hermes keeps. Odysseus has no logic of its own here: it calls Hermes and shows what comes back (`hermes/admin.rs`, `manage.rs`, `rows.rs`). Every call runs with Odysseus' Hermes home, never the user's own.
+
+- **Two doors.** The `hermes` command line (found beside `hermes-acp`; `config get/set`, `skills search/uninstall`, `auth add`, `gateway restart`), and the gateway's JSON-RPC over a WebSocket on this machine. `hermes gateway attach --json --start` prints the address and a single-use ticket (it starts the gateway if none runs); the ticket goes in the WebSocket's subprotocol list and is never logged or shown. One connection is kept and opened when first needed; it is attached again once when it has gone away (a gateway that sat idle ends itself after 10 minutes).
+- **Gateway methods used.** `model.options`, `cron.manage`, `plugins.manage`, `skills.manage` (list, browse, install), `mcp.servers.list/add/remove`, `mcp.catalog`, `toolsets.list`. Config is read and written through the command line (the gateway's `config.get` knows only a few keys): the model (`model.provider`, `model.default`), memory (`memory.memory_enabled`, `memory.user_profile_enabled`), `approvals.mode`, and the lists that switch add-ons off (`skills.disabled`, `agent.disabled_toolsets`, `mcp_servers.<name>.enabled`). Searching the skills hub uses `hermes skills search --json`, as the gateway's search fails in the Hermes this was built against. Which skills came from the hub (so can be removed) is read from Hermes's own `skills/.hub/lock.json`.
+- **Sign in.** `sign_in` opens a console window running `hermes auth add <provider>`: Hermes asks for the key or opens its own browser sign-in there. Odysseus never sees, shows or logs a key.
+- **Applying changes.** Tool lists and plugins are read when a session starts, so after a change (not a task pause or resume) the shell waits 1.5 s for more clicks, waits until no reply or action runs, stops `hermes-acp`, runs `hermes gateway restart --detach` (no `-y`; a refusal is ignored), starts `hermes-acp` again and resumes the saved thread. The status goes `starting` meanwhile. Each change also sends a `settings_changed` event so an open Settings window reads the page again. The model change also switches the current thread through `session/set_config_option` when Hermes lists the model there.
+- **Old settings.** Builds before the rewrite kept backend settings in `settings.json`. At the first start with Hermes found, memory off (recall and tidy both off) and "Ask before running" on (Hermes then asks every time) are written to Hermes once; then those keys (`provider`, `main`, `quick`, `contextLimit`, `compactionReserveTokens`, `askBeforeRunning`, `alwaysAllow`, `assistantStyle`, `voiceProfiles`, `voice`, `memory`, `search`) are dropped from the file. Models, keys, voice and search are not carried over.
+
 ## Shell ↔ UI contract
 
 [`app/ui/src/lib/protocol.ts`](../app/ui/src/lib/protocol.ts) is the source of truth; `hermes/protocol.rs` mirrors it with round-trip tests.
 
-- UI → shell: **Commands** through `invoke("hermes_send")` (fire-and-forget) or `invoke("hermes_call")` (resolves with its data): `prompt`, `cancel`, `clear`, `set_thinking`, `transcript`, `history_list`, `history_read`, `history_restore`, `run_action`, `credentials_offer`, `credentials_copy`, `restart`.
+- UI → shell: **Commands** through `invoke("hermes_send")` (fire-and-forget) or `invoke("hermes_call")` (resolves with its data): `prompt`, `cancel`, `clear`, `set_thinking`, `transcript`, `history_list`, `history_read`, `history_restore`, `run_action`, `credentials_offer`, `credentials_copy`, `restart`, and the Settings commands answered by the admin bridge without a running agent: `hermes_settings`, `model_set`, `sign_in`, `memory_set`, `approvals_set`, `tasks_list`, `task_set`, `addons_list`, `addon_set`, `addon_remove`, `addon_browse`, `addon_install`.
 - Shell → UI: **Events** on the `hermes` webview event, to every window. `hermes_status` returns the last `status` for a window that opens later.
 - Permission answers: `invoke("hermes_answer", { requestId, optionId })`.
 - Other commands (`settings_*`, `window_*`, `screenshot`, `now_line`, `hotkeys_*`, `open_external`, `hermes_home`, `hermes_open_home`, …) and the shell's `ui` event (hotkeys, menu, drag and drop) carry the OS side.
@@ -120,8 +130,9 @@ hermes-events.jsonl     with ODYSSEUS_DEBUG set: every command and event, for de
 app/src-tauri/src/
   lib.rs         builder, plugins, command registration
   hermes/        the Hermes bridge: mod.rs (state, commands, supervisor), protocol.rs (the contract),
-                 install.rs (finding hermes-acp), home.rs (Hermes home, credentials copy),
-                 rpc.rs (JSON-RPC over stdio), acp.rs (ACP calls), translate.rs (ACP to events, pure)
+                 install.rs (finding hermes-acp and hermes), home.rs (Hermes home, credentials copy),
+                 rpc.rs (JSON-RPC over stdio), acp.rs (ACP calls), translate.rs (ACP to events, pure),
+                 admin.rs (hermes command and gateway), manage.rs (Settings commands), rows.rs (answers to rows, pure)
   actions.rs     action hotkeys: selection, run_action, paste-back
   settings.rs    schema, defaults, load/save
   hotkeys.rs     registration, leader key, AltGr check

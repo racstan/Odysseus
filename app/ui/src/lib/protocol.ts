@@ -115,6 +115,77 @@ export type HermesState =
 	/** It exited or failed to start; the shell retries with backoff. */
 	| { state: "failed"; message: string; retryInMs: number | null };
 
+/** When Hermes asks before running something: every time, when it looks risky, never. */
+export type ApprovalMode = "manual" | "smart" | "off";
+
+/** The four kinds of add-on (GLOSSARY): Hermes plugins, skills, MCP servers and toolsets. */
+export type AddonKind = "plugins" | "skills" | "mcp" | "toolsets";
+
+export interface ModelChoice {
+	provider: string;
+	model: string;
+}
+
+export interface ProviderInfo {
+	slug: string;
+	name: string;
+	/** Hermes has credentials for it. */
+	authenticated: boolean;
+	/** The provider of the default model. */
+	current: boolean;
+	/** What Hermes lists; any other model id can be typed. */
+	models: string[];
+}
+
+/** The `hermes_settings` answer. */
+export interface HermesSettings {
+	model: ModelChoice;
+	/** Providers with credentials first. */
+	providers: ProviderInfo[];
+	memory: boolean;
+	approvals: ApprovalMode;
+}
+
+/** A scheduled task (Hermes's cron job). */
+export interface TaskInfo {
+	id: string;
+	name: string;
+	/** Hermes's own text: "every 1d", "0 9 * * 1". */
+	schedule: string;
+	paused: boolean;
+	/** ISO time of the next run, when Hermes knows it. */
+	nextRun?: string;
+}
+
+/** An installed add-on. */
+export interface AddonInfo {
+	/** What addon_set and addon_remove take. */
+	id: string;
+	name: string;
+	description: string;
+	enabled: boolean;
+	/** The user installed it, so Hermes can uninstall it. */
+	removable: boolean;
+	/** "user" | "bundled" | "hub" | "built in" | "config" | "plugin". */
+	source: string;
+}
+
+/** An add-on Hermes offers to install (a skills-hub entry or an MCP catalog entry). */
+export interface AddonHit {
+	name: string;
+	description: string;
+	/** What addon_install takes. */
+	identifier: string;
+	installed: boolean;
+}
+
+export interface AddonPage {
+	items: AddonHit[];
+	/** 1-based. */
+	page: number;
+	totalPages: number;
+}
+
 // ───────────────────────────── UI → shell ─────────────────────────────
 
 export type Command =
@@ -150,7 +221,40 @@ export type Command =
 	/** Copy config.yaml, .env and auth.json from the user's own Hermes home (messaging settings left out), then restart Hermes. */
 	| { type: "credentials_copy" }
 	/** Start Hermes again now (after `failed`). */
-	| { type: "restart" };
+	| { type: "restart" }
+	/**
+	 * The commands below are Settings: the shell asks Hermes itself (its gateway and its command
+	 * line, always with Odysseus' Hermes home) and needs no running agent. Every one that
+	 * changes something emits `settings_changed`; the ones Hermes reads only when it starts also
+	 * reload it, once no reply is running ("Changes apply from the next reply").
+	 *
+	 * Result data: HermesSettings.
+	 */
+	| { type: "hermes_settings" }
+	/** The default model; also the current thread when Hermes offers it there. */
+	| { type: "model_set"; provider: string; model: string }
+	/**
+	 * Opens a console window where Hermes asks for the provider's key or opens its own browser
+	 * sign-in. Returns at once. Odysseus never sees or shows a key.
+	 */
+	| { type: "sign_in"; provider: string }
+	/** Hermes's memory (and its profile of the user) on or off. */
+	| { type: "memory_set"; on: boolean }
+	/** When Hermes asks before running something. */
+	| { type: "approvals_set"; mode: ApprovalMode }
+	/** Result data: TaskInfo[], including paused ones. */
+	| { type: "tasks_list" }
+	| { type: "task_set"; id: string; action: "pause" | "resume" | "remove" }
+	/** Result data: AddonInfo[] of that kind. */
+	| { type: "addons_list"; kind: AddonKind }
+	/** `name` is the add-on's `id`. */
+	| { type: "addon_set"; kind: AddonKind; name: string; enabled: boolean }
+	/** `name` is the add-on's `id`. Not for toolsets. */
+	| { type: "addon_remove"; kind: AddonKind; name: string }
+	/** Result data: AddonPage. Only for skills (the hub) and mcp (the catalog). `page` is 1-based. */
+	| { type: "addon_browse"; kind: AddonKind; query?: string; page?: number }
+	/** Plugins take a catalog name or `owner/repo`; skills and mcp the `identifier` of an AddonHit. */
+	| { type: "addon_install"; kind: AddonKind; identifier: string };
 
 /** The answer to a `permission` Event. `optionId` null = dismissed (Hermes treats it as not allowed). */
 export interface Answer {
@@ -186,4 +290,6 @@ export type Event =
 	| { type: "permission_closed"; requestId: string }
 	| { type: "error"; id?: string; errorKind: ErrorKind; message: string }
 	/** A one-line notice ("Remembered: …"); also a transcript row. */
-	| { type: "notice"; text: string; at: number };
+	| { type: "notice"; text: string; at: number }
+	/** A Hermes setting or add-on changed (Settings commands): an open Settings window reads it again. */
+	| { type: "settings_changed" };

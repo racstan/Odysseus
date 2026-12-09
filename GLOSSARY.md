@@ -54,6 +54,10 @@ _Avoid_: Command, macro
 Hermes Agent, the separately installed program that is the whole backend: models, keys, tools, memory, skills and tasks. Odysseus starts it and shows what it does.
 _Avoid_: Engine, server, backend (in user-facing text)
 
+**Add-on**:
+Something that gives Hermes more to work with: a Hermes plugin, skill, MCP server or toolset. Settings > Add-ons lists them; Hermes installs and runs them.
+_Avoid_: Extension, integration, module
+
 **Hermes home**:
 The Hermes Agent data folder Odysseus uses (its `config.yaml`, sessions, skills and add-ons), kept apart from any Hermes setup the user has of their own.
 _Avoid_: Profile, data dir (in user-facing text), Hermes config (that is one file inside it)
