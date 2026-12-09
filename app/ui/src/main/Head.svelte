@@ -36,7 +36,7 @@
 
 	$effect(() => app.eyes.attach(eyes));
 
-	// Due scheduled tasks wait while there is a draft (#43).
+	// The open bar does not fold while there is a draft.
 	$effect(() => app.setDraft(text.trim().length > 0));
 
 	$effect(() => {
@@ -45,10 +45,7 @@
 	});
 
 	const d = $derived(app.dims);
-	const waiting = $derived(app.tasks.length);
-	// While talking the box shows what has been heard; the typed draft comes back afterwards.
-	const dictating = $derived(app.dictation !== null);
-	const shown = $derived(app.dictation ?? text);
+	const shown = $derived(text);
 	// Travelling to the pointer, the eyes lean the way they are going.
 	const lean = $derived.by(() => {
 		const t = app.travelling;
@@ -141,8 +138,6 @@
 		const full = input.scrollHeight;
 		input.style.height = `${Math.min(full, maxInput)}px`;
 		input.classList.toggle("scrolls", full > maxInput);
-		// Spoken words arrive at the end: keep the end in view.
-		if (dictating) input.scrollTop = input.scrollHeight;
 	}
 
 	$effect(() => {
@@ -178,16 +173,16 @@
 	});
 
 	// A new thinking level: the eyes perk up and the new colour sweeps along the face, more for
-	// higher levels; back to the bottom, both settle. Not for the level the engine starts with.
+	// higher levels; back to the bottom, both settle. Not for the level Hermes starts with.
 	let lastLevel: { level: string; known: boolean } | null = null;
 	$effect(() => {
 		const level = app.thinking;
-		const known = app.ready !== null;
+		const known = app.thinkingLevel !== null;
 		const from = lastLevel;
 		lastLevel = { level, known };
 		if (!from?.known || from.level === level) return;
 		untrack(() => {
-			const levels: string[] = app.ready?.thinkingLevels ?? ["off", "low", "medium", "high", "max"];
+			const levels: string[] = app.thinkingLevels;
 			const at = Math.max(0, levels.indexOf(level));
 			const strength = levels.length > 1 ? at / (levels.length - 1) : 1;
 			const calm = at < levels.indexOf(from.level);
@@ -205,12 +200,11 @@
 	function onkeydown(event: KeyboardEvent) {
 		if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
 			event.preventDefault();
-			if (app.needsConnect) {
-				// Nothing can be sent yet: take the user to the Connect form instead of doing nothing.
-				document.querySelector<HTMLElement>(".connect input, .connect button")?.focus();
+			if (app.needsHermes) {
+				// Nothing can be sent yet: take the user to the Hermes card instead of doing nothing.
+				document.querySelector<HTMLElement>(".status button")?.focus();
 				return;
 			}
-			if (dictating) return;
 			const value = text;
 			text = "";
 			void app.submit(value);
@@ -260,7 +254,6 @@
 		still={app.eyes.hoverStill}
 		hoverStrength={app.eyes.motion.hover.intensity}
 		pressure={app.eyes.pressure}
-		level={app.talkLevel}
 	/>
 	<button
 		bind:this={eyesButton}
@@ -289,7 +282,6 @@
 			expression={app.eyes.state}
 			tint={app.tint}
 			lid={app.lid}
-			progress={app.download?.fraction ?? null}
 			eyeSize={d.eye}
 			spacing={d.spacing}
 			animate={app.eyes.animate}
@@ -304,14 +296,9 @@
 			pressure={app.eyes.pressure}
 			face={false}
 		/>
-		{#if (app.updateReady || waiting > 0) && !open}
+		{#if app.updateReady && !open}
 			<span class="badges">
-				{#if app.updateReady}
-					<span class="dot update" title="Achilles {app.updateReady} installs when you quit or restart"></span>
-				{/if}
-				{#if waiting > 0}
-					<span class="dot tasks" style:background={app.tint} title="{waiting} scheduled {waiting === 1 ? 'task' : 'tasks'}"></span>
-				{/if}
+				<span class="dot update" title="Achilles {app.updateReady} installs when you quit or restart"></span>
 			</span>
 		{/if}
 	</button>
@@ -323,19 +310,17 @@
 					bind:this={input}
 					value={shown}
 					rows="1"
-					placeholder={app.listening ? "Listening…" : app.needsConnect ? "Connect a model first" : "Ask anything"}
-					disabled={app.needsConnect}
-					readonly={dictating}
-					class:dictating
+					placeholder={app.needsHermes ? "Hermes is not ready" : app.busy ? "Steer the reply" : "Ask anything"}
+					disabled={app.needsHermes}
 					aria-label="Message"
 					{onkeydown}
 					oninput={(event) => {
-						if (!dictating) text = event.currentTarget.value;
+						text = event.currentTarget.value;
 					}}
 				></textarea>
 			</div>
 
-			{#if !app.needsConnect && !app.crowded}
+			{#if !app.showsStatus && !app.crowded}
 				<div class="meta" bind:this={meta} in:fade={{ duration: ms(160), easing: cubicOut }}><Meta {app} /></div>
 			{/if}
 		</div>
@@ -509,8 +494,7 @@
 		transition: scale 180ms cubic-bezier(0.3, 1.6, 0.5, 1);
 	}
 	/* Status under the eyes, centred between them and the pill's lower edge: a dot in the accent
-	   when an update is waiting (SPEC §1), one in the resting tint while something is scheduled
-	   (#43). Static: no pulse. */
+	   when an update is waiting (SPEC §1). Static: no pulse. */
 	.badges {
 		position: absolute;
 		left: 0;
@@ -593,15 +577,10 @@
 	}
 	textarea::placeholder {
 		color: var(--muted);
-		/* One line, cut short: the meta row can leave the box narrow (update, waiting tasks). */
+		/* One line, cut short: the meta row can leave the box narrow (update). */
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
-	}
-	/* Words still being heard can change, so they sit back a little until they are sent. */
-	textarea.dictating {
-		color: var(--muted);
-		cursor: default;
 	}
 	/* The bar is the input: the caret shows focus, a ring around the text would box it in. */
 	textarea:focus-visible {

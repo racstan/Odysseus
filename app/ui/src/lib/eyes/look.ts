@@ -94,8 +94,9 @@ export const MOOD_LOOKS: readonly MoodLook[] = ["happy", "hearts", "sad", "surpr
 
 export type EyeShape = "rect" | "arc" | "heart" | "crescent" | "spiral";
 
-/** Resting tint by thinking level (SPEC §4). State colours take over during activity. */
-export const TINTS: Record<ThinkingLevel, string> = {
+/** Resting tint by thinking level (SPEC §4). State colours take over during activity. Hermes names its own
+ * levels; ones not here (default, none) fall back in `restingTint`. */
+export const TINTS: Record<string, string> = {
 	off: "#C4FFE8",
 	minimal: "#A8FBEA",
 	low: "#86F3F2",

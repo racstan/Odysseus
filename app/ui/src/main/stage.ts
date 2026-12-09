@@ -82,20 +82,13 @@ export function stageSize(d: Dims, strip = STRIP, side = 0): { w: number; h: num
 	return { w: d.wideW + side, h: strip + d.pillH + GAP + d.bubbleMax };
 }
 
-/** Why the bar and bubble are Wide (GLOSSARY.md): reading back through the thread, or showing a
- * visual in the reply bubble or the transcript. */
-export type WideReason = "browsing" | "visual" | "transcript";
+/** Why the bar and bubble are Wide (GLOSSARY.md): reading back through the thread. */
+export type WideReason = "browsing";
 
 /** The reasons the bar and bubble are Wide right now; none means their usual width.
- * `browsing`: scrolled back through the thread over the reply bubble (not the transcript).
- * `visual`: the reply bubble holds a visual.
- * `transcript`: the transcript holds a visual, so it looks the same there as in the reply bubble. */
-export function wideReasons(now: { browsing: boolean; visual: boolean; transcriptVisual?: boolean }): WideReason[] {
-	const reasons: WideReason[] = [];
-	if (now.browsing) reasons.push("browsing");
-	if (now.visual) reasons.push("visual");
-	if (now.transcriptVisual) reasons.push("transcript");
-	return reasons;
+ * `browsing`: scrolled back through the thread over the reply bubble (not the transcript). */
+export function wideReasons(now: { browsing: boolean }): WideReason[] {
+	return now.browsing ? ["browsing"] : [];
 }
 
 /** The bar and bubble's width: Wide for any reason, else the bar's usual width. */
@@ -174,9 +167,8 @@ export function collapseAfter(eyes: { autoCollapse?: boolean; collapseSeconds?: 
 /** What holds the open bar when its countdown runs out: the countdown starts over instead. */
 export interface CollapseHolds {
 	busy: boolean;
-	speaking: boolean;
-	listening: boolean;
-	needsConnect: boolean;
+	/** Hermes is not ready, so the status card is up. */
+	needsHermes: boolean;
 	/** The pointer is resting on the bubble. */
 	bubbleHeld: boolean;
 	/** The message box holds text not sent yet. */
@@ -184,7 +176,7 @@ export interface CollapseHolds {
 }
 
 export function mayCollapse(h: CollapseHolds): boolean {
-	return !(h.busy || h.speaking || h.listening || h.needsConnect || h.bubbleHeld || h.draft);
+	return !(h.busy || h.needsHermes || h.bubbleHeld || h.draft);
 }
 
 /** How long the auto-collapse fold takes, in ms: slower than closing the bar by hand (190 ms). */
@@ -196,11 +188,8 @@ export function hairClip(d: Pick<Dims, "pillW">, eyesX: number, eyesTop: number,
 	return { x: eyesX - hair.left, y: eyesTop - hair.above, w: d.pillW + hair.left + hair.right, h: hair.above + Math.max(hair.down, 2), r: 0 };
 }
 
-/** How long a reply bubble under the resting pill stays after the reply and its speech end.
- * null: it stays until dismissed (`Esc`, or a click elsewhere with the bar open), as a bubble
- * holding a visual does. */
-export function bubbleLinger(text: string, held: { visual: boolean }): number | null {
-	if (held.visual) return null;
+/** How long a reply bubble under the resting pill stays after the reply ends. */
+export function bubbleLinger(text: string): number {
 	const words = text.trim() ? text.trim().split(/\s+/).length : 0;
 	return Math.min(8000 + words * 120, 30_000);
 }

@@ -1,6 +1,5 @@
 <script lang="ts">
-	// The context meter and thinking level, with what else is pending: an update to install, a
-	// voice model downloading, scheduled tasks. In the bar until the message reaches them; then
+	// The context meter and thinking level, with what else is pending: an update to install. In the bar until the message reaches them; then
 	// they float off it so the message has the whole bar: as pills of their own in the
 	// strip on the pill's far side ("pills"), or, when the pill is against that screen edge, as
 	// one pill beside the attachments ("merged").
@@ -12,12 +11,11 @@
 	let { app, look = "bar" }: { app: MainState; look?: "bar" | "pills" | "merged" } = $props();
 
 	const ctx = $derived(app.contextPercent === null ? null : Math.round(app.contextPercent));
-	const waiting = $derived(app.tasks.length);
 </script>
 
 <div class="meta" class:pills={look === "pills"} class:merged={look === "merged"}>
-	{#if app.busy || app.speaking}
-		<!-- While it works or speaks: stops it, like Esc. mousedown keeps the focus in the message box. -->
+	{#if app.busy}
+		<!-- While it works: stops it, like Esc. mousedown keeps the focus in the message box. -->
 		<button type="button" class="mono item level stop" title="Stop (Esc)" onmousedown={(event) => event.preventDefault()} onclick={() => app.stop()}>
 			<span class="square" aria-hidden="true"></span>Stop
 		</button>
@@ -25,17 +23,13 @@
 	{#if app.updateReady}
 		<button type="button" class="mono item level" title="Install Achilles {app.updateReady} and restart" onclick={() => shell.updateRestart()}>Restart to update</button>
 	{/if}
-	{#if app.download}
-		<span class="mono item" title="Downloading a voice model">{app.download.what === "stt" ? "Speech" : "Voice"} model {Math.round(app.download.fraction * 100)}%</span>
-	{/if}
-	{#if waiting > 0}
-		<button type="button" class="mono item level" title="Scheduled tasks" onclick={() => app.openSchedules()}>{waiting} waiting</button>
-	{/if}
 	{#if ctx !== null}<span class="mono item" title="Context used">{ctx}% ctx</span>{/if}
-	<button type="button" class="mono item level" title="Thinking level (Ctrl+Alt+Shift+T)" onclick={() => app.cycleThinking()}>
-		<!-- A new level rolls up into place, with the eyes' perk. -->
-		{#key app.thinking}<span class="word" in:fly={{ y: 6, duration: ms(240), easing: backOut }}>{app.thinking}</span>{/key}
-	</button>
+	{#if app.thinkingLevel !== null}
+		<button type="button" class="mono item level" title="Thinking level (Ctrl+Alt+Shift+T)" onclick={() => app.cycleThinking()}>
+			<!-- A new level rolls up into place, with the eyes' perk. -->
+			{#key app.thinkingLevel}<span class="word" in:fly={{ y: 6, duration: ms(240), easing: backOut }}>{app.thinkingLevel}</span>{/key}
+		</button>
+	{/if}
 </div>
 
 <style>

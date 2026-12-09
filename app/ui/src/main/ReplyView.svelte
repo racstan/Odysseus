@@ -1,9 +1,6 @@
 <script lang="ts">
-	// The current reply under the bar: tools, streamed markdown with any visuals in it, errors,
-	// memory saves.
+	// The current reply under the bar: tools, streamed markdown, errors, permission prompts.
 	import Markdown from "../lib/Markdown.svelte";
-	import Visual from "./Visual.svelte";
-	import { replyParts } from "./visuals.ts";
 	import { pickVariant } from "../lib/eyes/life.ts";
 	import Reasoning from "./Reasoning.svelte";
 	import Working from "./Working.svelte";
@@ -22,11 +19,10 @@
 	}
 
 	const asking = $derived(reply.permissions?.some((ask) => !ask.decided) ?? false);
-	/** "Thinking" with its timer: nothing written yet, nothing asked, no tool running or visual drawing. */
-	const showWorking = $derived(
-		!reply.text && !reply.done && !reply.error && !asking && !reply.drawing && !reply.tools.some((tool) => tool.ok === null),
-	);
-	const fixable = $derived(reply.error && (reply.error.kind === "auth" || reply.error.kind === "config"));
+	/** "Thinking" with its timer: nothing written yet, nothing asked, no tool running. */
+	const showWorking = $derived(!reply.text && !reply.done && !reply.error && !asking && !reply.tools.some((tool) => tool.ok === null));
+	/** A provider problem: the Hermes card (and its one-time offer) is where to fix it. */
+	const fixable = $derived(reply.error?.kind === "auth");
 
 	/** The finished reply as plain words, for screen readers: one announcement, not every delta. */
 	const announcement = $derived(
@@ -35,20 +31,9 @@
 			: "",
 	);
 
-	/** What "always" will cover, in words: a command, a file, an app (ARCHITECTURE.md "Agent tools"). */
-	function alwaysLabel(tool: string): string {
-		if (tool === "powershell" || tool === "bash" || tool === "watch") return "Always allow this command";
-		if (tool === "write" || tool === "edit") return "Always allow changes to this file";
-		if (tool === "open") return "Always allow opening this";
-		if (tool.startsWith("clipboard")) return "Always allow clipboard changes";
-		if (tool.startsWith("desktop")) return "Always allow in this app";
-		if (tool === "memory_save") return "Always allow saving to memory";
-		return "Always allow";
-	}
-
-	/** The prompt takes focus so Enter allows once and Esc declines, without reaching for the mouse. */
-	function focusOnShow(node: HTMLElement) {
-		queueMicrotask(() => node.focus());
+	/** The first option takes focus so Enter picks it and Esc dismisses, without reaching for the mouse. */
+	function focusFirst(node: HTMLElement, first: boolean) {
+		if (first) queueMicrotask(() => node.focus());
 	}
 </script>
 
@@ -70,31 +55,16 @@
 	{/each}
 
 	{#if showWorking}
-		<Working label="Thinking" since={reply.startedAt} slow={{ onstop: () => app.stop(), highest: app.thinking === "max" }} />
+		<Working label="Thinking" since={reply.startedAt} slow={{ onstop: () => app.stop(), highest: false }} />
 	{/if}
 	{#if reply.reasoning}
 		<Reasoning text={reply.reasoning} live={reply.reasoningLive === true && !reply.done} />
 	{/if}
 
-	{#if reply.visuals?.length}
-		{#each replyParts(reply.text, reply.visuals) as part, i (part.kind === "visual" ? part.visual.requestId : `text-${i}`)}
-			{#if part.kind === "visual"}
-				<Visual handlers={app.visualHandlers} visual={part.visual} />
-			{:else}
-				<Markdown text={part.text} />
-			{/if}
-		{/each}
-	{:else if reply.text}
+	{#if reply.text}
 		<Markdown text={reply.text} />
-	{:else if !reply.done && !reply.error}
-		{#if asking}
-			<p class="waiting">Waiting for you</p>
-		{/if}
-	{/if}
-
-	{#if reply.drawing && !reply.done}
-		<!-- A visual being written: one line, no empty frame (SPEC §3). -->
-		<p class="drawing" role="status"><span class="shimmer">Drawing</span>{#if reply.drawing.title}<span class="what">{reply.drawing.title}</span>{/if}</p>
+	{:else if !reply.done && !reply.error && asking}
+		<p class="waiting">Waiting for you</p>
 	{/if}
 
 	{#if reply.aborted}
@@ -104,51 +74,27 @@
 	{#if reply.error}
 		<div class="error" role="alert">
 			<p>{reply.error.message}</p>
-			{#if fixable}
+			{#if fixable && app.offerOpen}
+				<button type="button" class="link" onclick={() => app.summon()}>Use the keys from your own Hermes</button>
+			{:else if fixable}
 				<button type="button" class="link" onclick={() => app.openSettings()}>Open Settings</button>
 			{/if}
 		</div>
 	{/if}
 
-	{#each reply.saved ?? [] as saved (saved.saveId)}
-		<p class="note">
-			{saved.what === "skill" ? (saved.undone ? "Removed" : "Achilles learned") : saved.undone ? "Removed from memory" : "Saved to memory"}: {saved.title}
-			{#if !saved.undone}
-				<button type="button" class="link" onclick={() => app.undoMemory(saved.saveId)}>Undo</button>
-			{/if}
-		</p>
-	{/each}
 	{#each reply.permissions ?? [] as ask (ask.requestId)}
-		<div class="ask" role="alertdialog" aria-label="Allow {ask.tool}?">
-			<p class="mono">{ask.summary}</p>
+		<div class="ask" role="alertdialog" aria-label={ask.title}>
+			<p>{ask.title}</p>
+			{#if ask.detail}<p class="mono detail">{ask.detail}</p>{/if}
 			{#if ask.decided}
-				<p class="note">{ask.decided === "deny" ? "Declined." : ask.decided === "always" ? "Allowed, and won't ask again." : "Allowed once."}</p>
+				<p class="note">{ask.decided.optionId === null ? "Dismissed." : `${ask.decided.label}.`}</p>
 			{:else}
 				<div class="choices">
-					<button type="button" class="accept" use:focusOnShow onclick={() => app.decidePermission(ask, "allow_once")}>Allow once</button>
-					<button type="button" onclick={() => app.decidePermission(ask, "always")}>{alwaysLabel(ask.tool)}</button>
-					<button type="button" onclick={() => app.decidePermission(ask, "deny")}>Deny</button>
+					{#each ask.options as option, i (option.id)}
+						<button type="button" class:accept={i === 0 && option.kind === "allow"} use:focusFirst={i === 0} onclick={() => app.decidePermission(ask, option.id)}>{option.label}</button>
+					{/each}
 				</div>
-			{/if}
-		</div>
-	{/each}
-
-	{#each reply.proposals ?? [] as proposal (proposal.proposalId)}
-		<div class="proposal">
-			<p>
-				{proposal.current ? "Change" : "Create"} your <strong>{proposal.profile}</strong> voice: {proposal.reason}
-			</p>
-			<details>
-				<summary>Show the new profile</summary>
-				<pre class="mono">{proposal.content}</pre>
-			</details>
-			{#if proposal.decided}
-				<p class="note">{proposal.decided === "accepted" ? "Saved." : "Dismissed."}</p>
-			{:else}
-				<div class="choices">
-					<button type="button" class="accept" onclick={() => app.decideProposal(proposal, true)}>Accept</button>
-					<button type="button" class="dismiss" onclick={() => app.decideProposal(proposal, false)}>Dismiss</button>
-				</div>
+				<p class="hint">Esc to dismiss</p>
 			{/if}
 		</div>
 	{/each}
@@ -164,19 +110,6 @@
 		clip-path: inset(50%);
 		white-space: nowrap;
 	}
-	.drawing {
-		display: flex;
-		align-items: baseline;
-		gap: 8px;
-		margin: 0;
-		font-size: 13px;
-	}
-	.drawing .what {
-		overflow: hidden;
-		color: var(--faint);
-		white-space: nowrap;
-		text-overflow: ellipsis;
-	}
 	.ask {
 		display: grid;
 		gap: 8px;
@@ -188,32 +121,9 @@
 		font-size: 12px;
 		overflow-wrap: anywhere;
 	}
-	.proposal {
-		display: grid;
-		gap: 6px;
-		padding-top: 8px;
-		border-top: 1px solid var(--line);
-		font-size: 13px;
-	}
-	.proposal p {
-		margin: 0;
-		text-wrap: pretty;
-	}
-	.proposal summary {
-		color: var(--muted);
-		font-size: 12px;
-		cursor: pointer;
-	}
-	.proposal pre {
-		margin: 6px 0 0;
-		max-height: 160px;
-		overflow: auto;
-		padding: 8px 10px;
-		border-radius: 8px;
-		background: var(--code-bg);
-		overflow-wrap: anywhere;
-		font-size: 12px;
-		white-space: pre-wrap;
+	.ask .detail,
+	.ask .hint {
+		color: var(--faint);
 	}
 	.choices {
 		display: flex;

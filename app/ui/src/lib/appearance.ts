@@ -391,7 +391,7 @@ export function eyeColourOf(id: string | undefined | null): EyeColourId {
 /** The resting tint: by thinking level (today's behaviour), a fixed colour, or the custom one. State colours are not touched. */
 export function restingTint(level: ThinkingLevel, choice?: string | null, custom?: string | null): string {
 	const id = eyeColourOf(choice);
-	if (id === "level") return TINTS[level];
+	if (id === "level") return TINTS[level] ?? (level === "none" ? TINTS.off : TINTS.medium);
 	if (id === "custom") return customColourOf(custom);
 	return FIXED_COLOURS[id];
 }

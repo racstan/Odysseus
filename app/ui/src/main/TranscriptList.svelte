@@ -1,10 +1,9 @@
 <script lang="ts">
-	// The whole thread (Ctrl+J). Tool calls and the compaction summary are collapsed rows.
+	// The whole thread (Ctrl+J). Tool calls are collapsed rows.
 	import type { TranscriptItem } from "../lib/protocol.ts";
 	import { follow } from "../lib/follow.ts";
 	import Markdown from "../lib/Markdown.svelte";
 	import ReplyView from "./ReplyView.svelte";
-	import Visual, { shellHandlers } from "./Visual.svelte";
 	import type { MainState } from "./state.svelte.ts";
 
 	/** `embedded`: rows only, inside someone else's scroll box (the reply bubble's way back). */
@@ -23,9 +22,7 @@
 	{#each items as item (item.id)}
 		{#if item.kind === "user"}
 			<div class="user">
-				{#if item.scheduled}<span class="meta">{item.scheduled.kind === "watch" ? "Watch" : "Scheduled"}: {item.scheduled.name}</span>{/if}
 				<p>{item.text}</p>
-				{#if item.spoken}<span class="meta">Spoken</span>{/if}
 				{#if item.images > 0}<span class="meta">{item.images === 1 ? "1 image" : `${item.images} images`}</span>{/if}
 			</div>
 		{:else if item.kind === "assistant"}
@@ -41,20 +38,6 @@
 				</summary>
 				{#if item.detail}<pre>{item.detail}</pre>{/if}
 			</details>
-		{:else if item.kind === "visual"}
-			<Visual handlers={app?.visualHandlers ?? shellHandlers} visual={app?.pendingVisuals[item.visualId] ?? { requestId: "", id: item.visualId, title: item.title, at: 0, answered: true }} />
-		{:else if item.kind === "compaction"}
-			<details class="row">
-				<summary>Earlier conversation summarized</summary>
-				<div class="summary"><Markdown text={item.summary} /></div>
-			</details>
-		{:else if item.kind === "memory_saved"}
-			<p class="note">
-				{item.what === "skill" ? (item.undone ? "Removed" : "Achilles learned") : item.undone ? "Removed from memory" : "Saved to memory"}: {item.title}
-				{#if !item.undone && app}
-					<button type="button" class="link" onclick={() => app.undoMemory(item.saveId)}>Undo</button>
-				{/if}
-			</p>
 		{:else if item.kind === "error"}
 			<p class="error" role="alert">{item.message}</p>
 		{:else if item.kind === "notice"}
@@ -155,24 +138,8 @@
 		border-radius: 8px;
 		color: var(--muted);
 	}
-	.summary {
-		margin-top: 6px;
-		padding-left: 10px;
-		border-left: 2px solid var(--line-strong);
-		color: var(--muted);
-	}
 	.error {
 		margin: 0;
 		color: var(--error);
-	}
-	.link {
-		padding: 0;
-		border: 0;
-		background: none;
-		color: var(--accent);
-		cursor: pointer;
-		text-decoration: underline;
-		text-underline-offset: 0.2em;
-		font-size: 12px;
 	}
 </style>

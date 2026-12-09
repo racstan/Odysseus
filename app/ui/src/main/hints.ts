@@ -24,10 +24,10 @@ export function hintsFor(settings: Pick<Settings, "hotkeys" | "actions">): { act
 	return {
 		actions: settings.actions.flatMap((action, i) => hint(h.actions[i] ?? "", action.name)),
 		other: [
-			...hint(h.summon, "Open, or hold to talk"),
+			...hint(h.summon, "Open or close the bar"),
 			...hint(h.askSelection, "Ask about the selection"),
 			...hint(h.screenshot, "Attach a screenshot"),
-			...hint(h.clear, "Clear the conversation"),
+			...hint(h.clear, "Start a new thread"),
 			...hint(h.cycleThinking, "Thinking level"),
 			...hint(h.bring, "Bring Achilles here"),
 		],
