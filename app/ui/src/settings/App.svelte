@@ -8,7 +8,7 @@
 	import HotkeyField from "../lib/HotkeyField.svelte";
 	import Select, { type SelectOption } from "../lib/Select.svelte";
 	import Switch from "../lib/Switch.svelte";
-	import { duplicates } from "../lib/hotkey.ts";
+	import { duplicates, effectiveBinding, storedBinding } from "../lib/hotkey.ts";
 	import "../lib/theme.css";
 	import { applyFaceTheme, followSystemScheme } from "../lib/appearance.svelte.ts";
 	import { appearanceOf } from "../lib/appearance.ts";
@@ -491,7 +491,7 @@
 			{#if page === "actions"}
 				<div class="group actions">
 					{#each settings.actions as action, i (i)}
-						{@const key = settings.hotkeys.actions[i] || "No key"}
+						{@const key = settings.hotkeys.actions[i] ? effectiveBinding(settings.hotkeys.actions[i] ?? "", settings.leaderKey) : "No key"}
 						<div class="action">
 							<div class="action-main">
 								<span class="mono key" title="Action {i + 1}">{key}</span>
@@ -544,7 +544,12 @@
 							</div>
 							<div class="inline end">
 								{#if value && row.key !== "summon"}<button type="button" class="btn ghost" aria-label="Clear {row.label}" onclick={() => setHotkey(row.key, "")}>Clear</button>{/if}
-								<HotkeyField label={row.label} value={value || "None"} conflict={dupes.has(value.toLowerCase())} onchange={(v) => setHotkey(row.key, v)} />
+								<HotkeyField
+									label={row.label}
+									value={value ? effectiveBinding(value, settings.leaderKey) : "None"}
+									conflict={dupes.has(value.toLowerCase())}
+									onchange={(v) => setHotkey(row.key, storedBinding(v, settings?.leaderKey))}
+								/>
 							</div>
 						</div>
 					{/each}

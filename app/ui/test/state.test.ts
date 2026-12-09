@@ -82,7 +82,24 @@ test("the thinking level shows once Hermes reports it, and cycles through its le
 	hermes({ type: "thinking_changed", level: "low", levels: ["none", "low", "high"] });
 	expect(app.thinkingLevel).toBe("low");
 	await app.cycleThinking();
-	expect(calls.at(-1)).toEqual({ command: "hermes_send", args: { message: { type: "set_thinking", level: "high" } } });
+	expect(calls.at(-1)).toEqual({ command: "hermes_call", args: { message: { type: "set_thinking", level: "high" } } });
+	// The chip changes when Hermes confirms the level, not on the click.
+	expect(app.thinkingLevel).toBe("low");
+	hermes({ type: "thinking_changed", level: "high", levels: ["none", "low", "high"] });
+	expect(app.thinkingLevel).toBe("high");
+});
+
+test("a thinking level Hermes refuses (busy with a reply) says why and leaves the reply alone", async () => {
+	const app = await ready();
+	hermes({ type: "thinking_changed", level: "low", levels: ["none", "low", "high"] });
+	app.reply = { id: "p1", kind: "prompt", text: "", done: false, aborted: false, tools: [] };
+	app.busy = true;
+	results.hermes_call = Promise.reject(new Error("Reasoning effort changes apply when the session is idle"));
+	await app.cycleThinking();
+	expect(app.toast?.text).toContain("apply when the session is idle");
+	expect(app.thinkingLevel).toBe("low");
+	expect(app.reply?.error).toBeUndefined();
+	expect(app.busy).toBe(true);
 });
 
 test("a permission prompt is answered with the option picked, or dismissed with Esc", async () => {

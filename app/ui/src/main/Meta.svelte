@@ -5,11 +5,14 @@
 	// one pill beside the attachments ("merged").
 	import { fly } from "svelte/transition";
 	import { backOut, ms } from "../lib/motion.ts";
+	import { effectiveBinding } from "../lib/hotkey.ts";
 	import { shell } from "../lib/shell.ts";
 	import type { MainState } from "./state.svelte.ts";
 
 	let { app, look = "bar" }: { app: MainState; look?: "bar" | "pills" | "merged" } = $props();
 
+	// The chip's tooltip names the real keys: the binding with the leader key applied.
+	const thinkingKey = $derived(app.settings?.hotkeys.cycleThinking ? effectiveBinding(app.settings.hotkeys.cycleThinking, app.settings.leaderKey) : "");
 	const ctx = $derived(app.contextPercent === null ? null : Math.round(app.contextPercent));
 </script>
 
@@ -25,7 +28,7 @@
 	{/if}
 	{#if ctx !== null}<span class="mono item" title="Context used">{ctx}% ctx</span>{/if}
 	{#if app.thinkingLevel !== null}
-		<button type="button" class="mono item level" title="Thinking level (Ctrl+Alt+Shift+T)" onclick={() => app.cycleThinking()}>
+		<button type="button" class="mono item level" title={thinkingKey ? `Thinking level (${thinkingKey})` : "Thinking level"} onclick={() => app.cycleThinking()}>
 			<!-- A new level rolls up into place, with the eyes' perk. -->
 			{#key app.thinkingLevel}<span class="word" in:fly={{ y: 6, duration: ms(240), easing: backOut }}>{app.thinkingLevel}</span>{/key}
 		</button>

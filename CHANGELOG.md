@@ -26,6 +26,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Settings (Actions and Keys) and the thinking chip's tooltip show the keys as they really work, with the leader key in place of Ctrl+Alt (`Ctrl+Alt+Shift+1`, not `Ctrl+Alt+1`). Pressing the leader with a key in Settings keeps the leader applied.
+- Changing the thinking level while Hermes is busy with a reply now says why it didn't change, instead of failing silently and marking the reply as failed.
+
 - The context meter no longer shows the last thread's value after another thread is opened.
 - A resumed thread whose first page has no title now takes its title from Hermes's session list.
 - The About text names the licence: PolyForm Noncommercial 1.0.0.
