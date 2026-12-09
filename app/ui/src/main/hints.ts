@@ -29,7 +29,7 @@ export function hintsFor(settings: Pick<Settings, "hotkeys" | "actions">): { act
 			...hint(h.screenshot, "Attach a screenshot"),
 			...hint(h.clear, "Start a new thread"),
 			...hint(h.cycleThinking, "Thinking level"),
-			...hint(h.bring, "Bring Achilles here"),
+			...hint(h.bring, "Bring Odysseus here"),
 		],
 	};
 }

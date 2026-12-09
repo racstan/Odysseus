@@ -1,4 +1,4 @@
-// The small life in each look: what the eyes, brows and mouth do now and then while Achilles thinks,
+// The small life in each look: what the eyes, brows and mouth do now and then while Odysseus thinks,
 // works, listens, speaks or draws, and the few ways a change of look can play. Pure (the pickers
 // take a random source), so the variety and timing can be tested without a window. Eyes.svelte
 // plays the gestures as one-off Web Animations on timers; nothing here runs on its own.

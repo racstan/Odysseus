@@ -48,7 +48,7 @@ fn stub_status() -> Event {
     })
 }
 
-/// Tells every window, the log (ACHILLES_DEBUG) and the action paste-back about `event`.
+/// Tells every window, the log (ODYSSEUS_DEBUG) and the action paste-back about `event`.
 pub fn emit(app: &AppHandle, event: &Event) {
     if let Event::Status(state) = event {
         app.state::<Hermes>().remember(state);
@@ -113,12 +113,12 @@ pub fn hermes_answer(answer: Answer) -> Result<(), String> {
     Err(NOT_CONNECTED.into())
 }
 
-/// Achilles' own Hermes home (ADR 0001): beside the settings, never the user's own Hermes.
+/// Odysseus' own Hermes home (ADR 0001): beside the settings, never the user's own Hermes.
 pub fn home_dir(store: &Store) -> std::path::PathBuf {
     store.data_dir.join("hermes")
 }
 
-/// Where Hermes keeps its config, keys and sessions for Achilles (Settings > Hermes).
+/// Where Hermes keeps its config, keys and sessions for Odysseus (Settings > Hermes).
 #[tauri::command]
 pub fn hermes_home(store: State<'_, Store>) -> String {
     home_dir(&store).display().to_string()
@@ -158,10 +158,10 @@ mod tests {
 
     #[test]
     fn home_is_beside_the_settings() {
-        let store = Store::open(std::path::PathBuf::from("data").join("achilles"));
+        let store = Store::open(std::path::PathBuf::from("data").join("odysseus"));
         assert_eq!(
             home_dir(&store),
-            std::path::Path::new("data").join("achilles").join("hermes")
+            std::path::Path::new("data").join("odysseus").join("hermes")
         );
     }
 }

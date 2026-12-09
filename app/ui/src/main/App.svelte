@@ -177,7 +177,7 @@
 	}
 </script>
 
-<!-- Any of these over Achilles keeps the open bar from folding away when idle. -->
+<!-- Any of these over Odysseus keeps the open bar from folding away when idle. -->
 <!-- Nothing in the bar is draggable: a press-and-drag on the message (selected text, a link in
      the reply) would lift a ghost copy of it off the bar. Files dropped in from outside still land. -->
 <svelte:window

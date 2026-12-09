@@ -5,7 +5,7 @@
 //   BASE_URL=http://127.0.0.1:5173 bun run screenshots after bar reply
 //
 // Output: app/.screenshots/<label>/<case>-<viewport>.png
-// Achilles is a desktop app, so the two sizes are a normal and a high-DPI display, not mobile.
+// Odysseus is a desktop app, so the two sizes are a normal and a high-DPI display, not mobile.
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { chromium } from "playwright";
@@ -15,7 +15,7 @@ const label = process.argv[2] || "after";
 const selected = process.argv.slice(3);
 
 const summon = async (page) => {
-	await page.getByRole("button", { name: "Open Achilles" }).click();
+	await page.getByRole("button", { name: "Open Odysseus" }).click();
 	await page.getByRole("textbox", { name: "Message" }).waitFor();
 };
 /** The Settings window's default size (window.rs). */
@@ -25,13 +25,13 @@ const pick = async (page, name, option) => {
 	await page.getByRole("combobox", { name, exact: true }).click();
 	await page.getByRole("option", { name: option }).click();
 };
-const ui = (page, event) => page.evaluate((e) => window.__achillesMock.ui(e), event);
-const action = (page, slot, selection) => page.evaluate(([s, t]) => window.__achillesMock.action(s, t), [slot, selection]);
-const engine = (page, event) => page.evaluate((e) => window.__achillesMock.hermes(e), event);
+const ui = (page, event) => page.evaluate((e) => window.__odysseusMock.ui(e), event);
+const action = (page, slot, selection) => page.evaluate(([s, t]) => window.__odysseusMock.action(s, t), [slot, selection]);
+const engine = (page, event) => page.evaluate((e) => window.__odysseusMock.hermes(e), event);
 
 const cases = [
-	{ name: "pill", path: "/", ready: "role=button[name='Open Achilles']" },
-	{ name: "pill-full-context", path: "/?ctx=0.95&thinking=high", ready: "role=button[name='Open Achilles']" },
+	{ name: "pill", path: "/", ready: "role=button[name='Open Odysseus']" },
+	{ name: "pill-full-context", path: "/?ctx=0.95&thinking=high", ready: "role=button[name='Open Odysseus']" },
 	{ name: "bar", path: "/", ready: "text=23% ctx", prepare: summon },
 	{
 		name: "reply",
@@ -272,7 +272,7 @@ const cases = [
 		path: "/",
 		ready: "role=status[name='Ctrl+Alt keys']",
 		prepare: async (page) => {
-			await page.getByRole("button", { name: "Open Achilles" }).waitFor();
+			await page.getByRole("button", { name: "Open Odysseus" }).waitFor();
 			await ui(page, { kind: "hotkey_hint", show: true });
 		},
 	},
@@ -281,7 +281,7 @@ const cases = [
 		path: "/?left&low",
 		ready: "role=status[name='Ctrl+Alt keys']",
 		prepare: async (page) => {
-			await page.getByRole("button", { name: "Open Achilles" }).waitFor();
+			await page.getByRole("button", { name: "Open Odysseus" }).waitFor();
 			await ui(page, { kind: "hotkey_hint", show: true });
 		},
 	},
@@ -309,7 +309,7 @@ const cases = [
 			await ui(page, { kind: "hotkey_hint", show: true });
 		},
 	},
-	{ name: "hermes-missing", path: "/?hermes=missing", ready: "text=Achilles needs Hermes Agent.", prepare: summon },
+	{ name: "hermes-missing", path: "/?hermes=missing", ready: "text=Odysseus needs Hermes Agent.", prepare: summon },
 	{ name: "hermes-first-start", path: "/?hermes=first", ready: "text=Setting up Hermes for the first time", prepare: summon },
 	{ name: "hermes-failed", path: "/?hermes=failed", ready: "text=Try again", prepare: summon },
 	{ name: "hermes-offer", path: "/?offer=1", ready: "text=Use the model and keys from your own Hermes?", prepare: summon },
@@ -528,7 +528,7 @@ try {
 				const page = await context.newPage();
 				const response = await page.goto(new URL(item.path, baseURL).href, { waitUntil: "domcontentloaded" });
 				if (!response?.ok()) throw new Error(`${item.name}: HTTP ${response?.status() ?? "no response"}`);
-				await page.getByRole("button", { name: "Open Achilles" }).or(page.locator("main")).first().waitFor();
+				await page.getByRole("button", { name: "Open Odysseus" }).or(page.locator("main")).first().waitFor();
 				if (item.prepare) await item.prepare(page);
 				await page.locator(item.ready).first().waitFor({ state: "visible" });
 				await page.evaluate(() => document.fonts.ready);

@@ -23,7 +23,7 @@
 	const DEFAULT_ACTIONS = defaultSettings().actions;
 
 	let settings = $state<Settings | null>(null);
-	// The page follows the OS scheme; Achilles' theme shows only in the pill previews (SPEC §4).
+	// The page follows the OS scheme; Odysseus' theme shows only in the pill previews (SPEC §4).
 	$effect(() => followSystemScheme());
 	$effect(() => applyFaceTheme(settings));
 	let hotkeys: HotkeysStatus = $state({ failed: [] });
@@ -36,7 +36,7 @@
 	let hermesHome = $state("");
 
 	/** The section list is folded away; remembered across openings. */
-	const NAV_KEY = "achilles.settings.navCollapsed";
+	const NAV_KEY = "odysseus.settings.navCollapsed";
 	let navCollapsed = $state(localStorage.getItem(NAV_KEY) === "1");
 	function toggleNav() {
 		navCollapsed = !navCollapsed;
@@ -125,7 +125,7 @@
 					{ label: "Attach a screenshot", get: (s: Settings) => s.hotkeys.screenshot, key: "screenshot" as const },
 					{ label: "Start a new thread", get: (s: Settings) => s.hotkeys.clear, key: "clear" as const },
 					{ label: "Cycle thinking level", get: (s: Settings) => s.hotkeys.cycleThinking, key: "cycleThinking" as const },
-					{ label: "Bring Achilles here", get: (s: Settings) => s.hotkeys.bring, key: "bring" as const },
+					{ label: "Bring Odysseus here", get: (s: Settings) => s.hotkeys.bring, key: "bring" as const },
 				]
 			: [],
 	);
@@ -156,15 +156,15 @@
 			case "checking":
 				return "Checking…";
 			case "available":
-				return `Achilles ${u.version} is available.`;
+				return `Odysseus ${u.version} is available.`;
 			case "downloading":
-				return `Downloading Achilles ${u.version}…`;
+				return `Downloading Odysseus ${u.version}…`;
 			case "ready":
-				return `Achilles ${u.version} installs when you quit or restart.`;
+				return `Odysseus ${u.version} installs when you quit or restart.`;
 			case "error":
 				return `Couldn't check for updates${u.error ? `: ${u.error}` : "."}`;
 			default:
-				return version ? `Achilles ${version}.` : "";
+				return version ? `Odysseus ${version}.` : "";
 		}
 	}
 
@@ -209,15 +209,15 @@
 	const pages = $derived([
 		{ id: "actions", name: "Actions", desc: "Select text in any app, then press the action's key.", alert: false },
 		{ id: "keys", name: "Keys", desc: "Click a key, then press the new combination. Esc cancels.", alert: keysAlert },
-		{ id: "appearance", name: "Appearance", desc: "How Achilles looks and sits on your screen.", alert: false },
-		{ id: "hermes", name: "Hermes", desc: "The agent behind Achilles.", alert: hermes !== null && hermes.state !== "ready" && hermes.state !== "starting" },
+		{ id: "appearance", name: "Appearance", desc: "How Odysseus looks and sits on your screen.", alert: false },
+		{ id: "hermes", name: "Hermes", desc: "The agent behind Odysseus.", alert: hermes !== null && hermes.state !== "ready" && hermes.state !== "starting" },
 		{ id: "app", name: "App", desc: "Startup and updates.", alert: false },
 	]);
 	const pageIds = ["actions", "keys", "appearance", "hermes", "app"];
 	/** The section list, in two short groups so it reads at a glance. */
 	const NAV_GROUPS = [
 		{ label: "Controls", ids: ["actions", "keys"] },
-		{ label: "Achilles", ids: ["appearance", "hermes", "app"] },
+		{ label: "Odysseus", ids: ["appearance", "hermes", "app"] },
 	];
 	/** A section id as shown; the old Eyes section is now part of Appearance. */
 	const pageOf = (id: string) => {
@@ -289,7 +289,7 @@
 		{/each}
 		{#if version}
 			<p class="version">
-				<span class="mono">Achilles {version}</span>
+				<span class="mono">Odysseus {version}</span>
 				{#if update.state === "ready"}<span class="update-dot" aria-label="Update ready"></span>{/if}
 			</p>
 		{/if}
@@ -456,12 +456,12 @@
 						<button type="button" class="btn" onclick={() => shell.openHermesHome().catch(() => {})}>Open folder</button>
 					</div>
 				</div>
-				<p class="note">Achilles keeps its own Hermes home, apart from any Hermes you set up yourself. Its model, keys, memory and threads live there.</p>
+				<p class="note">Odysseus keeps its own Hermes home, apart from any Hermes you set up yourself. Its model, keys, memory and threads live there.</p>
 			{:else if page === "app"}
 				<div class="group">
 					<div class="row">
 						<div class="label"><span class="title">Start when I sign in</span></div>
-						<Switch label="Start Achilles when I sign in" checked={settings.launchAtLogin} onchange={(v) => save({ launchAtLogin: v })} />
+						<Switch label="Start Odysseus when I sign in" checked={settings.launchAtLogin} onchange={(v) => save({ launchAtLogin: v })} />
 					</div>
 					<div class="row">
 						<div class="label">
@@ -491,13 +491,13 @@
 				<div class="group">
 					<div class="row">
 						<div class="label">
-							<span class="title">Achilles{version ? ` ${version}` : ""}</span>
+							<span class="title">Odysseus{version ? ` ${version}` : ""}</span>
 							<span class="desc">Open source under the MIT licence. No account, no telemetry.</span>
 						</div>
 						<div class="inline end">
-							<button type="button" class="btn ghost" onclick={() => shell.openExternal("https://achilles.ryder.pro")}>Website</button>
-							<button type="button" class="btn ghost" onclick={() => shell.openExternal("https://github.com/racstan/Achilles")}>Source code</button>
-							<button type="button" class="btn" onclick={() => shell.openExternal("https://github.com/racstan/Achilles/issues/new/choose")}>Report a problem</button>
+							<button type="button" class="btn ghost" onclick={() => shell.openExternal("https://odysseus.ryder.pro")}>Website</button>
+							<button type="button" class="btn ghost" onclick={() => shell.openExternal("https://github.com/racstan/Odysseus")}>Source code</button>
+							<button type="button" class="btn" onclick={() => shell.openExternal("https://github.com/racstan/Odysseus/issues/new/choose")}>Report a problem</button>
 						</div>
 					</div>
 				</div>

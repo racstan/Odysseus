@@ -196,7 +196,7 @@ export function createMockShell(): ShellImpl {
 		let tries = 0;
 		const timer = setInterval(() => {
 			if (++tries > 100) return clearInterval(timer);
-			const open = document.querySelector<HTMLElement>('button[aria-label="Open Achilles"]');
+			const open = document.querySelector<HTMLElement>('button[aria-label="Open Odysseus"]');
 			const box = document.querySelector<HTMLTextAreaElement | HTMLInputElement>('[aria-label="Message"]');
 			if (open && !box) open.click();
 			if (!box) return;
@@ -433,7 +433,7 @@ export function createMockShell(): ShellImpl {
 	window.addEventListener("blur", endHint);
 
 	// Hooks for the screenshot script: fire shell `ui` events or Hermes events by hand.
-	(window as unknown as { __achillesMock: unknown }).__achillesMock = {
+	(window as unknown as { __odysseusMock: unknown }).__odysseusMock = {
 		ui: (event: unknown) => emit("ui", event),
 		hermes: (event: unknown) => emit("hermes", event),
 		action,
@@ -457,7 +457,7 @@ export function createMockShell(): ShellImpl {
 				case "hermes_status":
 					return status as T;
 				case "hermes_home":
-					return "C:\\Users\\Sam\\AppData\\Roaming\\achilles\\hermes" as T;
+					return "C:\\Users\\Sam\\AppData\\Roaming\\odysseus\\hermes" as T;
 				case "hermes_open_home":
 					return undefined as T;
 				case "settings_get":
@@ -513,7 +513,7 @@ export function createMockShell(): ShellImpl {
 					window.onpointermove = args?.on ? (e: PointerEvent) => emit("ui", { kind: "gaze", x: e.clientX, y: e.clientY }) : null;
 					return undefined as T;
 				case "now_line":
-					return { app: "Code.exe", windowTitle: "main.rs - achilles" } as T;
+					return { app: "Code.exe", windowTitle: "main.rs - odysseus" } as T;
 				case "window_shape":
 					// ?clip cuts the page to the shapes, as Windows' window region does (window.rs
 					// `set_shape`), so anything the real window would cut off is cut off here too.

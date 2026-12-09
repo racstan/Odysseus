@@ -49,7 +49,7 @@ pub fn watch(on_key: fn(Key, bool) -> Timer, on_timer: fn() -> Option<u32>, dela
     std::thread::spawn(|| {
         // SAFETY: the window belongs to this thread and is serviced by its message loop.
         unsafe {
-            let class: Vec<u16> = "AchillesKeyWatch\0".encode_utf16().collect();
+            let class: Vec<u16> = "OdysseusKeyWatch\0".encode_utf16().collect();
             let wc = WNDCLASSW {
                 lpfnWndProc: Some(proc),
                 lpszClassName: class.as_ptr(),
@@ -82,7 +82,7 @@ pub fn watch(on_key: fn(Key, bool) -> Timer, on_timer: fn() -> Option<u32>, dela
             if RegisterRawInputDevices(&device, 1, std::mem::size_of::<RAWINPUTDEVICE>() as u32)
                 == 0
             {
-                eprintln!("achilles: raw input registration failed, no hotkey hints");
+                eprintln!("odysseus: raw input registration failed, no hotkey hints");
                 return;
             }
             let mut msg: MSG = std::mem::zeroed();

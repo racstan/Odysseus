@@ -1,20 +1,20 @@
 [package]
-name = "achilles"
+name = "odysseus"
 version = "1.0.0"
 description = "A small desktop assistant that lives as a pair of eyes"
 license = "PolyForm-Noncommercial-1.0.0"
 edition = "2021"
 
-# A plain Rust library: Achilles is desktop only. Tauri's template also asks for a static and a
+# A plain Rust library: Odysseus is desktop only. Tauri's template also asks for a static and a
 # dynamic library (for mobile), and each one is another full link on
 # every build.
 [lib]
-name = "achilles_lib"
+name = "odysseus_lib"
 doctest = false
 
 # main.rs only calls the library; without this, `cargo test` links a second, empty test program.
 [[bin]]
-name = "achilles"
+name = "odysseus"
 path = "src/main.rs"
 test = false
 
@@ -33,7 +33,7 @@ tauri-plugin-global-shortcut = "2"
 tokio = { version = "1", features = ["time"] }
 tauri-plugin-opener = "2"
 tauri-plugin-autostart = "2"
-# Timestamps in the ACHILLES_DEBUG event log (eventlog.rs).
+# Timestamps in the ODYSSEUS_DEBUG event log (eventlog.rs).
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 
 [profile.release]
@@ -81,7 +81,7 @@ raw-window-handle = "0.6"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # AppKit, Quartz and Core Foundation (platform/macos.rs, hint/eventtap.rs): the same crates Tauri
-# already builds on macOS, with only the parts Achilles calls.
+# already builds on macOS, with only the parts Odysseus calls.
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSDictionary", "NSEnumerator", "NSString", "NSURL"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "libc", "NSAccessibility", "NSBitmapImageRep", "NSImageRep", "NSPasteboard", "NSPasteboardItem", "NSRunningApplication", "NSWorkspace"] }

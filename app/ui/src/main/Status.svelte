@@ -12,8 +12,8 @@
 
 <div class="status" role="status">
 	{#if hermes?.state === "missing"}
-		<h2>Achilles needs Hermes Agent.</h2>
-		<p>Achilles runs on Hermes Agent, which is not installed yet.</p>
+		<h2>Odysseus needs Hermes Agent.</h2>
+		<p>Odysseus runs on Hermes Agent, which is not installed yet.</p>
 		<div class="actions">
 			<button type="button" class="primary" onclick={() => shell.openExternal(hermes.installUrl)}>How to install</button>
 			<button type="button" class="secondary" onclick={() => app.restart()}>Check again</button>
@@ -34,7 +34,7 @@
 	{#if app.offerOpen}
 		<div class="offer">
 			<h2>Use the model and keys from your own Hermes?</h2>
-			<p>Achilles has its own Hermes home. Copy the model and keys you already set up, so you do not have to enter them again.</p>
+			<p>Odysseus has its own Hermes home. Copy the model and keys you already set up, so you do not have to enter them again.</p>
 			<div class="actions">
 				<button type="button" class="primary" disabled={app.offerBusy} onclick={() => app.copyCredentials()}>Copy them</button>
 				<button type="button" class="secondary" disabled={app.offerBusy} onclick={() => app.dismissOffer()}>Not now</button>

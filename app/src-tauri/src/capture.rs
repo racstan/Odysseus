@@ -203,7 +203,7 @@ impl NowState {
     }
 }
 
-/// Notes the foreground window as the bar is about to be shown. Achilles' own windows are
+/// Notes the foreground window as the bar is about to be shown. Odysseus' own windows are
 /// ignored (the previous snapshot stays). App and title are read now; the selection (UI
 /// Automation only, never a simulated copy) on a worker thread so the bar isn't delayed, and
 /// not at all in Chromium windows (`platform::uia_is_safe`). The summon hotkey notes the window
@@ -233,9 +233,9 @@ pub fn note_summon(app: &AppHandle) {
     });
 }
 
-/// The window the user means by "this page" when they click Achilles: the foreground window, unless
-/// that is on another monitor than Achilles (or is Achilles): keyboard focus stays where they last
-/// typed, but they are looking at the screen Achilles is on, so its front window is the one.
+/// The window the user means by "this page" when they click Odysseus: the foreground window, unless
+/// that is on another monitor than Odysseus (or is Odysseus): keyboard focus stays where they last
+/// typed, but they are looking at the screen Odysseus is on, so its front window is the one.
 fn looked_at(foreground: WindowHandle, own: Option<WindowHandle>) -> WindowHandle {
     let Some(own) = own else {
         return foreground;
@@ -250,7 +250,7 @@ fn looked_at(foreground: WindowHandle, own: Option<WindowHandle>) -> WindowHandl
 }
 
 /// Starts a new snapshot of `window`: app, title and clipboard note, the selection to follow
-/// when `reading`. None (and the previous snapshot stays) for Achilles' own windows, and when
+/// when `reading`. None (and the previous snapshot stays) for Odysseus' own windows, and when
 /// `dedupe` and the same window was noted a moment ago.
 fn begin_note(app: &AppHandle, window: WindowHandle, reading: bool, dedupe: bool) -> Option<u64> {
     if platform::is_own_window(window) || window == WindowHandle(0) {
@@ -295,7 +295,7 @@ pub struct HotkeyNote {
 }
 
 /// The summon key opens the bar or ends a talk over `window`: note it now, in the key handler,
-/// so a prompt sent meanwhile waits for the selection. None for Achilles' own windows.
+/// so a prompt sent meanwhile waits for the selection. None for Odysseus' own windows.
 pub fn begin_hotkey_note(app: &AppHandle, window: WindowHandle) -> Option<HotkeyNote> {
     begin_note(app, window, true, false).map(|generation| HotkeyNote { window, generation })
 }
@@ -331,7 +331,7 @@ pub fn read_selection(app: &AppHandle, note: HotkeyNote, in_now_line: bool) -> O
 }
 
 /// The window a capture is about: the window before the bar while the bar is showing (or when
-/// Achilles itself is in front), else the foreground window.
+/// Odysseus itself is in front), else the foreground window.
 fn target_window(app: &AppHandle, prefer_before_bar: bool) -> WindowHandle {
     let foreground = platform::foreground_window();
     let before = app.state::<NowState>().window_before_bar();

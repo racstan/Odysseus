@@ -44,7 +44,7 @@ pub fn watch(on_key: fn(Key, bool) -> Timer, on_timer: fn() -> Option<u32>, dela
     }
     let delay = Duration::from_millis(u64::from(delay_ms));
     std::thread::Builder::new()
-        .name("achilles-keys".into())
+        .name("odysseus-keys".into())
         .spawn(move || {
             // At first start the permissions aren't there yet: wait for Accessibility (so its
             // prompt doesn't arrive together with Input Monitoring's), then keep trying until
@@ -57,8 +57,8 @@ pub fn watch(on_key: fn(Key, bool) -> Timer, on_timer: fn() -> Option<u32>, dela
                 if !said {
                     said = true;
                     eprintln!(
-                        "achilles: no key events yet (Accessibility or Input Monitoring isn't allowed \
-                         for Achilles), no hotkey hints until it is"
+                        "odysseus: no key events yet (Accessibility or Input Monitoring isn't allowed \
+                         for Odysseus), no hotkey hints until it is"
                     );
                 }
                 std::thread::sleep(RETRY);
@@ -66,7 +66,7 @@ pub fn watch(on_key: fn(Key, bool) -> Timer, on_timer: fn() -> Option<u32>, dela
         })
         .ok();
     std::thread::Builder::new()
-        .name("achilles-keys-timer".into())
+        .name("odysseus-keys-timer".into())
         .spawn(move || timer(on_timer))
         .ok();
 }
@@ -156,7 +156,7 @@ unsafe extern "C-unwind" fn callback(
 const CAPS_LOCK: u16 = 57;
 
 /// A modifier key's change from a flags-changed event: which key (by its code) and whether it is
-/// now down (its device-dependent flag bit). Cmd counts as the Windows key: Achilles' `Super`
+/// now down (its device-dependent flag bit). Cmd counts as the Windows key: Odysseus' `Super`
 /// hotkeys are Cmd on macOS.
 fn modifier(code: u16, flags: u64) -> Option<(Key, bool)> {
     let (key, bit) = match code {
@@ -176,7 +176,7 @@ fn modifier(code: u16, flags: u64) -> Option<(Key, bool)> {
 /// A virtual-key code no leader key uses, for keys the hints only need to see as "another key".
 const OTHER: u16 = 0x07;
 
-/// Maps a Mac virtual key code (a key's position, as Achilles' hotkeys use it) to the hint state
+/// Maps a Mac virtual key code (a key's position, as Odysseus' hotkeys use it) to the hint state
 /// machine's key: the keys a leader can be, as the Windows virtual-key codes `vk_for` uses, and
 /// anything else as some other key.
 pub(super) fn key_for_code(code: u16) -> Key {

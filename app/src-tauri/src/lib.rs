@@ -117,6 +117,6 @@ pub fn run() {
             commands::gaze_follow,
         ])
         .build(tauri::generate_context!())
-        .expect("failed to build Achilles")
+        .expect("failed to build Odysseus")
         .run(|_app, _event| {});
 }

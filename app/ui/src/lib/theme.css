@@ -1,4 +1,4 @@
-/* Achilles design tokens. The face is always dark, whatever the OS theme (SPEC §4). */
+/* Odysseus design tokens. The face is always dark, whatever the OS theme (SPEC §4). */
 :root {
 	color-scheme: dark;
 	--face-hi: #181b22;

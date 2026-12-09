@@ -1,13 +1,13 @@
 //! Clipboard history (docs/ARCHITECTURE.md, "Clipboard history"): the last 20 text entries the
-//! user copied while Achilles runs, newest first, in memory only.
+//! user copied while Odysseus runs, newest first, in memory only.
 //!
 //! This module is pure: the platform's clipboard listener reports each change with its
-//! clipboard sequence number, and Achilles' own clipboard use (the selection capture and the
+//! clipboard sequence number, and Odysseus' own clipboard use (the selection capture and the
 //! paste-back) opens and closes "own" spans of sequence numbers whose changes are skipped.
 //!
-//! Achilles marks what it leaves on the clipboard with the formats that keep it out of clipboard
-//! history, the same mark a password manager uses. The history remembers the last state Achilles
-//! left, and whether it was private before Achilles touched it, so `private` can tell the two
+//! Odysseus marks what it leaves on the clipboard with the formats that keep it out of clipboard
+//! history, the same mark a password manager uses. The history remembers the last state Odysseus
+//! left, and whether it was private before Odysseus touched it, so `private` can tell the two
 //! apart however many spans have passed since.
 // Only the Windows listener and selection capture write to the history.
 #![cfg_attr(not(windows), allow(dead_code))]
@@ -29,7 +29,7 @@ const OWN_SPANS: usize = 8;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Change {
     Text(String),
-    /// Marked private by a password manager (or by Achilles, see `own`).
+    /// Marked private by a password manager (or by Odysseus, see `own`).
     Private,
     /// An image, files, or nothing: not recorded.
     Other,
@@ -52,19 +52,19 @@ pub struct Listed {
     pub preview: String,
 }
 
-/// Changes Achilles makes itself: those with a sequence number after `after` and up to `until`
+/// Changes Odysseus makes itself: those with a sequence number after `after` and up to `until`
 /// (open while `until` is None).
 #[derive(Clone, Copy, Debug)]
 struct Own {
     id: u64,
     after: u32,
     until: Option<u32>,
-    /// What Achilles left on the clipboard was private before Achilles touched it.
+    /// What Odysseus left on the clipboard was private before Odysseus touched it.
     private: bool,
 }
 
-/// What Achilles last left on the clipboard: its sequence number, and whether that content was
-/// private before Achilles touched it.
+/// What Odysseus last left on the clipboard: its sequence number, and whether that content was
+/// private before Odysseus touched it.
 #[derive(Clone, Copy, Debug)]
 struct Left {
     seq: u32,
@@ -95,7 +95,7 @@ impl History {
         self.entries.truncate(CAP);
     }
 
-    /// Achilles is about to change the clipboard; `seq` is the sequence number now. Returns an id
+    /// Odysseus is about to change the clipboard; `seq` is the sequence number now. Returns an id
     /// for `end_own`.
     pub fn begin_own(&mut self, seq: u32) -> u64 {
         self.next_id += 1;
@@ -111,9 +111,9 @@ impl History {
         self.next_id
     }
 
-    /// Achilles is done; `seq` is the sequence number of what it left on the clipboard, and
-    /// `private` says whether that content was private before Achilles touched it.
-    /// A span that changed nothing leaves the record of what Achilles last left alone.
+    /// Odysseus is done; `seq` is the sequence number of what it left on the clipboard, and
+    /// `private` says whether that content was private before Odysseus touched it.
+    /// A span that changed nothing leaves the record of what Odysseus last left alone.
     pub fn end_own(&mut self, id: u64, seq: u32, private: bool) {
         let Some(span) = self.own.iter_mut().find(|s| s.id == id) else {
             return;
@@ -126,8 +126,8 @@ impl History {
     }
 
     /// Whether the content at `seq` is private, given whether it carries the exclude-from-history
-    /// mark (`marked`). A mark Achilles put there itself counts only if the content was private
-    /// before Achilles touched it; any other mark is a password manager's.
+    /// mark (`marked`). A mark Odysseus put there itself counts only if the content was private
+    /// before Odysseus touched it; any other mark is a password manager's.
     pub fn private(&self, seq: u32, marked: bool) -> bool {
         if !marked {
             return false;
@@ -138,7 +138,7 @@ impl History {
         }
     }
 
-    /// Some(private) when the change at `seq` was Achilles' own.
+    /// Some(private) when the change at `seq` was Odysseus' own.
     pub fn own(&self, seq: u32) -> Option<bool> {
         self.own
             .iter()
@@ -258,16 +258,16 @@ mod tests {
     }
 
     #[test]
-    fn skips_achilless_own_changes() {
+    fn skips_odysseuss_own_changes() {
         let mut h = History::default();
         let t = Instant::now();
         h.observe(10, text("user copy"), t);
-        // Selection capture: the app's copy (11) and Achilles' restore (12).
+        // Selection capture: the app's copy (11) and Odysseus' restore (12).
         let span = h.begin_own(10);
         h.observe(11, text("selected words"), t);
         h.end_own(span, 12, false);
         h.observe(12, text("user copy"), t);
-        // Paste-back: Achilles' text (13), then the restore (14).
+        // Paste-back: Odysseus' text (13), then the restore (14).
         let paste = h.begin_own(12);
         h.end_own(paste, 13, false);
         h.observe(13, text("rewritten words"), t);
@@ -300,17 +300,17 @@ mod tests {
         let mut h = History::default();
         let t = Instant::now();
         h.observe(10, text("user copy"), t);
-        // A selection capture: the app's copy (11), Achilles' restore (12) carries the mark.
+        // A selection capture: the app's copy (11), Odysseus' restore (12) carries the mark.
         let span = h.begin_own(10);
         h.end_own(span, 12, false);
         assert!(!h.private(12, true));
-        // Many captures that changed nothing, each seeing the mark Achilles left.
+        // Many captures that changed nothing, each seeing the mark Odysseus left.
         for _ in 0..(OWN_SPANS + 2) {
             let span = h.begin_own(12);
             h.end_own(span, 12, true);
         }
         assert!(!h.private(12, true), "still the user's ordinary copy");
-        // A late message for the restore is still Achilles' own.
+        // A late message for the restore is still Odysseus' own.
         h.observe(12, text("restored"), t);
         assert_eq!(texts(&h), vec!["user copy"]);
     }
@@ -318,7 +318,7 @@ mod tests {
     #[test]
     fn password_manager_content_stays_private() {
         let mut h = History::default();
-        // Marked by a password manager, Achilles never touched it.
+        // Marked by a password manager, Odysseus never touched it.
         assert!(h.private(20, true));
         // A capture over it restores it private.
         let span = h.begin_own(20);

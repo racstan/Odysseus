@@ -21,7 +21,7 @@
 		</button>
 	{/if}
 	{#if app.updateReady}
-		<button type="button" class="mono item level" title="Install Achilles {app.updateReady} and restart" onclick={() => shell.updateRestart()}>Restart to update</button>
+		<button type="button" class="mono item level" title="Install Odysseus {app.updateReady} and restart" onclick={() => shell.updateRestart()}>Restart to update</button>
 	{/if}
 	{#if ctx !== null}<span class="mono item" title="Context used">{ctx}% ctx</span>{/if}
 	{#if app.thinkingLevel !== null}

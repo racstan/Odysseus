@@ -271,7 +271,7 @@ pub fn register_all(app: &AppHandle, settings: &Settings) {
     let status = Status { failed };
     for failure in &status.failed {
         eprintln!(
-            "achilles: hotkey {} ({}) not registered: {}",
+            "odysseus: hotkey {} ({}) not registered: {}",
             failure.name, failure.binding, failure.error
         );
     }
@@ -382,7 +382,7 @@ fn summon(app: &AppHandle, pressed: bool) {
     let window = crate::platform::foreground_window();
     let note = crate::capture::begin_hotkey_note(app, window);
     let Some(note) = note else {
-        // Achilles itself is in front: no outside selection to bring.
+        // Odysseus itself is in front: no outside selection to bring.
         let kind = if open { "hide" } else { "summon" };
         emit_ui(app, json!({ "kind": kind }));
         return;

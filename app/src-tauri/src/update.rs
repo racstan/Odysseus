@@ -1,6 +1,6 @@
 //! Self-update (docs/ARCHITECTURE.md "Shipping"): `settings.updates` auto / notify / off, checked
 //! 30 s after start and every 6 hours. `auto` downloads in the background and installs when
-//! Achilles quits from its menu or on "Restart to update"; `notify` only reports. Network errors stay
+//! Odysseus quits from its menu or on "Restart to update"; `notify` only reports. Network errors stay
 //! quiet: state `error` with a short message, never a dialog.
 
 use std::sync::Mutex;
@@ -272,7 +272,7 @@ fn install(app: &AppHandle) -> Result<(), String> {
 pub fn install_on_quit(app: &AppHandle) {
     if app.state::<Updates>().status().state == State::Ready {
         if let Err(e) = install(app) {
-            eprintln!("achilles: update install failed: {e}");
+            eprintln!("odysseus: update install failed: {e}");
         }
     }
 }

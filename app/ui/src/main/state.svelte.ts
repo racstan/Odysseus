@@ -19,7 +19,7 @@ import { fallbackLook, lidFor, saysThanks } from "../lib/eyes/look.ts";
 import type { Settings } from "../lib/settings.ts";
 import { type DroppedImage, newId, onCaret, onHermes, onPointerNear, onSettingsChanged, onUi, shell, type UiEvent, type WindowMode } from "../lib/shell.ts";
 import type { Layout } from "../lib/shell.ts";
-import { achillesKey, type KeyPress } from "./keys.ts";
+import { odysseusKey, type KeyPress } from "./keys.ts";
 import { AUTO_FOLD_MS, bubbleLinger, collapseAfter, DEFAULT_LAYOUT, mayCollapse, type Dims, type Drawn, dimsFor, shapesFor, sideFor, stageSize, stripFor } from "./stage.ts";
 import { addReasoning, foldReasoning, type ReasoningState } from "./reasoning.ts";
 
@@ -69,7 +69,7 @@ export interface Toast {
 }
 
 /** Hermes's offer to reuse the user's own Hermes model and keys, asked once (localStorage). */
-const OFFER_KEY = "achilles.credentialsOffer";
+const OFFER_KEY = "odysseus.credentialsOffer";
 
 const UNDO_MS = 5000;
 
@@ -113,7 +113,7 @@ export class MainState {
 	/** The message, typed, has reached the meter and thinking level: they float off
 	 * the bar to give it the room. */
 	crowded = $state(false);
-	/** Achilles is gliding to the pointer ("Bring Achilles here"), and which way it is going. */
+	/** Odysseus is gliding to the pointer ("Bring Odysseus here"), and which way it is going. */
 	travelling: { dx: number; dy: number } | null = $state(null);
 	/** It has just arrived: the eyes settle with a wobble. */
 	arrived = $state(false);
@@ -191,7 +191,7 @@ export class MainState {
 		this.focusTick += 1;
 	}
 
-	/** Files landed on Achilles: the first picture is attached, every other path goes in the message. */
+	/** Files landed on Odysseus: the first picture is attached, every other path goes in the message. */
 	async #onDrop(image: DroppedImage | null, paths: string[]) {
 		const rest = [...paths];
 		if (image) {
@@ -334,10 +334,10 @@ export class MainState {
 		if (this.busy) await shell.send({ type: "cancel" }).catch(() => {});
 	}
 
-	/** Achilles' keys, pressed in the bar: true if the key was Achilles'. */
+	/** Odysseus' keys, pressed in the bar: true if the key was Odysseus'. */
 	key(press: KeyPress): boolean {
 		this.nudge();
-		const action = achillesKey(press);
+		const action = odysseusKey(press);
 		if (action === "escape") void this.escape();
 		else if (action === "transcript") void this.toggleTranscript();
 		return action !== null;

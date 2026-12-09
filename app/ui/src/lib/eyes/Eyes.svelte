@@ -190,7 +190,7 @@
 				: "none",
 	);
 	const label = $derived(
-		progress === null ? `Achilles is ${expression}` : `Downloading a voice model, ${Math.round(Math.min(Math.max(progress, 0), 1) * 100)}%`,
+		progress === null ? `Odysseus is ${expression}` : `Downloading a voice model, ${Math.round(Math.min(Math.max(progress, 0), 1) * 100)}%`,
 	);
 
 	// The eye body sits in 20..88 of a 108-unit box; the margin leaves room for the glow.
@@ -345,7 +345,7 @@
 
 
 	// ── life (life.ts) ──
-	// While Achilles thinks, works, listens, speaks or draws, the face keeps doing small things on
+	// While Odysseus thinks, works, listens, speaks or draws, the face keeps doing small things on
 	// uneven timers: wandering gaze, squints, blinks, a sway, brows and mouth. Each is a one-off
 	// animation of translate, scale, rotate or opacity (compositor only); the glow also breathes
 	// slowly. A gesture never repeats twice in a row. Off with reduced motion, hidden or asleep

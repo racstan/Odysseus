@@ -39,7 +39,7 @@ test("Settings follows the OS scheme live, and the theme only reaches the pill p
 	dark = true;
 	for (const fn of listeners) fn();
 	expect(props.size).toBe(0);
-	// Picking a Achilles theme changes the previews' eyes, never the page.
+	// Picking a Odysseus theme changes the previews' eyes, never the page.
 	applyFaceTheme({ eyes: { theme: "rose" } });
 	expect(faceState.theme).toBe("rose");
 	expect(props.size).toBe(0);

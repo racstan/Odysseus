@@ -1,4 +1,4 @@
-// A picture dropped on Achilles, made ready for the model like a screenshot (capture.rs): the
+// A picture dropped on Odysseus, made ready for the model like a screenshot (capture.rs): the
 // long edge at most MAX_EDGE px, as PNG, JPEG or WebP.
 import type { ImageAttachment } from "./protocol.ts";
 import type { DroppedImage } from "./shell.ts";

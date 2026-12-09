@@ -1,16 +1,16 @@
-# Achilles
+# Odysseus
 
 A desktop assistant that lives as a pair of eyes at the edge of your screen, powered by [Hermes Agent](https://github.com/NousResearch/hermes-agent).
 
-Press a key to type, or hold it to talk. Achilles opens a bar, sends what you say to Hermes Agent, and shows the reply in a bubble under the eyes. Everything behind the eyes (models, tools, memory, skills, add-ons, settings) is Hermes Agent's own; Achilles is the desktop face on top of it.
+Press a key to type, or hold it to talk. Odysseus opens a bar, sends what you say to Hermes Agent, and shows the reply in a bubble under the eyes. Everything behind the eyes (models, tools, memory, skills, add-ons, settings) is Hermes Agent's own; Odysseus is the desktop face on top of it.
 
 > [!NOTE]
-> **Status: early.** Achilles started from Winku's desktop app and is being moved onto Hermes Agent. Right now the app builds and opens, but it is not yet connected to Hermes, so it can't answer. There are no releases yet.
+> **Status: early.** Odysseus started from Winku's desktop app and is being moved onto Hermes Agent. Right now the app builds and opens, but it is not yet connected to Hermes, so it can't answer. There are no releases yet.
 
 ## What you need
 
 - Windows 10 or 11 (Windows is the first platform; Linux and macOS code is inherited but untested).
-- [Hermes Agent](https://github.com/NousResearch/hermes-agent) installed. Achilles keeps its own **Hermes home** (`%APPDATA%\achilles\hermes`), apart from any Hermes setup you already use.
+- [Hermes Agent](https://github.com/NousResearch/hermes-agent) installed. Odysseus keeps its own **Hermes home** (`%APPDATA%\odysseus\hermes`), apart from any Hermes setup you already use.
 
 ## Build from source
 
@@ -20,19 +20,19 @@ See [CONTRIBUTING.md](CONTRIBUTING.md#build-from-source).
 
 - `app/ui`: the Svelte UI (eyes, bar, bubble, transcript, settings).
 - `app/src-tauri`: the Tauri/Rust shell (windows, hotkeys, tray, screen and clipboard access).
-- Hermes Agent is the whole backend. Achilles adds nothing of its own on the backend side; see [ADR 0001](docs/adr/0001-hermes-is-the-whole-backend.md).
+- Hermes Agent is the whole backend. Odysseus adds nothing of its own on the backend side; see [ADR 0001](docs/adr/0001-hermes-is-the-whole-backend.md).
 
 [GLOSSARY.md](GLOSSARY.md) has the words the docs and code use.
 
 ## Contributing
 
-Bug reports and ideas are welcome in [Issues](https://github.com/racstan/Achilles/issues/new/choose). For a pull request, open an issue first so we can agree on the change. [CONTRIBUTING.md](CONTRIBUTING.md) covers building and the tests. Security problems go through [SECURITY.md](SECURITY.md).
+Bug reports and ideas are welcome in [Issues](https://github.com/racstan/Odysseus/issues/new/choose). For a pull request, open an issue first so we can agree on the change. [CONTRIBUTING.md](CONTRIBUTING.md) covers building and the tests. Security problems go through [SECURITY.md](SECURITY.md).
 
 ## License
 
 [PolyForm Noncommercial 1.0.0](LICENSE): free for any noncommercial use.
 
-Achilles started from the desktop app of [Winku](https://github.com/RyderAsKing/Winku). That code was released under the MIT License, whose notice it keeps:
+Odysseus started from the desktop app of [Winku](https://github.com/RyderAsKing/Winku). That code was released under the MIT License, whose notice it keeps:
 
 <details>
 <summary>MIT License (code that came from Winku)</summary>

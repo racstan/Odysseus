@@ -1,4 +1,4 @@
-// The dot field behind the pill's face: a fine grid of dots that lights up with what Achilles is
+// The dot field behind the pill's face: a fine grid of dots that lights up with what Odysseus is
 // doing, brightest by the eyes and fading along the bar. At idle it is blank and nothing runs.
 // Loops run while the bar shows (the motion budget, SPEC §4); bursts are one-offs that mark an
 // event. Everything here is pure: a dot's brightness (0…1) from where it is and when.

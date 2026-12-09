@@ -1,5 +1,5 @@
 <script lang="ts">
-	// History (SPEC §8): the Hermes sessions Achilles started. Read and search threads and actions;
+	// History (SPEC §8): the Hermes sessions Odysseus started. Read and search threads and actions;
 	// restore one as the current thread. The session list folds away, and the choice is remembered.
 	import type { HistoryEntry, TranscriptItem } from "../lib/protocol.ts";
 	import "../lib/theme.css";
@@ -67,7 +67,7 @@
 		return () => clearTimeout(timer);
 	});
 
-	// The page follows the OS light or dark scheme, live, not Achilles' theme (SPEC §4).
+	// The page follows the OS light or dark scheme, live, not Odysseus' theme (SPEC §4).
 	$effect(() => followSystemScheme());
 
 	$effect(() => {
@@ -81,7 +81,7 @@
 	/** Hermes gives no time for some sessions (0). */
 	const when = (at: number) => (at > 0 ? ` · ${dateFormat.format(at)}` : "");
 
-	const NAV_KEY = "achilles.history.listCollapsed";
+	const NAV_KEY = "odysseus.history.listCollapsed";
 	let collapsed = $state(localStorage.getItem(NAV_KEY) === "1");
 	function toggleList() {
 		collapsed = !collapsed;

@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The pill, and the bar it stretches into. The eyes never move: the bar grows from the pill
-	// toward the middle of the screen. Click the eyes to open or close, drag them to move Achilles,
+	// toward the middle of the screen. Click the eyes to open or close, drag them to move Odysseus,
 	// right-click for the menu. Open: the message box, then the context meter and thinking level,
 	// which float off the bar (App.svelte) once there is a message, so it has the whole bar.
 	//
@@ -259,7 +259,7 @@
 		bind:this={eyesButton}
 		class="eyes"
 		type="button"
-		aria-label={open ? "Close Achilles" : "Open Achilles"}
+		aria-label={open ? "Close Odysseus" : "Open Odysseus"}
 		{onpointerdown}
 		onmousedown={(event) => event.preventDefault()}
 		onpointerenter={() => {
@@ -298,7 +298,7 @@
 		/>
 		{#if app.updateReady && !open}
 			<span class="badges">
-				<span class="dot update" title="Achilles {app.updateReady} installs when you quit or restart"></span>
+				<span class="dot update" title="Odysseus {app.updateReady} installs when you quit or restart"></span>
 			</span>
 		{/if}
 	</button>
@@ -475,7 +475,7 @@
 			scale: 1;
 		}
 	}
-	/* Files held over Achilles: the edge lights up in the eyes' colour, and the eyes lean in. */
+	/* Files held over Odysseus: the edge lights up in the eyes' colour, and the eyes lean in. */
 	.head::after {
 		content: "";
 		position: absolute;

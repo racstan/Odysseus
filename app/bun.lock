@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "achilles-app",
+      "name": "odysseus-app",
       "dependencies": {
         "@tauri-apps/api": "2.12.4",
         "dompurify": "3.4.17",

@@ -32,7 +32,7 @@ pub fn apply_settings(app: &AppHandle, old: &Settings, new: &Settings) {
     let _ = app.emit(SETTINGS_CHANGED, new);
 }
 
-/// Registers or removes Achilles from launch at login. Release builds only: dev runs never
+/// Registers or removes Odysseus from launch at login. Release builds only: dev runs never
 /// register themselves.
 pub fn apply_launch_at_login(app: &AppHandle, enabled: bool) {
     #[cfg(not(debug_assertions))]
@@ -45,7 +45,7 @@ pub fn apply_launch_at_login(app: &AppHandle, enabled: bool) {
             _ => Ok(()),
         };
         if let Err(e) = result {
-            eprintln!("achilles: launch at login: {e}");
+            eprintln!("odysseus: launch at login: {e}");
         }
     }
     #[cfg(debug_assertions)]

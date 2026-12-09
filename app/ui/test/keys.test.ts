@@ -1,14 +1,14 @@
 import { expect, test } from "bun:test";
-import { achillesKey, type KeyPress } from "../src/main/keys.ts";
+import { odysseusKey, type KeyPress } from "../src/main/keys.ts";
 
 const key = (k: string, mods: Partial<KeyPress> = {}): KeyPress => ({ key: k, ctrl: false, alt: false, shift: false, meta: false, ...mods });
 
-test("Esc and Ctrl+J are Achilles' keys; other keys are not", () => {
-	expect(achillesKey(key("Escape"))).toBe("escape");
-	expect(achillesKey(key("j", { ctrl: true }))).toBe("transcript");
-	expect(achillesKey(key("J", { ctrl: true }))).toBe("transcript");
-	expect(achillesKey(key("j"))).toBeNull();
-	expect(achillesKey(key("j", { ctrl: true, shift: true }))).toBeNull();
-	expect(achillesKey(key("j", { ctrl: true, alt: true }))).toBeNull();
-	expect(achillesKey(key("Enter"))).toBeNull();
+test("Esc and Ctrl+J are Odysseus' keys; other keys are not", () => {
+	expect(odysseusKey(key("Escape"))).toBe("escape");
+	expect(odysseusKey(key("j", { ctrl: true }))).toBe("transcript");
+	expect(odysseusKey(key("J", { ctrl: true }))).toBe("transcript");
+	expect(odysseusKey(key("j"))).toBeNull();
+	expect(odysseusKey(key("j", { ctrl: true, shift: true }))).toBeNull();
+	expect(odysseusKey(key("j", { ctrl: true, alt: true }))).toBeNull();
+	expect(odysseusKey(key("Enter"))).toBeNull();
 });

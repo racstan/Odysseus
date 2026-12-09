@@ -1,11 +1,11 @@
-# Achilles
+# Odysseus
 
 A desktop assistant that lives as a pair of eyes at the edge of the screen, with Hermes Agent behind it. These are the words its docs, code and UI use for things specific to it.
 
 ## Surfaces
 
 **Eyes**:
-Achilles at rest: the small dark shape with two eyes that sits at the edge of the screen and shows what Achilles is doing.
+Odysseus at rest: the small dark shape with two eyes that sits at the edge of the screen and shows what Odysseus is doing.
 _Avoid_: Pill (in user-facing text; it is only the name of the shape), widget, mascot, avatar
 
 **Bar**:
@@ -43,5 +43,5 @@ _Avoid_: Job (in user-facing text), cron, reminder (a reminder is one kind of ta
 ## Hermes
 
 **Hermes home**:
-The Hermes Agent data folder Achilles uses (its `config.yaml`, sessions, skills and add-ons), kept apart from any Hermes setup the user has of their own.
+The Hermes Agent data folder Odysseus uses (its `config.yaml`, sessions, skills and add-ons), kept apart from any Hermes setup the user has of their own.
 _Avoid_: Profile, data dir (in user-facing text), Hermes config (that is one file inside it)

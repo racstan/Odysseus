@@ -58,7 +58,7 @@ pub struct Hotkeys {
     pub screenshot: String,
     pub clear: String,
     pub cycle_thinking: String,
-    /// "Bring Achilles here". Missing from files saved before 0.1.6; the struct default fills it in.
+    /// "Bring Odysseus here". Missing from files saved before 0.1.6; the struct default fills it in.
     pub bring: String,
     #[serde(flatten)]
     pub extra: Extra,
@@ -299,7 +299,7 @@ impl Default for Settings {
             version: 1,
             actions: default_actions(),
             hotkeys: Hotkeys::default(),
-            // Winku uses plain Ctrl+Alt; Achilles adds Shift so both can run side by side.
+            // Winku uses plain Ctrl+Alt; Odysseus adds Shift so both can run side by side.
             leader_key: Some(DEFAULT_LEADER.into()),
             eyes: Eyes::default(),
             appearance: Appearance::default(),
@@ -422,7 +422,7 @@ pub fn load(data_dir: &Path) -> Settings {
         }
         Err(e) => {
             eprintln!(
-                "achilles: {} is invalid ({e}); using defaults",
+                "odysseus: {} is invalid ({e}); using defaults",
                 file.display()
             );
             let _ = fs::rename(&file, data_dir.join(format!("{FILE_NAME}.bad")));

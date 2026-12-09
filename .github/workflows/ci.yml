@@ -61,4 +61,4 @@ jobs:
         shell: pwsh
         run: |
           bunx tauri build --no-bundle
-          Get-Item src-tauri/target/release/achilles.exe | Select-Object Name, @{n="SizeMB";e={[math]::Round($_.Length/1MB,1)}}
+          Get-Item src-tauri/target/release/odysseus.exe | Select-Object Name, @{n="SizeMB";e={[math]::Round($_.Length/1MB,1)}}

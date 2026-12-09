@@ -20,7 +20,7 @@ type Transient = MoodLook | "cleared" | "squint";
 export type Point = { x: number; y: number };
 /** What the eyes do after a puff: dazed (big build-up only), then relieved, with sweat after a big one. */
 type Aftermath = "dazed" | "relieved" | "relievedSweat";
-/** Achilles is waiting on the user: a risky-action permission prompt. */
+/** Odysseus is waiting on the user: a risky-action permission prompt. */
 export type Waiting = "permission";
 /** Looks flashed in the middle of a run; a change of activity within the run leaves them be. */
 const RUN_LOOKS: ReadonlySet<Transient> = new Set(["determined"]);
@@ -114,7 +114,7 @@ const DETERMINED_MS = 1800;
 /** A run at least this long (ms) or with this many tool steps that ends well gets a proud bounce. */
 export const PROUD_RUN_MS = 60_000;
 export const PROUD_RUN_STEPS = 6;
-/** The error look shows this long, ms, then Achilles looks sorry for `SORRY_AFTER_ERROR_MS`. */
+/** The error look shows this long, ms, then Odysseus looks sorry for `SORRY_AFTER_ERROR_MS`. */
 export const ERROR_MS = 3000;
 export const SORRY_AFTER_ERROR_MS = 2600;
 /** Waking up: a small surprised blink this long, ms. */
@@ -195,7 +195,7 @@ export class EyeController {
 	readonly hoverStill: boolean = $derived(this.reduceMotion || this.#effects === "saver");
 	/** Continuous loops allowed right now. */
 	readonly animate: boolean = $derived(this.barVisible && !this.sleeping && !this.reduceMotion);
-	/** Files are being dragged over Achilles. */
+	/** Files are being dragged over Odysseus. */
 	dragging = $state(false);
 	/** Lively effects allowed right now: the setting, eyes shown, no fullscreen app. */
 	readonly lively: boolean = $derived(this.#effects === "lively" && !this.#hidden && !this.#fullscreen);
@@ -452,7 +452,7 @@ export class EyeController {
 		if (this.#asks === 0 && this.waiting === "permission") this.#stopWaiting();
 	}
 
-	/** The user answered whatever Achilles was waiting on. */
+	/** The user answered whatever Odysseus was waiting on. */
 	answered() {
 		this.#stopWaiting();
 	}
@@ -520,7 +520,7 @@ export class EyeController {
 		this.#handle?.noted();
 	}
 
-	/** Achilles sets off toward the pointer: wide eyes for the trip. */
+	/** Odysseus sets off toward the pointer: wide eyes for the trip. */
 	travelling() {
 		this.touch();
 		// Never over a mood halfway through.
@@ -553,7 +553,7 @@ export class EyeController {
 		} else this.#flash("happy", 1400);
 	}
 
-	/** Files came over Achilles (true) or left or landed (false): wide eyes while they hover. */
+	/** Files came over Odysseus (true) or left or landed (false): wide eyes while they hover. */
 	setDragging(over: boolean) {
 		if (over === this.dragging) return;
 		this.dragging = over;

@@ -23,7 +23,7 @@ export type UiEvent =
 	| { kind: "menu"; item: MenuItem }
 	/** An update is downloaded (auto) or available (notify): the eyes show a small dot. */
 	| { kind: "update_ready"; version: string }
-	/** "Bring Achilles here": the pill starts gliding to the pointer (how far, logical px), or has arrived. */
+	/** "Bring Odysseus here": the pill starts gliding to the pointer (how far, logical px), or has arrived. */
 	| { kind: "bring"; phase: "start"; dx: number; dy: number }
 	| { kind: "bring"; phase: "end" }
 	/** The pill moved across the screen: things now grow the other way. */
@@ -43,7 +43,7 @@ export type UiEvent =
 	/** While `gazeFollow(true)`: the pointer moved, logical px from the main window's top-left. */
 	| { kind: "gaze"; x: number; y: number };
 
-/** A picture dropped on Achilles, before it is scaled for the model (dropimage.ts). */
+/** A picture dropped on Odysseus, before it is scaled for the model (dropimage.ts). */
 export interface DroppedImage {
 	path: string;
 	name: string;
@@ -140,7 +140,7 @@ export const shell = {
 	answer: (answer: Answer) => invoke<void>("hermes_answer", { answer }),
 	/** The last status the shell reported, for a window that opened after it. */
 	hermesStatus: () => invoke<HermesState | null>("hermes_status"),
-	/** Achilles' own Hermes home, a path. */
+	/** Odysseus' own Hermes home, a path. */
 	hermesHome: () => invoke<string>("hermes_home"),
 	openHermesHome: () => invoke<void>("hermes_open_home"),
 	settingsGet: () => invoke<Settings>("settings_get"),

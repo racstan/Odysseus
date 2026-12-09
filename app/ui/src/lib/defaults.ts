@@ -48,7 +48,7 @@ export function defaultSettings(): Settings {
 			cycleThinking: "Ctrl+Alt+T",
 			bring: "Ctrl+Alt+B",
 		},
-		// Winku uses plain Ctrl+Alt; Achilles adds Shift so both can run side by side.
+		// Winku uses plain Ctrl+Alt; Odysseus adds Shift so both can run side by side.
 		leaderKey: "Ctrl+Alt+Shift",
 		eyes: { hidden: false, size: "small", positions: {}, theme: "midnight", eyeColour: "level", customColour: "#5EF6F0", autoCollapse: true, collapseSeconds: 30 },
 		appearance: defaultAppearance(),

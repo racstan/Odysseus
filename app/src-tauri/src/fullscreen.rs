@@ -64,7 +64,7 @@ pub fn is_shell_class(class: &str) -> bool {
     )
 }
 
-/// True when the foreground window covers its whole monitor and isn't the shell or Achilles.
+/// True when the foreground window covers its whole monitor and isn't the shell or Odysseus.
 pub fn is_fullscreen(class: &str, own: bool, window: Bounds, monitor: Bounds) -> bool {
     !own && !is_shell_class(class)
         && monitor.right > monitor.left

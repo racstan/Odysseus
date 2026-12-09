@@ -1,8 +1,8 @@
 # Starts the release build in smoke mode, lets it settle, and reports idle memory for the
-# whole process tree: achilles.exe, achilles-engine.exe and the WebView2 processes it spawned.
+# whole process tree: odysseus.exe, odysseus-engine.exe and the WebView2 processes it spawned.
 # Then samples CPU time over a quiet window with the resting pill showing (SPEC §4: close to 0%).
 param(
-  [string]$Exe = "$PSScriptRoot\..\src-tauri\target\release\achilles.exe",
+  [string]$Exe = "$PSScriptRoot\..\src-tauri\target\release\odysseus.exe",
   [int]$SettleSeconds = 20,
   [int]$BudgetMB = 150,
   [int]$CpuSampleSeconds = 20,
@@ -10,9 +10,9 @@ param(
 )
 $ErrorActionPreference = "Stop"
 
-$env:ACHILLES_SMOKE = "1"
-$env:ACHILLES_SMOKE_STAY = "1"
-$out = Join-Path $env:RUNNER_TEMP "achilles-smoke.out"
+$env:ODYSSEUS_SMOKE = "1"
+$env:ODYSSEUS_SMOKE_STAY = "1"
+$out = Join-Path $env:RUNNER_TEMP "odysseus-smoke.out"
 $app = Start-Process -FilePath $Exe -PassThru -RedirectStandardOutput $out
 Start-Sleep -Seconds $SettleSeconds
 

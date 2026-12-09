@@ -113,7 +113,7 @@ const STATE_COLOURS: Partial<Record<EyeState, string>> = {
 	error: "#FF8B82",
 	cleared: "#E7FFFB",
 	drawing: "#C8F27A",
-	// Only what Achilles is doing has a signal colour. Every feeling, micro-face and shake stage keeps
+	// Only what Odysseus is doing has a signal colour. Every feeling, micro-face and shake stage keeps
 	// the resting tint (the eye colour chosen in Settings), so a chosen colour stays the face's colour.
 };
 
