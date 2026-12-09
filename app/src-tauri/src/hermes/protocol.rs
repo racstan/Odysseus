@@ -213,6 +213,72 @@ pub enum Command {
     Restart,
 }
 
+/// One row of the transcript (`TranscriptItem`), built by the shell from a Hermes session's updates.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum TranscriptItem {
+    User {
+        id: String,
+        text: String,
+        images: u32,
+        /// Sent while a reply ran, to steer it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        steered: bool,
+        at: u64,
+    },
+    Assistant {
+        id: String,
+        text: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        aborted: bool,
+        at: u64,
+    },
+    Tool {
+        id: String,
+        name: String,
+        summary: String,
+        ok: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        detail: Option<String>,
+        at: u64,
+    },
+    Error {
+        id: String,
+        error_kind: ErrorKind,
+        message: String,
+        at: u64,
+    },
+    Notice {
+        id: String,
+        text: String,
+        at: u64,
+    },
+}
+
+/// `HistoryEntry::kind`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HistoryKind {
+    Thread,
+    Action,
+}
+
+/// A Hermes session, as History lists it (`HistoryEntry`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryEntry {
+    pub id: String,
+    pub kind: HistoryKind,
+    pub title: String,
+    /// ms since epoch; 0 when Hermes gives none.
+    pub updated_at: u64,
+    pub current: bool,
+}
+
 /// The answer to a `permission` Event. `option_id` null means dismissed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -345,6 +411,43 @@ mod tests {
         let value = serde_json::to_value(&command).unwrap();
         assert_eq!(value["action"]["useThreadContext"], false);
         assert_eq!(serde_json::from_value::<Command>(value).unwrap(), command);
+    }
+
+    #[test]
+    fn transcript_items_match_the_ui_shapes() {
+        let user = TranscriptItem::User {
+            id: "t1".into(),
+            text: "hi".into(),
+            images: 0,
+            steered: true,
+            at: 5,
+        };
+        assert_eq!(
+            serde_json::to_value(&user).unwrap(),
+            json!({ "kind": "user", "id": "t1", "text": "hi", "images": 0, "steered": true, "at": 5 })
+        );
+        let tool = TranscriptItem::Tool {
+            id: "t2".into(),
+            name: "terminal".into(),
+            summary: "echo hi".into(),
+            ok: None,
+            detail: None,
+            at: 6,
+        };
+        assert_eq!(
+            serde_json::to_value(&tool).unwrap(),
+            json!({ "kind": "tool", "id": "t2", "name": "terminal", "summary": "echo hi", "ok": null, "at": 6 })
+        );
+        let error = TranscriptItem::Error {
+            id: "t3".into(),
+            error_kind: ErrorKind::Auth,
+            message: "no key".into(),
+            at: 7,
+        };
+        assert_eq!(
+            serde_json::to_value(&error).unwrap(),
+            json!({ "kind": "error", "id": "t3", "errorKind": "auth", "message": "no key", "at": 7 })
+        );
     }
 
     #[test]
