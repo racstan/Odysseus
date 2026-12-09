@@ -201,13 +201,13 @@ pub(crate) fn is_linux_terminal(process: &str) -> bool {
     TERMINALS.contains(&process)
 }
 
-/// The window to note as the bar opens: the foreground one, or on macOS, when that is Achilles'
-/// own (clicking the pill brings Achilles to the front), the one the user was in before.
+/// The window to note as the bar opens: the foreground one, or on macOS, when that is Odysseus'
+/// own (clicking the pill brings Odysseus to the front), the one the user was in before.
 pub fn summon_window() -> WindowHandle {
     let window = foreground_window();
     #[cfg(target_os = "macos")]
     if is_own_window(window) {
-        return window_before_achilles();
+        return window_before_odysseus();
     }
     window
 }

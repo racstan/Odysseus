@@ -375,15 +375,15 @@ fn emit(show: bool) {
     );
 }
 
-/// With `ACHILLES_DEBUG_HINT=1`, appends a `hotkey_hint show`/`hide` line per event to
-/// `ACHILLES_DEBUG_HINT_LOG` (default `achilles-hint.log` in the temp dir). Off in normal use.
+/// With `ODYSSEUS_DEBUG_HINT=1`, appends a `hotkey_hint show`/`hide` line per event to
+/// `ODYSSEUS_DEBUG_HINT_LOG` (default `odysseus-hint.log` in the temp dir). Off in normal use.
 pub(crate) fn debug_log(line: &str) {
     if !DEBUG.load(Ordering::Relaxed) {
         return;
     }
-    let path = std::env::var_os("ACHILLES_DEBUG_HINT_LOG")
+    let path = std::env::var_os("ODYSSEUS_DEBUG_HINT_LOG")
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::env::temp_dir().join("achilles-hint.log"));
+        .unwrap_or_else(|| std::env::temp_dir().join("odysseus-hint.log"));
     if let Ok(mut file) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -426,7 +426,7 @@ pub fn start(app: &AppHandle) {
         return;
     }
     DEBUG.store(
-        std::env::var("ACHILLES_DEBUG_HINT").is_ok_and(|v| v == "1"),
+        std::env::var("ODYSSEUS_DEBUG_HINT").is_ok_and(|v| v == "1"),
         Ordering::Relaxed,
     );
     rawinput::watch(on_key, on_timer, HOLD_DELAY.as_millis() as u32);

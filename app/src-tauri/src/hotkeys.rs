@@ -10,7 +10,6 @@ use std::collections::HashMap;
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::json;
@@ -20,8 +19,6 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, S
 use crate::settings::{Hotkeys, Settings};
 use crate::window::{Mode, WindowState};
 
-/// Released within this = tap (toggle the bar); held longer = talk.
-pub const TAP_MAX: Duration = Duration::from_millis(250);
 /// Event with the current registration status, emitted to every window.
 pub const STATUS_EVENT: &str = "hotkeys_status";
 
@@ -148,90 +145,27 @@ pub fn parse(binding: &str) -> Result<Shortcut, String> {
     Shortcut::from_str(binding).map_err(|e| format!("can't read \"{binding}\": {e}"))
 }
 
-// ───────────────────────────── tap / hold ─────────────────────────────
+// ───────────────────────────── summon key ─────────────────────────────
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Release {
-    Tap,
-    /// The key was held; `started` = talk_start was already emitted.
-    Hold {
-        started: bool,
-    },
-}
-
-/// Tap vs hold on the summon key. Pure: callers pass the time.
+/// The summon key's state: it acts on release, and ignores auto-repeat while held.
 #[derive(Debug, Default)]
-pub struct TapHold {
-    pressed_at: Option<Instant>,
-    generation: u64,
-    held: bool,
+pub struct SummonKey {
+    down: bool,
 }
 
-impl TapHold {
-    /// A key-down. Returns the press generation to check later with `hold_due`, or None for an
-    /// auto-repeat while already down.
-    pub fn press(&mut self, now: Instant) -> Option<u64> {
-        if self.pressed_at.is_some() {
-            return None;
-        }
-        self.pressed_at = Some(now);
-        self.generation += 1;
-        self.held = false;
-        Some(self.generation)
+impl SummonKey {
+    /// A key-down. False for an auto-repeat while already down.
+    pub fn press(&mut self) -> bool {
+        !std::mem::replace(&mut self.down, true)
     }
 
-    /// Called TAP_MAX after a press. True (once) if that same press is still down: start talking.
-    pub fn hold_due(&mut self, generation: u64, now: Instant) -> bool {
-        match self.pressed_at {
-            Some(at)
-                if generation == self.generation
-                    && !self.held
-                    && now.duration_since(at) >= TAP_MAX =>
-            {
-                self.held = true;
-                true
-            }
-            _ => false,
-        }
+    /// A key-up. False if the key wasn't down.
+    pub fn release(&mut self) -> bool {
+        std::mem::replace(&mut self.down, false)
     }
 
     pub fn is_down(&self) -> bool {
-        self.pressed_at.is_some()
-    }
-
-    /// A key-up. None if the key wasn't down.
-    pub fn release(&mut self, now: Instant) -> Option<Release> {
-        let at = self.pressed_at.take()?;
-        if self.held {
-            self.held = false;
-            Some(Release::Hold { started: true })
-        } else if now.duration_since(at) < TAP_MAX {
-            Some(Release::Tap)
-        } else {
-            Some(Release::Hold { started: false })
-        }
-    }
-}
-
-/// What releasing the summon key does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SummonRelease {
-    /// Open or hide the bar.
-    Toggle,
-    /// Stop recording; the transcription follows as `talk_end`.
-    EndTalk,
-    /// A hold too short to have started recording: `talk_start` then an empty `talk_end`.
-    EmptyTalk,
-}
-
-/// `talking`: this hold started a recording. While listening is paused a hold acts like a tap.
-pub fn summon_release(release: Release, talking: bool, paused: bool) -> SummonRelease {
-    match release {
-        Release::Tap => SummonRelease::Toggle,
-        Release::Hold { .. } if talking => SummonRelease::EndTalk,
-        Release::Hold { started: true } => SummonRelease::Toggle, // paused when the hold began
-        Release::Hold { started: false } if paused => SummonRelease::Toggle,
-        Release::Hold { started: false } => SummonRelease::EmptyTalk,
+        self.down
     }
 }
 
@@ -258,9 +192,7 @@ pub struct HotkeyState {
     chord: Mutex<Vec<(Shortcut, Binding)>>,
     leader_down: AtomicBool,
     status: Mutex<Status>,
-    summon: Mutex<TapHold>,
-    /// The current summon hold started a recording.
-    talking: AtomicBool,
+    summon: Mutex<SummonKey>,
 }
 
 impl HotkeyState {
@@ -339,7 +271,7 @@ pub fn register_all(app: &AppHandle, settings: &Settings) {
     let status = Status { failed };
     for failure in &status.failed {
         eprintln!(
-            "achilles: hotkey {} ({}) not registered: {}",
+            "odysseus: hotkey {} ({}) not registered: {}",
             failure.name, failure.binding, failure.error
         );
     }
@@ -437,86 +369,31 @@ fn dispatch(app: &AppHandle, binding: Binding, pressed: bool) {
 
 fn summon(app: &AppHandle, pressed: bool) {
     let state = app.state::<HotkeyState>();
-    let now = Instant::now();
+    let mut key = state.summon.lock().unwrap_or_else(|e| e.into_inner());
     if pressed {
-        let Some(generation) = state
-            .summon
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .press(now)
-        else {
-            return;
-        };
-        let app = app.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(TAP_MAX);
-            let due = app
-                .state::<HotkeyState>()
-                .summon
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .hold_due(generation, Instant::now());
-            if due && !listening_paused(&app) {
-                // The spoken message may search memory as soon as it is transcribed.
-                crate::recall::warm(&app);
-                app.state::<HotkeyState>()
-                    .talking
-                    .store(true, Ordering::SeqCst);
-                crate::voice::hold_start(&app);
-            }
-        });
+        key.press();
         return;
     }
-    let released = state
-        .summon
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .release(now);
-    let Some(released) = released else {
+    if !key.release() {
+        return;
+    }
+    drop(key);
+    let open = app.state::<WindowState>().mode() != Mode::Pill;
+    let window = crate::platform::foreground_window();
+    let note = crate::capture::begin_hotkey_note(app, window);
+    let Some(note) = note else {
+        // Odysseus itself is in front: no outside selection to bring.
+        let kind = if open { "hide" } else { "summon" };
+        emit_ui(app, json!({ "kind": kind }));
         return;
     };
-    let talking = state.talking.swap(false, Ordering::SeqCst);
-    match summon_release(released, talking, listening_paused(app)) {
-        SummonRelease::Toggle => {
-            let open = app.state::<WindowState>().mode() != Mode::Pill;
-            let window = crate::platform::foreground_window();
-            let note = crate::capture::begin_hotkey_note(app, window);
-            let Some(note) = note else {
-                // Achilles itself is in front: no outside selection to bring.
-                let kind = if open { "hide" } else { "summon" };
-                emit_ui(app, json!({ "kind": kind }));
-                return;
-            };
-            if !open {
-                // Load memory search while the user types (a background thread; returns at once).
-                crate::recall::warm(app);
-            }
-            // The selection is read before the bar takes focus, and comes with it as a pill.
-            // Over the open bar a selection joins it the same way; with none the bar hides.
-            let app = app.clone();
-            std::thread::spawn(move || {
-                let selection = crate::capture::read_selection(&app, note, false);
-                emit_ui(&app, toggle_event(open, selection));
-            });
-        }
-        SummonRelease::EndTalk => {
-            // Over the resting pill the app keeps focus: its selection goes on the now line
-            // the spoken message carries. With the bar open, it is Achilles' (nothing noted).
-            let window = crate::platform::foreground_window();
-            let note = crate::capture::begin_hotkey_note(app, window);
-            crate::voice::hold_end(app);
-            if let Some(note) = note {
-                let app = app.clone();
-                std::thread::spawn(move || {
-                    crate::capture::read_selection(&app, note, true);
-                });
-            }
-        }
-        SummonRelease::EmptyTalk => {
-            emit_ui(app, json!({ "kind": "talk_start" }));
-            emit_ui(app, json!({ "kind": "talk_end", "text": "" }));
-        }
-    }
+    // The selection is read before the bar takes focus, and comes with it as a pill.
+    // Over the open bar a selection joins it the same way; with none the bar hides.
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let selection = crate::capture::read_selection(&app, note, false);
+        emit_ui(&app, toggle_event(open, selection));
+    });
 }
 
 /// What a summon tap over another app's window sends the bar, once its selection is read.
@@ -525,13 +402,6 @@ fn toggle_event(open: bool, selection: Option<String>) -> serde_json::Value {
         None if open => json!({ "kind": "hide" }),
         selection => json!({ "kind": "summon", "selection": selection }),
     }
-}
-
-fn listening_paused(app: &AppHandle) -> bool {
-    app.state::<crate::settings::Store>()
-        .get()
-        .voice
-        .listening_paused
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -655,80 +525,14 @@ mod tests {
     }
 
     #[test]
-    fn quick_release_is_a_tap() {
-        let t0 = Instant::now();
-        let mut th = TapHold::default();
-        let generation = th.press(t0).unwrap();
-        assert_eq!(
-            th.press(t0 + Duration::from_millis(30)),
-            None,
-            "auto-repeat ignored"
-        );
-        assert_eq!(
-            th.release(t0 + Duration::from_millis(120)),
-            Some(Release::Tap)
-        );
-        assert!(
-            !th.hold_due(generation, t0 + TAP_MAX),
-            "released before the timer"
-        );
-        assert_eq!(th.release(t0 + TAP_MAX), None);
-    }
-
-    #[test]
-    fn long_press_is_a_hold() {
-        let t0 = Instant::now();
-        let mut th = TapHold::default();
-        let generation = th.press(t0).unwrap();
-        assert!(
-            !th.hold_due(generation, t0 + Duration::from_millis(100)),
-            "too early"
-        );
-        assert!(th.hold_due(generation, t0 + TAP_MAX));
-        assert!(!th.hold_due(generation, t0 + TAP_MAX), "only once");
-        assert_eq!(
-            th.release(t0 + Duration::from_secs(2)),
-            Some(Release::Hold { started: true })
-        );
-    }
-
-    #[test]
-    fn late_timer_still_counts_as_hold_and_stale_timers_are_ignored() {
-        let t0 = Instant::now();
-        let mut th = TapHold::default();
-        let first = th.press(t0).unwrap();
-        assert_eq!(
-            th.release(t0 + Duration::from_millis(400)),
-            Some(Release::Hold { started: false })
-        );
-        let second = th.press(t0 + Duration::from_millis(500)).unwrap();
-        assert!(
-            !th.hold_due(first, t0 + Duration::from_millis(800)),
-            "timer from the previous press"
-        );
-        assert!(th.hold_due(second, t0 + Duration::from_millis(800)));
-    }
-
-    #[test]
-    fn hold_while_paused_acts_like_a_tap() {
-        use SummonRelease::*;
-        let held = Release::Hold { started: true };
-        let late = Release::Hold { started: false };
-        assert_eq!(summon_release(Release::Tap, false, false), Toggle);
-        assert_eq!(summon_release(Release::Tap, false, true), Toggle);
-        assert_eq!(summon_release(held, true, false), EndTalk);
-        assert_eq!(
-            summon_release(held, true, true),
-            EndTalk,
-            "paused mid-hold: the recording still ends normally"
-        );
-        assert_eq!(
-            summon_release(held, false, true),
-            Toggle,
-            "paused hold = tap"
-        );
-        assert_eq!(summon_release(late, false, true), Toggle);
-        assert_eq!(summon_release(late, false, false), EmptyTalk);
+    fn summon_acts_on_release_and_ignores_auto_repeat() {
+        let mut key = SummonKey::default();
+        assert!(!key.release(), "not down");
+        assert!(key.press());
+        assert!(!key.press(), "auto-repeat");
+        assert!(key.is_down());
+        assert!(key.release());
+        assert!(!key.release());
     }
 
     #[test]

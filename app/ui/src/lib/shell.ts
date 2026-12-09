@@ -1,30 +1,11 @@
 // Typed wrappers for the shell's commands and events. See docs/ARCHITECTURE.md, "Shell ↔ UI contract".
 // Outside Tauri (plain `vite` in a browser, used for UI work and screenshots) a mock shell is used.
-import type {
-	Command,
-	Event as EngineEvent,
-	ImageAttachment,
-	NowLine,
-	Request as EngineRequest,
-	Response as EngineResponse,
-	TaskInfo,
-	TaskKind,
-} from "./protocol.ts";
+import type { Answer, Command, Event as HermesEvent, HermesState, ImageAttachment, NowLine } from "./protocol.ts";
 import type { Settings } from "./settings.ts";
-
-/** Credential Manager accounts: the provider key (default) and one key per hosted search provider. */
-export type SecretAccount = "api-key" | "search-api-key" | "search-key-tavily" | "search-key-exa" | "search-key-serper";
-
-/** One result of Test search. */
-export interface SearchHit {
-	title: string;
-	url: string;
-	snippet: string;
-}
 
 export type WindowMode = "pill" | "bar" | "transcript";
 
-export type MenuItem = "settings" | "history" | "ask_before_running" | "hide_eyes" | "pause_listening" | "quit";
+export type MenuItem = "settings" | "history" | "hide_eyes" | "quit";
 
 export type UiEvent =
 	/** From the summon key: what was selected in the app, read before the bar took focus. */
@@ -39,20 +20,10 @@ export type UiEvent =
 	| { kind: "action_started"; id: string; slot: number; name: string; output: "replace" | "show" | "agent" }
 	/** An action hotkey couldn't run: nothing selected, or the paste-back failed. */
 	| { kind: "action_error"; id?: string; slot: number; name: string; message: string }
-	| { kind: "talk_start" }
-	| { kind: "talk_level"; level: number }
-	/** Everything heard so far in this recording, sent as it changes. */
-	| { kind: "talk_partial"; text: string }
-	/** "" when nothing was heard. */
-	| { kind: "talk_end"; text: string }
-	/** Text-to-speech started (true) or finished or was stopped (false). */
-	| { kind: "speech"; playing: boolean }
-	/** The microphone, a model download or speech failed. */
-	| { kind: "voice_error"; message: string }
 	| { kind: "menu"; item: MenuItem }
 	/** An update is downloaded (auto) or available (notify): the eyes show a small dot. */
 	| { kind: "update_ready"; version: string }
-	/** "Bring Achilles here": the pill starts gliding to the pointer (how far, logical px), or has arrived. */
+	/** "Bring Odysseus here": the pill starts gliding to the pointer (how far, logical px), or has arrived. */
 	| { kind: "bring"; phase: "start"; dx: number; dy: number }
 	| { kind: "bring"; phase: "end" }
 	/** The pill moved across the screen: things now grow the other way. */
@@ -63,8 +34,6 @@ export type UiEvent =
 	| { kind: "fullscreen"; active: boolean }
 	/** The pill is being dragged with the mouse (true), or was dropped (false). */
 	| { kind: "held"; active: boolean }
-	/** The shell sent a scheduled task's run as a prompt with this id (#43). */
-	| { kind: "scheduled_started"; id: string; name: string; taskKind: TaskKind; speak?: "brief" | "enough" | "full" }
 	/** Settings window: show this section (open_window with a section, while already open). */
 	| { kind: "settings_section"; section: SettingsSection }
 	/** Files are being dragged over the main window (true), or left or landed (false). */
@@ -74,7 +43,7 @@ export type UiEvent =
 	/** While `gazeFollow(true)`: the pointer moved, logical px from the main window's top-left. */
 	| { kind: "gaze"; x: number; y: number };
 
-/** A picture dropped on Achilles, before it is scaled for the model (dropimage.ts). */
+/** A picture dropped on Odysseus, before it is scaled for the model (dropimage.ts). */
 export interface DroppedImage {
 	path: string;
 	name: string;
@@ -84,7 +53,7 @@ export interface DroppedImage {
 }
 
 /** Settings sections that can be opened directly. */
-export type SettingsSection = "schedules" | "model";
+export type SettingsSection = "actions" | "keys" | "appearance" | "hermes" | "app";
 
 /** Which way the bar and bubble grow from the pill: toward the middle of its monitor. */
 export interface Layout {
@@ -105,11 +74,10 @@ export interface Shape {
 	r: number;
 }
 
-export type EngineMessage = EngineEvent | EngineRequest;
 type Unlisten = () => void;
 
-/** Commands that get a Result. The shell assigns the id. */
-export type CallMessage = Command extends infer C ? (C extends { id: string } | { id?: string } ? Omit<C, "id"> : never) : never;
+/** Commands that answer with data: every one but the two that carry a reply id. */
+export type CallMessage = Exclude<Command, { type: "prompt" | "run_action" }>;
 
 export interface ShellImpl {
 	invoke<T>(command: string, args?: Record<string, unknown>): Promise<T>;
@@ -156,48 +124,6 @@ export interface AltGrReport {
 	suggestion: string;
 }
 
-export type VoiceModelId = "moonshine-base" | "whisper-base-en" | "parakeet" | "supertonic" | "supertonic-3";
-
-export interface VoiceModel {
-	id: VoiceModelId;
-	kind: "stt" | "tts";
-	name: string;
-	sizeMb: number;
-	installed: boolean;
-	downloading: boolean;
-}
-
-export interface OsVoice {
-	id: string;
-	name: string;
-	language: string;
-}
-
-/** The memory search model (recall), downloaded like the voice models. */
-export interface MemoryModel {
-	id: string;
-	name: string;
-	sizeMb: number;
-	installed: boolean;
-	downloading: boolean;
-}
-
-/** fraction 0…1 while downloading, 1 when installed, -1 when it failed. */
-export type DownloadProgress =
-	| { what: "stt" | "tts"; model: VoiceModelId; fraction: number }
-	| { what: "embed"; model: string; fraction: number };
-
-export interface AudioDevice {
-	/** As the system reports it; this is what Settings stores. */
-	name: string;
-	isDefault: boolean;
-}
-
-export interface AudioDevices {
-	inputs: AudioDevice[];
-	outputs: AudioDevice[];
-}
-
 export interface UpdateStatus {
 	state: "idle" | "checking" | "available" | "downloading" | "ready" | "error";
 	version?: string;
@@ -206,22 +132,25 @@ export interface UpdateStatus {
 }
 
 export const shell = {
-	send: (message: Command) => invoke<void>("engine_send", { message }),
-	call: <T>(message: CallMessage) => invoke<T>("engine_call", { message }),
-	respond: (response: EngineResponse) => invoke<void>("engine_respond", { response }),
+	/** Fire and forget: a Command to the Hermes bridge. */
+	send: (message: Command) => invoke<void>("hermes_send", { message }),
+	/** A Command that answers with data (transcript, history_list, history_read, credentials_offer…). */
+	call: <T>(message: CallMessage) => invoke<T>("hermes_call", { message }),
+	/** The answer to a `permission` Event. */
+	answer: (answer: Answer) => invoke<void>("hermes_answer", { answer }),
+	/** The last status the shell reported, for a window that opened after it. */
+	hermesStatus: () => invoke<HermesState | null>("hermes_status"),
+	/** Odysseus' own Hermes home, a path. */
+	hermesHome: () => invoke<string>("hermes_home"),
+	openHermesHome: () => invoke<void>("hermes_open_home"),
 	settingsGet: () => invoke<Settings>("settings_get"),
 	/** Tell the shell whether the eyes are awake; it reads the caret only then. */
 	eyesAwake: (awake: boolean) => (isTauri ? invoke<void>("eyes_awake", { awake }) : Promise.resolve()),
 	settingsSet: (settings: Settings) => invoke<Settings>("settings_set", { settings }),
-	/** One Settings page ("model" … "app") or "all" back at its defaults; resolves to the new settings. */
+	/** One Settings page ("actions", "keys", "appearance", "app") or "all" back at its defaults; resolves to the new settings. */
 	settingsReset: (scope: string) => invoke<Settings>("settings_reset", { scope }),
 	/** Forgets the saved pill positions and moves the pill to its fresh-install spot. */
 	pillResetPosition: () => invoke<Settings>("pill_reset_position"),
-	secretSet: (apiKey: string, account?: SecretAccount) => invoke<void>("secret_set", { apiKey, account }),
-	secretClear: (account?: SecretAccount) => invoke<void>("secret_clear", { account }),
-	secretPresent: (account?: SecretAccount) => invoke<boolean>("secret_present", { account }),
-	/** Runs the saved web search choice once: the first three results, or rejects with the reason. */
-	searchTest: (query: string) => invoke<{ results: SearchHit[] }>("search_test", { query }),
 	windowMode: (mode: WindowMode) => invoke<void>("window_mode", { mode }),
 	/** The stage size and the shapes drawn on it (logical px). The window becomes the stage around
 	 * the pill, clipped to the shapes on Windows. Returns which way things grow. */
@@ -230,26 +159,15 @@ export const shell = {
 	windowLayout: () => invoke<Layout | null>("window_layout"),
 	openWindow: (name: "settings" | "history", section?: SettingsSection) =>
 		invoke<void>("open_window", section ? { name, section } : { name }),
-	/** Scheduled tasks, soonest first (#43). */
-	tasksList: () => invoke<TaskInfo[]>("tasks_list"),
-	taskCancel: (id: string) => invoke<void>("task_cancel", { id }),
-	/** The message box has text: due tasks wait until it is sent or cleared. */
-	draftState: (draft: boolean) => invoke<void>("draft_state", { draft }),
 	/** Report the pointer (`ui` `gaze`) while true, so the eyes can follow it across the screen. */
 	gazeFollow: (on: boolean) => invoke<void>("gaze_follow", { on }),
 	contextMenu: () => invoke<void>("context_menu"),
 	hotkeysStatus: () => invoke<HotkeysStatus>("hotkeys_status"),
 	hotkeysAltGr: () => invoke<AltGrReport>("hotkeys_altgr"),
-	/** Open About me in the default editor, or the memory or voice folder. */
-	openDataPath: (what: "about_me" | "memory" | "voice") => invoke<void>("open_data_path", { what }),
 	nowLine: () => invoke<NowLine>("now_line"),
 	screenshot: () => invoke<ImageAttachment>("screenshot"),
 	/** Open an http(s) URL in the default browser. */
 	openExternal: (url: string) => invoke<void>("open_external", { url }),
-	openVisual: (id: string) => invoke<void>("open_visual", { id }),
-	/** Read `text` aloud, replacing what is playing, or after it with `append`. */
-	speak: (text: string, append = false) => invoke<void>("speak", { text, append }),
-	stopSpeaking: () => invoke<void>("stop_speaking"),
 	updateStatus: () => invoke<UpdateStatus>("update_status"),
 	updateCheck: () => invoke<UpdateStatus>("update_check"),
 	/** Download if needed, install and relaunch. */
@@ -259,18 +177,6 @@ export const shell = {
 		const { getVersion } = await import("@tauri-apps/api/app");
 		return getVersion();
 	},
-	audioDevices: () => invoke<AudioDevices>("audio_devices"),
-	/** Settings only: show the chosen microphone's level (onMicTestLevel), without transcribing. */
-	micTestStart: () => invoke<void>("mic_test_start"),
-	micTestStop: () => invoke<void>("mic_test_stop"),
-	voiceOsVoices: () => invoke<OsVoice[]>("voice_os_voices"),
-	voiceModels: () => invoke<VoiceModel[]>("voice_models"),
-	voiceModelDownload: (id: VoiceModelId) => invoke<void>("voice_model_download", { id }),
-	voiceModelRemove: (id: VoiceModelId) => invoke<void>("voice_model_remove", { id }),
-	memoryModelStatus: () => invoke<MemoryModel>("memory_model_status"),
-	/** Starts the download and returns; progress comes as download_progress with what "embed". */
-	memoryModelDownload: () => invoke<void>("memory_model_download"),
-	memoryModelRemove: () => invoke<void>("memory_model_remove"),
 	/** Drag the main window by the eyes until the button comes up. The shell follows the mouse
 	 * itself; touch and pen use the OS move (core:window:allow-start-dragging). */
 	startDrag: async (pointerType: string) => {
@@ -287,7 +193,7 @@ export const shell = {
 	},
 };
 
-export const onEngine = (handler: (message: EngineMessage) => void) => listen<EngineMessage>("engine", handler);
+export const onHermes = (handler: (event: HermesEvent) => void) => listen<HermesEvent>("hermes", handler);
 export const onUi = (handler: (event: UiEvent) => void) => listen<UiEvent>("ui", handler);
 /** The text caret of the app being typed in, in logical px from the main window's top-left (Lively eyes). */
 /** Lively: the pointer came near the pill (the shell polls while the eyes sleep): wake the eyes. */
@@ -296,18 +202,7 @@ export const onCaret = (handler: (at: { x: number; y: number }) => void) => list
 
 export const onSettingsChanged = (handler: (settings: Settings) => void) => listen<Settings>("settings_changed", handler);
 
-export const onDownloadProgress = (handler: (progress: DownloadProgress) => void) =>
-	listen<DownloadProgress>("download_progress", handler);
-
-/** 0…1, the same scale as talk_level, about 15 a second while the microphone test runs. */
-export const onMicTestLevel = (handler: (level: number) => void) => listen<number>("mic_test_level", handler);
-
-/** The microphone test ended (stopped, 30 seconds passed, the talk key was held): null, or why it failed. */
-export const onMicTestEnd = (handler: (error: string | null) => void) => listen<string | null>("mic_test_end", handler);
-
 export const onUpdateStatus = (handler: (status: UpdateStatus) => void) => listen<UpdateStatus>("update_status", handler);
-
-export const onTasksChanged = (handler: (tasks: TaskInfo[]) => void) => listen<TaskInfo[]>("tasks_changed", handler);
 
 export const onHotkeysStatus = (handler: (status: HotkeysStatus) => void) => listen<HotkeysStatus>("hotkeys_status", handler);
 

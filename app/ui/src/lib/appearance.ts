@@ -90,7 +90,7 @@ export function themeStyle(id: ThemeId, explicit = false): string {
 		.join(";");
 }
 
-// ── Settings and History: the OS colour scheme, not Achilles' theme (SPEC §4) ──
+// ── Settings and History: the OS colour scheme, not Odysseus' theme (SPEC §4) ──
 
 /** The light palette of Settings and History, with the same structure as a theme. */
 export const SYSTEM_LIGHT: ThemeSpec = {
@@ -179,7 +179,7 @@ export const SKIN_TONES = [
 ] as const;
 
 /**
- * The face is Achilles' own and never follows the theme (the theme styles only the bar, bubbles and
+ * The face is Odysseus' own and never follows the theme (the theme styles only the bar, bubbles and
  * windows). Without a skin tone it is today's dark face: Midnight's face colours, on every theme.
  */
 export const DEFAULT_FACE = { hi: "#181B22", lo: "#07080C", edge: "#000000" } as const;
@@ -391,7 +391,7 @@ export function eyeColourOf(id: string | undefined | null): EyeColourId {
 /** The resting tint: by thinking level (today's behaviour), a fixed colour, or the custom one. State colours are not touched. */
 export function restingTint(level: ThinkingLevel, choice?: string | null, custom?: string | null): string {
 	const id = eyeColourOf(choice);
-	if (id === "level") return TINTS[level];
+	if (id === "level") return TINTS[level] ?? (level === "none" ? TINTS.off : TINTS.medium);
 	if (id === "custom") return customColourOf(custom);
 	return FIXED_COLOURS[id];
 }

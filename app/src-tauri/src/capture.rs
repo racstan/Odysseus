@@ -1,11 +1,9 @@
-//! Screen context for the agent (docs/ARCHITECTURE.md, "Agent tools"):
+//! Screen context sent with a prompt:
 //!
 //! - the **now line**: foreground app, window title, selection and a clipboard note, noted when the bar is
 //!   summoned, and that window remembered as "the window before the bar";
 //! - **window capture**: a window's image, downscaled to a 1568 px long edge, as a PNG
-//!   `ImageAttachment` (screenshot command and hotkey, `screen_capture` Requests);
-//! - **screen_capture**: app, title, UI Automation text and (optionally) the image;
-//! - **screen_target**: the window the agent's desktop_* tools work in (computer use).
+//!   `ImageAttachment` (screenshot command and hotkey).
 //!
 //! The OS work is in `platform`; this module holds the state and the pure parts.
 
@@ -13,19 +11,16 @@ use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
-use serde::Serialize;
-use serde_json::{json, Value};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::platform::{self, RawImage, WindowHandle};
-use crate::window::{Mode, WindowState};
 
 /// Longest edge of an image sent to the model.
 pub const MAX_EDGE: u32 = 1568;
 /// Selection kept in the now line.
 pub const SELECTION_CAP: usize = 2000;
-/// UI Automation text kept in a screen capture.
-pub const TEXT_CAP: usize = 8000;
 /// How long `now_line` waits for a selection still being read (a hotkey's capture can wait up
 /// to 600 ms for the keys, then up to 250 ms for a copy).
 const SELECTION_WAIT: Duration = Duration::from_millis(1000);
@@ -37,8 +32,8 @@ const SUMMON_COPY_WAIT: Duration = Duration::from_millis(250);
 const DEDUPE: Duration = Duration::from_millis(1500);
 const MODIFIER_TIMEOUT: Duration = Duration::from_millis(600);
 
-/// `NowLine` in engine/src/protocol.ts. Empty fields are left out.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+/// `NowLine` in app/ui/src/lib/protocol.ts. Empty fields are left out.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NowLine {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -63,72 +58,13 @@ impl NowLine {
     }
 }
 
-/// `ImageAttachment` in engine/src/protocol.ts.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+/// `ImageAttachment` in app/ui/src/lib/protocol.ts.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImageAttachment {
     /// base64, no `data:` prefix.
     pub data: String,
-    pub mime_type: &'static str,
-}
-
-/// `ScreenCapture` in engine/src/protocol.ts.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ScreenCapture {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub app: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub window_title: Option<String>,
-    /// agent-desktop's id for the window, `w-<HWND>`; on Linux `w-<X11 window>`, see `pid`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub window_id: Option<String>,
-    /// See `ScreenTarget::pid`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub pid: Option<u32>,
-    /// A Chromium window (see `platform::uia_is_safe`).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub chromium: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub image: Option<ImageAttachment>,
-}
-
-/// `ScreenTarget` in engine/src/protocol.ts.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ScreenTarget {
-    pub window_id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub app: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub window_title: Option<String>,
-    pub chromium: bool,
-    /// Linux and macOS: the window's process. agent-desktop's window ids there aren't the
-    /// windows Achilles sees (AT-SPI addresses, accessibility elements), so the engine finds the
-    /// window by process and title.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub pid: Option<u32>,
-}
-
-/// The process the engine looks the window up by (`ScreenTarget::pid`): Linux and macOS. On
-/// Windows `window_id` is agent-desktop's own id.
-fn lookup_pid(window: WindowHandle) -> Option<u32> {
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    {
-        platform::window_pid(window)
-    }
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    {
-        let _ = window;
-        None
-    }
-}
-
-/// agent-desktop's window id: `w-` and the HWND as an unsigned number.
-pub fn agent_desktop_window_id(window: WindowHandle) -> String {
-    format!("w-{}", window.0 as usize)
+    pub mime_type: String,
 }
 
 /// Trims, drops empty strings, and caps at `cap` characters.
@@ -219,7 +155,7 @@ pub fn to_attachment(image: RawImage) -> Result<ImageAttachment, String> {
     let png = encode_png(&downscale(image, w, h))?;
     Ok(ImageAttachment {
         data: base64::engine::general_purpose::STANDARD.encode(png),
-        mime_type: "image/png",
+        mime_type: "image/png".into(),
     })
 }
 
@@ -267,7 +203,7 @@ impl NowState {
     }
 }
 
-/// Notes the foreground window as the bar is about to be shown. Achilles' own windows are
+/// Notes the foreground window as the bar is about to be shown. Odysseus' own windows are
 /// ignored (the previous snapshot stays). App and title are read now; the selection (UI
 /// Automation only, never a simulated copy) on a worker thread so the bar isn't delayed, and
 /// not at all in Chromium windows (`platform::uia_is_safe`). The summon hotkey notes the window
@@ -297,9 +233,9 @@ pub fn note_summon(app: &AppHandle) {
     });
 }
 
-/// The window the user means by "this page" when they click Achilles: the foreground window, unless
-/// that is on another monitor than Achilles (or is Achilles): keyboard focus stays where they last
-/// typed, but they are looking at the screen Achilles is on, so its front window is the one.
+/// The window the user means by "this page" when they click Odysseus: the foreground window, unless
+/// that is on another monitor than Odysseus (or is Odysseus): keyboard focus stays where they last
+/// typed, but they are looking at the screen Odysseus is on, so its front window is the one.
 fn looked_at(foreground: WindowHandle, own: Option<WindowHandle>) -> WindowHandle {
     let Some(own) = own else {
         return foreground;
@@ -314,7 +250,7 @@ fn looked_at(foreground: WindowHandle, own: Option<WindowHandle>) -> WindowHandl
 }
 
 /// Starts a new snapshot of `window`: app, title and clipboard note, the selection to follow
-/// when `reading`. None (and the previous snapshot stays) for Achilles' own windows, and when
+/// when `reading`. None (and the previous snapshot stays) for Odysseus' own windows, and when
 /// `dedupe` and the same window was noted a moment ago.
 fn begin_note(app: &AppHandle, window: WindowHandle, reading: bool, dedupe: bool) -> Option<u64> {
     if platform::is_own_window(window) || window == WindowHandle(0) {
@@ -359,7 +295,7 @@ pub struct HotkeyNote {
 }
 
 /// The summon key opens the bar or ends a talk over `window`: note it now, in the key handler,
-/// so a prompt sent meanwhile waits for the selection. None for Achilles' own windows.
+/// so a prompt sent meanwhile waits for the selection. None for Odysseus' own windows.
 pub fn begin_hotkey_note(app: &AppHandle, window: WindowHandle) -> Option<HotkeyNote> {
     begin_note(app, window, true, false).map(|generation| HotkeyNote { window, generation })
 }
@@ -394,25 +330,8 @@ pub fn read_selection(app: &AppHandle, note: HotkeyNote, in_now_line: bool) -> O
     selection
 }
 
-/// The now line for a scheduled run, read when it fires: app, window title and the clipboard
-/// note, never the selection. Achilles' own windows give no app or title.
-pub fn scheduled_now_line() -> NowLine {
-    let window = platform::foreground_window();
-    let mut line = if window == WindowHandle(0) || platform::is_own_window(window) {
-        NowLine::default()
-    } else {
-        NowLine::new(
-            platform::process_name(window),
-            platform::window_title(window),
-            None,
-        )
-    };
-    line.clipboard = crate::clipboard::note(platform::clipboard_summary());
-    line
-}
-
 /// The window a capture is about: the window before the bar while the bar is showing (or when
-/// Achilles itself is in front), else the foreground window.
+/// Odysseus itself is in front), else the foreground window.
 fn target_window(app: &AppHandle, prefer_before_bar: bool) -> WindowHandle {
     let foreground = platform::foreground_window();
     let before = app.state::<NowState>().window_before_bar();
@@ -441,76 +360,6 @@ pub fn on_screenshot_hotkey(app: &AppHandle) {
         };
         let _ = app.emit_to(crate::window::MAIN, "ui", &payload);
     });
-}
-
-/// The window an engine Request is about: the window before the bar while the bar or
-/// transcript shows, else the foreground window. Never one of Achilles' own.
-fn request_window(app: &AppHandle) -> Result<WindowHandle, String> {
-    let showing = app.state::<WindowState>().mode() != Mode::Pill;
-    let window = target_window(app, showing);
-    if window == WindowHandle(0) || platform::is_own_window(window) {
-        return Err("no window to look at".into());
-    }
-    Ok(window)
-}
-
-/// Answers an engine `screen_capture` Request (call off the reader thread). In a Chromium
-/// window the UI Automation text is skipped when there is a screenshot: reading it switches on
-/// the app's accessibility tree, which slows it until it restarts (`platform::uia_is_safe`).
-/// Without a screenshot the model would see nothing, so the text is read anyway.
-pub fn screen_capture(app: &AppHandle, include_image: bool) -> Result<ScreenCapture, String> {
-    let window = request_window(app)?;
-    let chromium = !platform::uia_is_safe(window);
-    let image = if include_image {
-        Some(capture_image(window)?)
-    } else {
-        None
-    };
-    let text = if read_text(chromium, image.is_some()) {
-        non_empty(platform::window_text(window), TEXT_CAP)
-    } else {
-        None
-    };
-    Ok(ScreenCapture {
-        app: non_empty(platform::process_name(window), usize::MAX),
-        window_title: non_empty(platform::window_title(window), 300),
-        window_id: Some(agent_desktop_window_id(window)),
-        pid: lookup_pid(window),
-        chromium,
-        text,
-        image,
-    })
-}
-
-/// Whether `screen_capture` reads UI Automation text: not in a Chromium window that has a screenshot.
-fn read_text(chromium: bool, has_image: bool) -> bool {
-    !(chromium && has_image)
-}
-
-/// Answers an engine `screen_target` Request: the window computer use works in. Win32 calls
-/// only (no UI Automation), so it is free in any app.
-pub fn screen_target(app: &AppHandle) -> Result<ScreenTarget, String> {
-    let window = request_window(app)?;
-    Ok(ScreenTarget {
-        window_id: agent_desktop_window_id(window),
-        app: non_empty(platform::process_name(window), usize::MAX),
-        window_title: non_empty(platform::window_title(window), 300),
-        chromium: !platform::uia_is_safe(window),
-        pid: lookup_pid(window),
-    })
-}
-
-/// The Response for a Request answered with `data` (or an error).
-pub fn response_with<T: Serialize>(id: &str, outcome: Result<T, String>) -> Value {
-    match outcome {
-        Ok(data) => json!({ "type": "response", "id": id, "ok": true, "data": data }),
-        Err(error) => json!({ "type": "response", "id": id, "ok": false, "error": error }),
-    }
-}
-
-/// The Response for a `screen_capture` Request.
-pub fn response(id: &str, outcome: Result<ScreenCapture, String>) -> Value {
-    response_with(id, outcome)
 }
 
 #[cfg(test)]
@@ -576,57 +425,5 @@ mod tests {
         let decoder = png::Decoder::new(std::io::Cursor::new(bytes));
         let reader = decoder.read_info().unwrap();
         assert_eq!((reader.info().width, reader.info().height), (1568, 8));
-    }
-
-    #[test]
-    fn chromium_text_only_without_a_screenshot() {
-        assert!(read_text(false, true));
-        assert!(read_text(false, false));
-        assert!(read_text(true, false));
-        assert!(!read_text(true, true));
-    }
-
-    #[test]
-    fn targets_serialize_for_the_engine() {
-        assert_eq!(agent_desktop_window_id(WindowHandle(131_844)), "w-131844");
-        let target = ScreenTarget {
-            window_id: "w-1".into(),
-            app: Some("notepad.exe".into()),
-            window_title: None,
-            chromium: false,
-            pid: None,
-        };
-        assert_eq!(
-            response_with("r9", Ok(target)),
-            json!({ "type": "response", "id": "r9", "ok": true,
-                    "data": { "windowId": "w-1", "app": "notepad.exe", "chromium": false } })
-        );
-        let capture = ScreenCapture {
-            window_id: Some("w-2".into()),
-            chromium: true,
-            ..Default::default()
-        };
-        assert_eq!(
-            serde_json::to_value(capture).unwrap(),
-            json!({ "windowId": "w-2", "chromium": true })
-        );
-    }
-
-    #[test]
-    fn responses() {
-        let ok = response(
-            "r1",
-            Ok(ScreenCapture {
-                app: Some("a.exe".into()),
-                ..Default::default()
-            }),
-        );
-        assert_eq!(
-            ok,
-            json!({ "type": "response", "id": "r1", "ok": true, "data": { "app": "a.exe" } })
-        );
-        let err = response("r2", Err("nope".into()));
-        assert_eq!(err["ok"], false);
-        assert_eq!(err["error"], "nope");
     }
 }

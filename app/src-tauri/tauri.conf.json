@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Achilles",
+  "productName": "Odysseus",
   "version": "1.0.0",
-  "identifier": "com.racstan.achilles",
+  "identifier": "com.racstan.odysseus",
   "build": {
     "frontendDist": "../ui/dist",
     "devUrl": "http://localhost:5173",
@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Achilles",
+        "title": "Odysseus",
         "url": "index.html",
         "width": 140,
         "height": 84,
@@ -30,7 +30,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-src achilles-visual: http://achilles-visual.localhost"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'"
     }
   },
   "bundle": {
@@ -49,7 +49,7 @@
   "plugins": {
     "updater": {
       "endpoints": [
-        "https://github.com/racstan/Achilles/releases/latest/download/latest.json"
+        "https://github.com/racstan/Odysseus/releases/latest/download/latest.json"
       ],
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDRENjJBQjgwN0ZCOTFGQzQKUldURUg3bC9nS3RpVFd5Y0JWN3JtUlY5dGl6ODg1R2Z2L3dtOGpKOWg3eHdDWjZkaE1kM0k2RGQK",
       "windows": {

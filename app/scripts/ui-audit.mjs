@@ -6,17 +6,17 @@ const base = process.env.BASE_URL || "http://127.0.0.1:5180";
 const page = await browser.newPage({ viewport: { width: 680, height: 520 }, reducedMotion: "reduce" });
 try {
 	await page.goto(base);
-	await page.getByRole("button", { name: "Open Achilles" }).waitFor();
+	await page.getByRole("button", { name: "Open Odysseus" }).waitFor();
 	await page.keyboard.press("Tab");
 	await page.keyboard.press("Enter");
 	await page.getByRole("textbox", { name: "Message" }).waitFor();
 	await page.evaluate(() =>
-		window.__achillesMock.engine({ type: "error", errorKind: "auth", message: "https://example.com/" + "long-path".repeat(90) }),
+		window.__odysseusMock.hermes({ type: "error", errorKind: "auth", message: "https://example.com/" + "long-path".repeat(90) }),
 	);
 	const reply = page.locator(".reply");
 	assert(await reply.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), "Long errors must stay inside the reply");
 	await page.goto(base + "/?long=1");
-	await page.getByRole("button", { name: "Open Achilles" }).click();
+	await page.getByRole("button", { name: "Open Odysseus" }).click();
 	await page.keyboard.press("Control+j");
 	await page.getByText("Files ready for review", { exact: true }).waitFor();
 	assert(await page.locator(".list").evaluate((el) => el.scrollWidth <= el.clientWidth + 1), "Transcript must not scroll sideways");
@@ -28,18 +28,18 @@ try {
 		"Long code should scroll within its block",
 	);
 	await page.goto(base + "/settings.html");
-	await page.getByRole("heading", { name: "Model", exact: true }).waitFor();
-	for (const name of ["Provider", "Main model", "Main thinking level"]) {
+	await page.getByRole("heading", { name: "Actions", exact: true }).waitFor();
+	for (const name of ["Action 1 name", "Action 1 prompt"]) {
 		assert((await page.getByLabel(name, { exact: true }).count()) === 1, `${name} must be named`);
 	}
 	await page.getByRole("button", { name: "Keys", exact: true }).click();
-	const hotkey = page.getByRole("button", { name: /Open the bar.*Click to change/ });
+	const hotkey = page.getByRole("button", { name: /Open or close the bar.*Click to change/ });
 	await hotkey.click();
 	await page.keyboard.press("Tab");
 	assert((await hotkey.getAttribute("aria-pressed")) === "false", "Tab must leave hotkey capture");
 	assert(await hotkey.evaluate((el) => el !== document.activeElement), "Hotkey capture must not trap focus");
 	await page.setViewportSize({ width: 520, height: 480 });
-	for (const id of ["model", "speech", "memory", "actions", "keys", "app"]) {
+	for (const id of ["actions", "keys", "hermes", "app"]) {
 		await page.goto(`${base}/settings.html?altgr=1&taken=action2#${id}`);
 		await page.locator("main header h2").waitFor();
 		assert(await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `Settings ${id} must not scroll sideways when narrow`);

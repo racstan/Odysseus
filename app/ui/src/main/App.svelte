@@ -8,7 +8,7 @@
 	import { shell } from "../lib/shell.ts";
 	import "../lib/theme.css";
 	import Attachments from "./Attachments.svelte";
-	import Connect from "./Connect.svelte";
+	import Status from "./Status.svelte";
 	import Head from "./Head.svelte";
 	import FaceParts from "../lib/eyes/FaceParts.svelte";
 	import Hair from "../lib/eyes/Hair.svelte";
@@ -21,7 +21,6 @@
 	import { AUTO_FOLD_MS, barWidth, GAP, headHeight, type HairRoom, NO_HAIR, sideFor, STRIP, stageSize, stripFor, wideReasons } from "./stage.ts";
 	import { MainState } from "./state.svelte.ts";
 	import TranscriptList from "./TranscriptList.svelte";
-	import Visual from "./Visual.svelte";
 
 	const app = new MainState();
 	void app.init();
@@ -41,10 +40,7 @@
 	const stage = $derived(stageSize(d, strip, side));
 	const open = $derived(app.mode !== "pill");
 	const transcript = $derived(app.mode === "transcript");
-	/** A visual opened larger, in the transcript-height bubble. */
-	const large = $derived(open && app.largeVisual !== null);
-	// While talking over the resting pill the bar is drawn open, though the window stays a pill.
-	const barOpen = $derived(open || app.peek);
+	const barOpen = $derived(open);
 	// A long message makes the bar taller; the bubble gives up that much room.
 	const headH = $derived(barOpen ? Math.min(headHeight(d, app.inputH), stage.h - strip - GAP - 120) : d.pillH);
 	const bubbleMax = $derived(d.bubbleMax - (headH - d.pillH));
@@ -55,14 +51,14 @@
 	// the strip on the pill's far side, or, with the pill against that screen edge, as one pill
 	// beside the attachments.
 	const attached = $derived(app.selectionChip !== null || app.imageChip !== null);
-	const floatMeta = $derived(barOpen && !app.needsConnect && app.crowded);
+	const floatMeta = $derived(barOpen && !app.showsStatus && app.crowded);
 	const inStrip = $derived(floatMeta && (app.layout.room ?? true));
 	const metaInRow = $derived(floatMeta && !inStrip);
-	const showChips = $derived(barOpen && !app.needsConnect && (attached || metaInRow));
+	const showChips = $derived(barOpen && !app.showsStatus && (attached || metaInRow));
 	let stripW = $state(0);
 	/** The chips' rows (they wrap when crowded). */
 	let chipsH = $state(0);
-	const showBubble = $derived((open && (app.needsConnect || transcript || large)) || showReply || app.toast !== null || showChips);
+	const showBubble = $derived((open && (app.showsStatus || transcript)) || showReply || app.toast !== null || showChips);
 	const above = $derived(app.layout.above);
 	// Hair (an add-on) sits round the eyes, closed or open, and over the open bar where a lock
 	// falls onto it; not where the strip's pills or a bubble above the pill would be.
@@ -78,17 +74,7 @@
 	$effect(() => {
 		if (!showReply || transcript) browsing = false;
 	});
-	// A bubble holding a visual is Wide too, until it closes; so is a visual opened larger, and the transcript while it holds one.
-	const barW = $derived(
-		barWidth(
-			d,
-			wideReasons({
-				browsing: browsing && showReply && !transcript,
-				visual: (showReply && !transcript && app.holdsVisual) || large,
-				transcriptVisual: transcript && (app.holdsVisual || app.transcript.some((item) => item.kind === "visual")),
-			}),
-		),
-	);
+	const barW = $derived(barWidth(d, wideReasons({ browsing: browsing && showReply && !transcript })));
 
 	// Near a screen edge the open bar can flip to the pill's other side (a new corner of the
 	// stage). Instead of jumping there, it grows out of the pill again on the new side, as when it
@@ -109,7 +95,7 @@
 
 	// Loops (pulse, bounce) run while anything is showing or happening, not on the idle pill.
 	$effect(() => {
-		app.eyes.setBarVisible(barOpen || app.bubbleOpen || app.listening || app.busy || app.speaking);
+		app.eyes.setBarVisible(barOpen || app.bubbleOpen || app.busy);
 	});
 
 	// The shell reads the caret only while the eyes are awake.
@@ -183,13 +169,6 @@
 		return !typing;
 	}
 
-	// Focus moving into a visual's frame blurs the window too; only a click outside Achilles counts.
-	function onblur() {
-		setTimeout(() => {
-			if (!document.hasFocus()) void app.focusLost();
-		}, 0);
-	}
-
 	// A click on the bubble under the resting pill opens the bar, unless it hit a control.
 	function onBubbleClick(event: MouseEvent) {
 		if (open) return;
@@ -198,12 +177,11 @@
 	}
 </script>
 
-<!-- Any of these over Achilles keeps the open bar from folding away when idle. -->
+<!-- Any of these over Odysseus keeps the open bar from folding away when idle. -->
 <!-- Nothing in the bar is draggable: a press-and-drag on the message (selected text, a link in
      the reply) would lift a ghost copy of it off the bar. Files dropped in from outside still land. -->
 <svelte:window
 	{onkeydown}
-	{onblur}
 	onpointermove={() => app.nudge()}
 	onpointerdown={() => app.nudge()}
 	onwheel={() => app.nudge()}
@@ -261,10 +239,8 @@
 						{#if metaInRow}<div class="float-meta"><Meta {app} look="merged" /></div>{/if}
 					</div>
 				{/if}
-				{#if open && app.needsConnect}
-					<div class="bubble pad scroll"><Connect {app} /></div>
-				{:else if large && app.largeVisual}
-					<div class="bubble transcript large-visual"><Visual handlers={app.visualHandlers} visual={app.largeVisual} large /></div>
+				{#if open && app.showsStatus}
+					<div class="bubble pad scroll"><Status {app} /></div>
 				{:else if transcript}
 					<div class="bubble transcript"><TranscriptList {app} items={app.transcript} /></div>
 				{:else if showReply && app.reply}
@@ -442,10 +418,6 @@
 	}
 	.resting {
 		cursor: pointer;
-	}
-	.large-visual {
-		overflow-y: auto;
-		padding: 8px 14px;
 	}
 	.transcript {
 		height: var(--bubble-max);

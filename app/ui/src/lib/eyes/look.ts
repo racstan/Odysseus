@@ -94,8 +94,9 @@ export const MOOD_LOOKS: readonly MoodLook[] = ["happy", "hearts", "sad", "surpr
 
 export type EyeShape = "rect" | "arc" | "heart" | "crescent" | "spiral";
 
-/** Resting tint by thinking level (SPEC §4). State colours take over during activity. */
-export const TINTS: Record<ThinkingLevel, string> = {
+/** Resting tint by thinking level (SPEC §4). State colours take over during activity. Hermes names its own
+ * levels; ones not here (default, none) fall back in `restingTint`. */
+export const TINTS: Record<string, string> = {
 	off: "#C4FFE8",
 	minimal: "#A8FBEA",
 	low: "#86F3F2",
@@ -112,7 +113,7 @@ const STATE_COLOURS: Partial<Record<EyeState, string>> = {
 	error: "#FF8B82",
 	cleared: "#E7FFFB",
 	drawing: "#C8F27A",
-	// Only what Achilles is doing has a signal colour. Every feeling, micro-face and shake stage keeps
+	// Only what Odysseus is doing has a signal colour. Every feeling, micro-face and shake stage keeps
 	// the resting tint (the eye colour chosen in Settings), so a chosen colour stays the face's colour.
 };
 

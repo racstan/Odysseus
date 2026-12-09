@@ -1,10 +1,10 @@
 <script lang="ts">
-	// History (SPEC §8): read and search archived threads and actions; restore one as current, or
-	// delete one (a thread's visuals go with it).
+	// History (SPEC §8): the Hermes sessions Odysseus started. Read and search threads and actions;
+	// restore one as the current thread. The session list folds away, and the choice is remembered.
 	import type { HistoryEntry, TranscriptItem } from "../lib/protocol.ts";
 	import "../lib/theme.css";
 	import { followSystemScheme } from "../lib/appearance.svelte.ts";
-	import { onEngine, shell } from "../lib/shell.ts";
+	import { onHermes, shell } from "../lib/shell.ts";
 	import TranscriptList from "../main/TranscriptList.svelte";
 
 	let query = $state("");
@@ -14,9 +14,6 @@
 	let loading = $state(true);
 	let restoring = $state(false);
 	let reading = $state(false);
-	/** Delete asks once more before it deletes: the id of the entry waiting for that second click. */
-	let confirmingDelete: string | null = $state(null);
-	let deleting = $state(false);
 	let error = $state("");
 	let readVersion = 0;
 
@@ -39,7 +36,7 @@
 		const version = ++readVersion;
 		reading = true;
 		try {
-			const result = entry ? await shell.call<TranscriptItem[]>({ type: "history_read", entryId: entry.id }) : [];
+			const result = entry ? await shell.call<TranscriptItem[]>({ type: "history_read", sessionId: entry.id }) : [];
 			if (version === readVersion) items = result;
 		} catch {
 			if (version === readVersion) {
@@ -55,7 +52,7 @@
 		if (!selected) return;
 		restoring = true;
 		try {
-			await shell.call({ type: "history_restore", entryId: selected.id });
+			await shell.call({ type: "history_restore", sessionId: selected.id });
 			await load();
 		} catch {
 			error = "Could not restore this conversation. Try again.";
@@ -64,50 +61,37 @@
 		}
 	}
 
-	async function remove() {
-		if (!selected) return;
-		if (confirmingDelete !== selected.id) {
-			confirmingDelete = selected.id;
-			return;
-		}
-		deleting = true;
-		try {
-			await shell.call({ type: "history_delete", entryId: selected.id });
-			confirmingDelete = null;
-			selected = null;
-			await load();
-		} catch {
-			error = "Could not delete this conversation. Try again.";
-		} finally {
-			deleting = false;
-		}
-	}
-
-	$effect(() => {
-		if (selected?.id !== confirmingDelete) confirmingDelete = null;
-	});
-
 	$effect(() => {
 		void query;
 		const timer = setTimeout(load, 200);
 		return () => clearTimeout(timer);
 	});
 
-	// The page follows the OS light or dark scheme, live, not Achilles' theme (SPEC §4).
+	// The page follows the OS light or dark scheme, live, not Odysseus' theme (SPEC §4).
 	$effect(() => followSystemScheme());
 
 	$effect(() => {
-		const unlisten = onEngine((m) => {
-			if (m.type === "thread_changed" || m.type === "reply_end") void load();
+		const unlisten = onHermes((m) => {
+			if (m.type === "thread_changed" || m.type === "reply_end" || m.type === "title") void load();
 		});
 		return () => void unlisten.then((u) => u());
 	});
 
 	const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+	/** Hermes gives no time for some sessions (0). */
+	const when = (at: number) => (at > 0 ? ` · ${dateFormat.format(at)}` : "");
+
+	const NAV_KEY = "odysseus.history.listCollapsed";
+	let collapsed = $state(localStorage.getItem(NAV_KEY) === "1");
+	function toggleList() {
+		collapsed = !collapsed;
+		localStorage.setItem(NAV_KEY, collapsed ? "1" : "0");
+	}
 </script>
 
-<main>
-	<aside>
+<main class:collapsed>
+	<aside hidden={collapsed}>
+		<button type="button" class="fold" aria-label="Hide the list" title="Hide the list" onclick={toggleList}>&lsaquo;</button>
 		<input type="search" bind:value={query} placeholder="Search history" aria-label="Search history" />
 		<ul>
 			{#each entries as entry (entry.id)}
@@ -115,8 +99,7 @@
 					<button type="button" class:active={selected?.id === entry.id} aria-current={selected?.id === entry.id ? "true" : undefined} title={entry.title || "Untitled"} onclick={() => open(entry)}>
 						<span class="title">{entry.title || "Untitled"}</span>
 						<span class="meta">
-							{entry.current ? "Current thread" : entry.kind === "action" ? "Action" : "Thread"}
-							· {dateFormat.format(entry.updatedAt)}
+							{entry.current ? "Current thread" : entry.kind === "action" ? "Action" : "Thread"}{when(entry.updatedAt)}
 						</span>
 					</button>
 				</li>
@@ -130,12 +113,12 @@
 		{#if error}<p class="feedback" role="alert">{error}</p>{/if}
 		{#if selected}
 			<header>
+				{#if collapsed}
+					<button type="button" class="fold" aria-label="Show the list" title="Show the list" onclick={toggleList}>&rsaquo;</button>
+				{/if}
 				<h1>{selected.title || "Untitled"}</h1>
 				{#if selected.kind === "thread" && !selected.current}
 					<button type="button" class="primary" disabled={restoring} onclick={restore}>Restore as current</button>
-				{/if}
-				{#if !selected.current}
-					<button type="button" class="secondary" disabled={deleting} onclick={remove}>{confirmingDelete === selected.id ? "Delete for good" : "Delete"}</button>
 				{/if}
 			</header>
 			<div class="read">{#if reading}<p class="feedback" role="status">Loading conversation…</p>{:else}<TranscriptList {items} live={false} />{/if}</div>
@@ -154,6 +137,32 @@
 		grid-template-columns: 260px minmax(0, 1fr);
 		height: 100%;
 	}
+	main.collapsed {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	aside[hidden] {
+		display: none;
+	}
+	.fold {
+		flex: none;
+		width: 28px;
+		height: 28px;
+		margin: 10px 10px 0 auto;
+		border: 0;
+		border-radius: 8px;
+		background: none;
+		color: var(--muted);
+		font-size: 18px;
+		line-height: 1;
+		cursor: pointer;
+	}
+	.fold:hover {
+		background: rgb(var(--ink) / 0.06);
+		color: var(--text);
+	}
+	header .fold {
+		margin: 0;
+	}
 	aside {
 		display: flex;
 		flex-direction: column;
@@ -162,7 +171,7 @@
 		background: var(--side);
 	}
 	input {
-		margin: 14px;
+		margin: 4px 14px 14px;
 		height: 32px;
 		flex: none;
 		padding: 0 10px;
@@ -258,17 +267,7 @@
 		font-weight: 600;
 		cursor: pointer;
 	}
-	.secondary {
-		flex: none;
-		height: 32px;
-		padding: 0 14px;
-		border-radius: 999px;
-		border: 1px solid var(--line-strong);
-		background: none;
-		color: var(--text);
-		cursor: pointer;
-	}
-	.secondary:disabled,
+
 	.primary:disabled {
 		opacity: 0.45;
 	}

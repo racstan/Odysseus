@@ -364,99 +364,6 @@ fn uia_selection_on_this_thread() -> Option<String> {
     })
 }
 
-const WINDOW_TEXT_TIMEOUT: Duration = Duration::from_millis(500);
-const WINDOW_TEXT_CAP: usize = 8000;
-const WINDOW_TEXT_MAX_NODES: usize = 4000;
-
-/// Readable text of `window` through UI Automation: a walk of the control view collecting
-/// names, values and document text, skipping offscreen elements and repeats. Time-boxed to
-/// about 500 ms (a slow app's worker thread is left to finish on its own) and capped.
-pub fn window_text(window: WindowHandle) -> Option<String> {
-    let (tx, rx) = mpsc::channel();
-    let deadline = Instant::now() + WINDOW_TEXT_TIMEOUT;
-    std::thread::spawn(move || {
-        let _ = tx.send(with_com(|| uia_window_text(window, deadline)));
-    });
-    // The walk stops itself at the deadline; the extra margin lets it hand back what it has.
-    rx.recv_timeout(WINDOW_TEXT_TIMEOUT + Duration::from_millis(150))
-        .ok()
-        .flatten()
-}
-
-fn uia_window_text(window: WindowHandle, deadline: Instant) -> Option<String> {
-    use windows::Win32::Foundation::HWND as WinHwnd;
-    use windows::Win32::UI::Accessibility::{
-        IUIAutomationElement, IUIAutomationTextPattern, IUIAutomationValuePattern,
-        UIA_TextPatternId, UIA_ValuePatternId,
-    };
-
-    let mut seen = std::collections::HashSet::new();
-    let mut out = String::new();
-    let mut add = |text: String, out: &mut String| {
-        for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
-            if out.len() >= WINDOW_TEXT_CAP * 4 || !seen.insert(line.to_string()) {
-                continue;
-            }
-            out.push_str(line);
-            out.push('\n');
-        }
-    };
-    // SAFETY: COM calls on this thread (with_com); the HWND may be stale, which UIA reports
-    // as an error.
-    unsafe {
-        let automation = automation().ok()?;
-        let root = automation
-            .ElementFromHandle(WinHwnd(window.0 as *mut _))
-            .ok()?;
-        let walker = automation.ControlViewWalker().ok()?;
-        let mut stack: Vec<IUIAutomationElement> = vec![root];
-        let mut nodes = 0;
-        while let Some(element) = stack.pop() {
-            nodes += 1;
-            if Instant::now() >= deadline
-                || nodes > WINDOW_TEXT_MAX_NODES
-                || out.chars().count() >= WINDOW_TEXT_CAP
-            {
-                break;
-            }
-            if element.CurrentIsOffscreen().is_ok_and(|b| b.as_bool()) {
-                continue;
-            }
-            // Documents: their text covers their children.
-            if let Ok(pattern) =
-                element.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId)
-            {
-                if let Ok(text) = pattern
-                    .DocumentRange()
-                    .and_then(|r| r.GetText(WINDOW_TEXT_CAP as i32))
-                {
-                    add(text.to_string(), &mut out);
-                    continue;
-                }
-            }
-            if let Ok(name) = element.CurrentName() {
-                add(name.to_string(), &mut out);
-            }
-            if let Ok(value) = element
-                .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
-                .and_then(|p| p.CurrentValue())
-            {
-                add(value.to_string(), &mut out);
-            }
-            // Push children in reverse so they're visited in order.
-            let mut children = Vec::new();
-            let mut child = walker.GetFirstChildElement(&element).ok();
-            while let Some(c) = child {
-                child = walker.GetNextSiblingElement(&c).ok();
-                children.push(c);
-            }
-            stack.extend(children.into_iter().rev());
-        }
-    }
-    let text = out.trim_end();
-    (!text.is_empty()).then(|| text.chars().take(WINDOW_TEXT_CAP).collect())
-}
-
 // ---------------------------------------------------------------------------------------------
 // Window info and capture
 
@@ -471,8 +378,8 @@ pub fn same_monitor(a: WindowHandle, b: WindowHandle) -> bool {
 }
 
 /// The front window on `own`'s monitor (top-level, in z-order): what the user is looking at
-/// when they click Achilles there, though keyboard focus may still be in a window on another
-/// monitor. Skips Achilles' own windows and ones not really shown: hidden, minimized, cloaked
+/// when they click Odysseus there, though keyboard focus may still be in a window on another
+/// monitor. Skips Odysseus' own windows and ones not really shown: hidden, minimized, cloaked
 /// (other virtual desktops, suspended Store apps), tool and no-activate windows, untitled ones.
 pub fn front_window_on_monitor_of(own: WindowHandle) -> Option<WindowHandle> {
     use windows_sys::Win32::Foundation::BOOL;
@@ -528,7 +435,7 @@ pub fn front_window_on_monitor_of(own: WindowHandle) -> Option<WindowHandle> {
     search.found.map(|h| WindowHandle(h as isize))
 }
 
-/// True for windows that belong to Achilles itself.
+/// True for windows that belong to Odysseus itself.
 pub fn is_own_window(window: WindowHandle) -> bool {
     let mut pid = 0u32;
     // SAFETY: plain Win32 calls.
@@ -973,7 +880,7 @@ impl Saved {
     }
 }
 
-/// Private, unless the mark is Achilles' own: its paste-back text and the clipboard it restores
+/// Private, unless the mark is Odysseus' own: its paste-back text and the clipboard it restores
 /// carry the "exclude from history" formats, but content that wasn't private before stays
 /// readable (clipboard_history.rs, `private`).
 fn private_now(open: &Open) -> bool {
@@ -1017,10 +924,10 @@ impl Open {
     }
 }
 
-/// Marks Achilles' own clipboard changes until dropped, so the history skips them.
+/// Marks Odysseus' own clipboard changes until dropped, so the history skips them.
 struct OwnChanges {
     id: u64,
-    /// What Achilles leaves on the clipboard was private before.
+    /// What Odysseus leaves on the clipboard was private before.
     private: bool,
 }
 
@@ -1037,41 +944,6 @@ impl Drop for OwnChanges {
     fn drop(&mut self) {
         let (id, private) = (self.id, self.private);
         crate::clipboard_history::with(|h| h.end_own(id, sequence(), private));
-    }
-}
-
-/// What is on the clipboard now (the clipboard_read tool). Private content is never read.
-pub fn clipboard_read() -> Result<crate::clipboard::Raw, String> {
-    use crate::clipboard::Raw;
-    let owner = Owner::new()?;
-    let open = Open::new(&owner)?;
-    Ok(match open.kind() {
-        Kind::Private => Raw::Private,
-        Kind::Files => Raw::Files(open.files()),
-        Kind::Image => open.read(CF_DIB).map_or(Raw::Empty, Raw::Dib),
-        Kind::Text => match open.unicode_text() {
-            Some(text) if !text.is_empty() => Raw::Text(text),
-            _ => Raw::Empty,
-        },
-        Kind::Empty => Raw::Empty,
-    })
-}
-
-/// Replaces the clipboard with text (the clipboard_write tool). Unlike Achilles' own paste-back
-/// it isn't marked: it is the user's clipboard now, history included.
-pub fn clipboard_write(text: &str) -> Result<(), String> {
-    let owner = Owner::new()?;
-    let open = Open::new(&owner)?;
-    open.empty();
-    let data: Vec<u8> = text
-        .encode_utf16()
-        .chain(Some(0))
-        .flat_map(u16::to_le_bytes)
-        .collect();
-    if open.set(CF_UNICODETEXT, &data) {
-        Ok(())
-    } else {
-        Err("could not put the text on the clipboard".into())
     }
 }
 
@@ -1218,7 +1090,7 @@ pub fn watch_clipboard() {
         std::thread::spawn(|| {
             // SAFETY: the window belongs to this thread and is serviced by its message loop.
             unsafe {
-                let class: Vec<u16> = "AchillesClipboardWatch\0".encode_utf16().collect();
+                let class: Vec<u16> = "OdysseusClipboardWatch\0".encode_utf16().collect();
                 let wc = WNDCLASSW {
                     lpfnWndProc: Some(proc),
                     lpszClassName: class.as_ptr(),
@@ -1240,7 +1112,7 @@ pub fn watch_clipboard() {
                     std::ptr::null(),
                 );
                 if hwnd.is_null() || AddClipboardFormatListener(hwnd) == 0 {
-                    eprintln!("achilles: clipboard listener failed, no clipboard history");
+                    eprintln!("odysseus: clipboard listener failed, no clipboard history");
                     return;
                 }
                 let mut msg: MSG = std::mem::zeroed();
@@ -1257,9 +1129,9 @@ pub fn watch_clipboard() {
 ///
 /// The sequence number is read when the message is handled, with the clipboard open, so it
 /// belongs to the content read, not necessarily to the change the message announced: if more
-/// changes followed, only the newest is seen. Achilles' own content is still recognised, since
-/// its spans cover every number up to what Achilles left, and the history also remembers the last
-/// state Achilles left after its span has been dropped. A copy the user makes just before Achilles
+/// changes followed, only the newest is seen. Odysseus' own content is still recognised, since
+/// its spans cover every number up to what Odysseus left, and the history also remembers the last
+/// state Odysseus left after its span has been dropped. A copy the user makes just before Odysseus
 /// opens a span can be missed when its message is handled after the span has begun.
 fn on_clipboard_change() {
     use crate::clipboard_history::Change;
@@ -1371,7 +1243,7 @@ static FOREGROUND_CALLBACK: std::sync::OnceLock<ForegroundCallback> = std::sync:
 /// The message Explorer sends the appbar window with its notifications.
 const APPBAR_CALLBACK: u32 = WM_APP + 1;
 
-/// Calls `callback` with the foreground window's class, whether it is Achilles', its rect and its
+/// Calls `callback` with the foreground window's class, whether it is Odysseus', its rect and its
 /// monitor's rect whenever the foreground changes, and again whenever Explorer says a
 /// fullscreen app opened or closed (F11 or a video going fullscreen in the window that already
 /// has focus). Runs a dedicated thread that sleeps in GetMessageW between events: no polling.
@@ -1411,7 +1283,7 @@ pub fn watch_foreground(callback: ForegroundCallback) {
 /// It is never shown and never asks for space (no ABM_SETPOS). Explorer drops it when the
 /// process exits.
 unsafe fn register_appbar() {
-    let class: Vec<u16> = "AchillesFullscreenWatch\0".encode_utf16().collect();
+    let class: Vec<u16> = "OdysseusFullscreenWatch\0".encode_utf16().collect();
     let wc = WNDCLASSW {
         lpfnWndProc: Some(appbar_proc),
         lpszClassName: class.as_ptr(),
@@ -1589,7 +1461,7 @@ pub fn cursor_position() -> Option<(i32, i32)> {
 
 /// The text caret of the foreground window's thread, screen px (the middle of the caret), or
 /// None when that window shows no caret (many Chromium and custom-drawn editors don't expose one
-/// this way), or the foreground window is Achilles' own. Plain `GetGUIThreadInfo`: no UI Automation,
+/// this way), or the foreground window is Odysseus' own. Plain `GetGUIThreadInfo`: no UI Automation,
 /// no accessibility, so it is safe against Chromium (ARCHITECTURE "Chromium cost").
 pub fn caret_position() -> Option<(i32, i32)> {
     use windows_sys::Win32::Foundation::POINT;

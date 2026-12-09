@@ -1,0 +1,422 @@
+//! The shell's side of the Hermes bridge (docs/adr/0001-hermes-is-the-whole-backend.md). The UI
+//! sends `protocol::Command`s with `hermes_send` / `hermes_call` and answers permission prompts
+//! with `hermes_answer`; the shell tells every window what happens with the "hermes" webview
+//! event (`protocol::Event`). `app/ui/src/lib/protocol.ts` is the contract.
+//!
+//! The shell runs `hermes-acp` (found by `install`) with Odysseus' own Hermes home (`home`) and
+//! talks ACP to it (`rpc`, `acp`, `translate`). This file holds the managed state, the Tauri
+//! commands and the supervisor that starts Hermes and starts it again when it exits.
+
+mod acp;
+mod home;
+mod install;
+pub mod protocol;
+mod rpc;
+mod translate;
+
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
+use tauri::{AppHandle, Emitter, Manager, State};
+use tokio::sync::Notify;
+
+use crate::settings::Store;
+use acp::Link;
+use protocol::{Answer, Command, ErrorKind, Event, HermesState};
+use rpc::Rpc;
+
+/// The webview event that carries `protocol::Event`s.
+pub const HERMES_EVENT: &str = "hermes";
+const NOT_CONNECTED: &str = "Hermes is not connected yet";
+const FIRST_BACKOFF: Duration = Duration::from_secs(1);
+const MAX_BACKOFF: Duration = Duration::from_secs(60);
+/// A run this long counts as healthy: the next failure starts the backoff over.
+const HEALTHY: Duration = Duration::from_secs(5 * 60);
+
+/// Managed state: the one Hermes bridge. It remembers the last status so a window that opens
+/// later (Settings, or the main window loading after the shell started) can ask for it.
+#[derive(Default)]
+pub struct Hermes {
+    status: Mutex<Option<HermesState>>,
+    /// The connection, once Hermes is ready.
+    link: Mutex<Option<Arc<Link>>>,
+    /// The process, from its start (for shutdown).
+    process: Mutex<Option<Arc<Rpc>>>,
+    restart: Notify,
+}
+
+impl Hermes {
+    fn remember(&self, state: &HermesState) {
+        *self.status.lock().unwrap_or_else(|e| e.into_inner()) = Some(state.clone());
+    }
+
+    fn status(&self) -> Option<HermesState> {
+        self.status
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    fn link(&self) -> Option<Arc<Link>> {
+        self.link.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn set_link(&self, link: Option<Arc<Link>>) {
+        *self.link.lock().unwrap_or_else(|e| e.into_inner()) = link;
+    }
+
+    fn set_process(&self, rpc: Option<Arc<Rpc>>) {
+        *self.process.lock().unwrap_or_else(|e| e.into_inner()) = rpc;
+    }
+
+    fn process(&self) -> Option<Arc<Rpc>> {
+        self.process
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+}
+
+/// Tells every window, the log (ODYSSEUS_DEBUG) and the action paste-back about `event`.
+pub fn emit(app: &AppHandle, event: &Event) {
+    if let Event::Status(state) = event {
+        app.state::<Hermes>().remember(state);
+    }
+    if let Ok(value) = serde_json::to_value(event) {
+        crate::eventlog::record("in", &value);
+    }
+    crate::actions::on_event(app, event);
+    let _ = app.emit(HERMES_EVENT, event);
+}
+
+fn emit_status(app: &AppHandle, state: HermesState) {
+    emit(app, &Event::Status(state));
+}
+
+/// Starts the supervisor: Hermes comes up in the background and the bar follows its status.
+pub fn start(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(supervise(app));
+}
+
+/// Stops the Hermes process when the app exits (its gateway daemon is left alone).
+pub fn shutdown(app: &AppHandle) {
+    if let Some(rpc) = app.state::<Hermes>().process() {
+        tauri::async_runtime::block_on(rpc.shutdown(Duration::from_millis(1500)));
+    }
+}
+
+enum Outcome {
+    Missing,
+    Restart,
+    Failed(String),
+}
+
+fn find_program(app: &AppHandle) -> Option<std::path::PathBuf> {
+    let path = std::env::var_os("PATH");
+    install::find_hermes_acp(path.as_deref(), app.path().local_data_dir().ok().as_deref())
+}
+
+async fn supervise(app: AppHandle) {
+    let mut backoff = FIRST_BACKOFF;
+    loop {
+        let began = Instant::now();
+        match run_once(&app).await {
+            Outcome::Missing => {
+                emit_status(
+                    &app,
+                    HermesState::Missing {
+                        install_url: install::INSTALL_URL.into(),
+                    },
+                );
+                let hermes = app.state::<Hermes>();
+                hermes.restart.notified().await;
+                backoff = FIRST_BACKOFF;
+            }
+            Outcome::Restart => backoff = FIRST_BACKOFF,
+            Outcome::Failed(message) => {
+                if began.elapsed() >= HEALTHY {
+                    backoff = FIRST_BACKOFF;
+                }
+                emit_status(
+                    &app,
+                    HermesState::Failed {
+                        message,
+                        retry_in_ms: Some(backoff.as_millis() as u64),
+                    },
+                );
+                let hermes = app.state::<Hermes>();
+                tokio::select! {
+                    _ = tokio::time::sleep(backoff) => backoff = (backoff * 2).min(MAX_BACKOFF),
+                    _ = hermes.restart.notified() => backoff = FIRST_BACKOFF,
+                }
+            }
+        }
+    }
+}
+
+/// A failure line: the last few lines Hermes wrote to stderr, or the plain reason.
+fn failure_message(reason: &str, rpc: &Rpc) -> String {
+    failure_text(reason, &rpc.stderr_tail())
+}
+
+/// `reason`, then the last few stderr lines that are not routine INFO/DEBUG chatter.
+fn failure_text(reason: &str, stderr: &str) -> String {
+    let lines: Vec<&str> = stderr
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.contains("[INFO]") && !l.contains("[DEBUG]"))
+        .collect();
+    let start = lines.len().saturating_sub(3);
+    if lines.is_empty() {
+        return reason.to_string();
+    }
+    let mut text = lines[start..].join(" | ");
+    if text.chars().count() > 400 {
+        text = text.chars().take(400).collect::<String>() + "…";
+    }
+    format!("{reason}: {text}")
+}
+
+async fn run_once(app: &AppHandle) -> Outcome {
+    let hermes = app.state::<Hermes>();
+    let Some(program) = find_program(app) else {
+        return Outcome::Missing;
+    };
+    let data_dir = app.state::<Store>().data_dir.clone();
+    let home = home::home_dir(&data_dir);
+    if let Err(e) = std::fs::create_dir_all(&home) {
+        return Outcome::Failed(format!("Couldn't create the Hermes home: {e}"));
+    }
+    emit_status(
+        app,
+        HermesState::Starting {
+            first_run: home::is_first_run(&home),
+        },
+    );
+    let cwd = app.path().home_dir().unwrap_or_else(|_| home.clone());
+    let emitter = app.clone();
+    let emit_event: acp::EmitFn = Box::new(move |event| emit(&emitter, event));
+    let link = match Link::start(emit_event, &program, &home, &data_dir, &cwd).await {
+        Ok(link) => link,
+        Err(message) => return Outcome::Failed(message),
+    };
+    let rpc = link.rpc().clone();
+    hermes.set_process(Some(rpc.clone()));
+
+    // A new home's first initialize takes minutes; a restart request or the process ending
+    // cuts the wait short.
+    let setup = async {
+        let version = link.initialize().await?;
+        link.open_first_thread().await?;
+        Ok::<String, String>(version)
+    };
+    let version = tokio::select! {
+        result = setup => match result {
+            Ok(version) => version,
+            Err(reason) => {
+                let message = failure_message(&reason, &rpc);
+                rpc.shutdown(Duration::from_millis(500)).await;
+                hermes.set_process(None);
+                return Outcome::Failed(message);
+            }
+        },
+        _ = hermes.restart.notified() => {
+            rpc.shutdown(Duration::from_millis(500)).await;
+            hermes.set_process(None);
+            return Outcome::Restart;
+        }
+    };
+
+    hermes.set_link(Some(link.clone()));
+    emit_status(app, HermesState::Ready { version });
+    let outcome = tokio::select! {
+        _ = rpc.wait_closed() => Outcome::Failed(failure_message("Hermes stopped", &rpc)),
+        _ = hermes.restart.notified() => Outcome::Restart,
+    };
+    hermes.set_link(None);
+    link.on_closed();
+    rpc.shutdown(Duration::from_millis(500)).await;
+    hermes.set_process(None);
+    outcome
+}
+
+/// Handles one command. `Ok(data)` is what `hermes_call` resolves with.
+pub async fn handle(app: &AppHandle, command: &Command) -> Result<Value, String> {
+    if let Ok(value) = serde_json::to_value(command) {
+        crate::eventlog::record("out", &value);
+    }
+    let hermes = app.state::<Hermes>();
+    match command {
+        Command::Restart => {
+            hermes.restart.notify_one();
+            Ok(Value::Null)
+        }
+        Command::CredentialsOffer => {
+            let (home, user) = homes(app);
+            Ok(json!({ "available": home::credentials_offer(&home, user.as_deref()) }))
+        }
+        Command::CredentialsCopy => {
+            let (home, user) = homes(app);
+            let user = user.ok_or("Couldn't find your own Hermes home")?;
+            home::copy_credentials(&user, &home).map_err(|e| e.to_string())?;
+            hermes.restart.notify_one();
+            Ok(Value::Null)
+        }
+        Command::Transcript | Command::HistoryList { .. } if hermes.link().is_none() => {
+            Ok(json!([]))
+        }
+        other => {
+            let link = hermes.link().ok_or(NOT_CONNECTED)?;
+            link.handle(other).await
+        }
+    }
+}
+
+/// Odysseus' Hermes home and the user's own, if it can be found.
+fn homes(app: &AppHandle) -> (std::path::PathBuf, Option<std::path::PathBuf>) {
+    let mine = home_dir(&app.state::<Store>());
+    let user = home::user_home_dir(
+        app.path().local_data_dir().ok().as_deref(),
+        app.path().home_dir().ok().as_deref(),
+    );
+    (mine, user)
+}
+
+/// Sends a command from Rust (the action hotkeys). It runs in the background; a failure there
+/// comes back as an `error` Event (and, for an action, an aborted `action_end`).
+pub fn send(app: &AppHandle, command: &Command) -> Result<(), String> {
+    let needs_link = !matches!(
+        command,
+        Command::Restart | Command::CredentialsOffer | Command::CredentialsCopy
+    );
+    if needs_link && app.state::<Hermes>().link().is_none() {
+        if let Ok(value) = serde_json::to_value(command) {
+            crate::eventlog::record("out", &value);
+        }
+        return Err(NOT_CONNECTED.into());
+    }
+    let app = app.clone();
+    let command = command.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(message) = handle(&app, &command).await {
+            report_failure(&app, &command, message);
+        }
+    });
+    Ok(())
+}
+
+fn report_failure(app: &AppHandle, command: &Command, message: String) {
+    let id = match command {
+        Command::Prompt { id, .. } | Command::RunAction { id, .. } => Some(id.clone()),
+        _ => None,
+    };
+    emit(
+        app,
+        &Event::Error {
+            id: id.clone(),
+            error_kind: ErrorKind::Hermes,
+            message,
+        },
+    );
+    if let Command::RunAction { action, .. } = command {
+        if let Some(id) = id {
+            emit(
+                app,
+                &Event::ActionEnd {
+                    id,
+                    text: String::new(),
+                    output: action.output,
+                    aborted: true,
+                },
+            );
+        }
+    }
+}
+
+fn parse(message: Value) -> Result<Command, String> {
+    serde_json::from_value(message).map_err(|e| format!("unreadable command: {e}"))
+}
+
+#[tauri::command]
+pub fn hermes_send(app: AppHandle, message: Value) -> Result<(), String> {
+    send(&app, &parse(message)?)
+}
+
+#[tauri::command]
+pub async fn hermes_call(app: AppHandle, message: Value) -> Result<Value, String> {
+    handle(&app, &parse(message)?).await
+}
+
+/// The last status the bridge reported, for a window that missed the event.
+#[tauri::command]
+pub fn hermes_status(hermes: State<'_, Hermes>) -> Option<HermesState> {
+    hermes.status()
+}
+
+#[tauri::command]
+pub fn hermes_answer(app: AppHandle, answer: Answer) -> Result<(), String> {
+    if let Ok(value) = serde_json::to_value(&answer) {
+        crate::eventlog::record("out", &value);
+    }
+    let link = app.state::<Hermes>().link().ok_or(NOT_CONNECTED)?;
+    link.answer(&answer)
+}
+
+/// Odysseus' own Hermes home (ADR 0001): beside the settings, never the user's own Hermes.
+pub fn home_dir(store: &Store) -> std::path::PathBuf {
+    home::home_dir(&store.data_dir)
+}
+
+/// Where Hermes keeps its config, keys and sessions for Odysseus (Settings > Hermes).
+#[tauri::command]
+pub fn hermes_home(store: State<'_, Store>) -> String {
+    home_dir(&store).display().to_string()
+}
+
+/// Opens the Hermes home in the file manager, creating it first.
+#[tauri::command]
+pub fn hermes_open_home(app: AppHandle) -> Result<(), String> {
+    let dir = home_dir(&app.state::<Store>());
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    use tauri_plugin_opener::OpenerExt;
+    app.opener()
+        .open_path(dir.to_string_lossy(), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_last_status_is_remembered() {
+        let hermes = Hermes::default();
+        assert_eq!(hermes.status(), None);
+        let state = HermesState::Starting { first_run: true };
+        hermes.remember(&state);
+        assert_eq!(hermes.status(), Some(state));
+    }
+
+    #[test]
+    fn failures_skip_routine_log_lines() {
+        let stderr = "2026 [INFO] started\n2026 [ERROR] no module named x\n\n2026 [INFO] bye";
+        assert_eq!(
+            failure_text("Hermes stopped", stderr),
+            "Hermes stopped: 2026 [ERROR] no module named x"
+        );
+        assert_eq!(
+            failure_text("Hermes stopped", "[INFO] only chatter"),
+            "Hermes stopped"
+        );
+    }
+
+    #[test]
+    fn home_is_beside_the_settings() {
+        let store = Store::open(std::path::PathBuf::from("data").join("odysseus"));
+        assert_eq!(
+            home_dir(&store),
+            std::path::Path::new("data").join("odysseus").join("hermes")
+        );
+    }
+}

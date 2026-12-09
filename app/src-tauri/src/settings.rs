@@ -10,18 +10,11 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 
 pub const FILE_NAME: &str = "settings.json";
 
-/// Default cap on the Main model's context window, in tokens.
-pub const DEFAULT_CONTEXT_LIMIT: u64 = 250_000;
-/// The smallest context limit, and the smallest compaction reserve (the UI's own limits).
-const MIN_CONTEXT_LIMIT: u64 = 16_384;
-const MIN_RESERVE_TOKENS: u64 = 1_024;
 const UPDATE_MODES: [&str; 3] = ["auto", "notify", "off"];
-/// `ThinkingLevel` in engine/src/protocol.ts.
-const THINKING_LEVELS: [&str; 7] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 const ACTION_OUTPUTS: [&str; 3] = ["replace", "show", "agent"];
 
 type Extra = Map<String, Value>;
@@ -30,55 +23,14 @@ type Extra = Map<String, Value>;
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub version: u32,
-    /// `ProviderConfig` from protocol.ts, passed to the engine as is.
-    pub provider: Option<Value>,
-    pub main: Option<ModelChoice>,
-    /// None = follow main with thinking "off".
-    pub quick: Option<ModelChoice>,
-    /// The Main model's context window is capped here; a smaller window is used as is.
-    #[serde(deserialize_with = "lenient_context_limit")]
-    pub context_limit: u64,
-    #[serde(deserialize_with = "lenient_reserve")]
-    pub compaction_reserve_tokens: Option<u64>,
-    #[serde(deserialize_with = "lenient_bool")]
-    pub ask_before_running: bool,
-    pub always_allow: Vec<String>,
-    pub assistant_style: String,
-    pub voice_profiles: VoiceProfiles,
     pub actions: Vec<ActionSpec>,
     pub hotkeys: Hotkeys,
     pub leader_key: Option<String>,
     pub eyes: Eyes,
     pub appearance: Appearance,
-    pub voice: Voice,
-    pub memory: Memory,
-    pub search: Search,
     pub updates: String,
     #[serde(deserialize_with = "lenient_bool")]
     pub launch_at_login: bool,
-    #[serde(flatten)]
-    pub extra: Extra,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ModelChoice {
-    pub id: String,
-    #[serde(default = "default_thinking")]
-    pub thinking: String,
-    #[serde(flatten)]
-    pub extra: Extra,
-}
-
-fn default_thinking() -> String {
-    "medium".into()
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct VoiceProfiles {
-    pub default: String,
-    pub by_app: BTreeMap<String, String>,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -92,8 +44,6 @@ pub struct ActionSpec {
     pub output: String,
     #[serde(default)]
     pub use_thread_context: bool,
-    #[serde(default)]
-    pub use_voice: bool,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -108,7 +58,7 @@ pub struct Hotkeys {
     pub screenshot: String,
     pub clear: String,
     pub cycle_thinking: String,
-    /// "Bring Achilles here". Missing from files saved before 0.1.6; the struct default fills it in.
+    /// "Bring Odysseus here". Missing from files saved before 0.1.6; the struct default fills it in.
     pub bring: String,
     #[serde(flatten)]
     pub extra: Extra,
@@ -277,23 +227,6 @@ fn is_hex_colour(v: &str) -> bool {
     v.len() == 7 && v.starts_with('#') && v[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// A number as written by hand: a JSON number or a string holding one (`"250000"`).
-fn lenient_u64(v: &Value) -> Option<u64> {
-    match v {
-        Value::Number(n) => n.as_u64(),
-        Value::String(s) => s.trim().parse().ok(),
-        _ => None,
-    }
-}
-
-fn lenient_context_limit<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
-    Ok(lenient_u64(&Value::deserialize(d)?).unwrap_or(DEFAULT_CONTEXT_LIMIT))
-}
-
-fn lenient_reserve<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
-    Ok(lenient_u64(&Value::deserialize(d)?))
-}
-
 /// A boolean as written by hand: `true`/`false`, or the strings "true", "false", "yes", "no"
 /// (any case). Anything else reads as false.
 fn lenient_bool<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
@@ -351,112 +284,6 @@ impl Default for Eyes {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct Voice {
-    pub stt: String,
-    /// `"supertonic"` (downloaded neural voice, the default) or `"os"` (the system voice).
-    pub tts: String,
-    /// Supertonic voice, 0-4 female and 5-9 male. Absent in files written before the neural
-    /// voice became the default; `normalize` uses that to move them off the OS voice once.
-    #[serde(default)]
-    pub tts_voice: Option<u8>,
-    /// Supertonic denoising steps, 2-16: more is cleaner and slower.
-    pub tts_steps: u8,
-    /// Supertonic pace, 0.8-1.5 (1.0 is the model's own).
-    pub tts_speed: f32,
-    pub os_voice: Option<String>,
-    /// Microphone and speakers by the name cpal reports; `None` is the system default. A device
-    /// that isn't plugged in falls back to the default when used.
-    pub input_device: Option<String>,
-    pub output_device: Option<String>,
-    /// `"mirror"`, `"always_voice"` or `"always_text"` (SPEC §11).
-    pub reply: String,
-    /// How much of a spoken reply is said: `"brief"`, `"enough"` or `"full"`.
-    pub say: String,
-    pub listening_paused: bool,
-    #[serde(flatten)]
-    pub extra: Extra,
-}
-
-/// The user's memory notes (the engine keeps them; the shell runs the search model).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct Memory {
-    /// Notes relevant to a message are looked up (semantic search) and given to the model.
-    pub recall: bool,
-    /// The engine tidies memory now and then: updates the profile and goals, adds notes and writes a
-    /// recap. It never deletes notes.
-    pub tidy: bool,
-    #[serde(flatten)]
-    pub extra: Extra,
-}
-
-impl Default for Memory {
-    fn default() -> Self {
-        Self {
-            recall: true,
-            tidy: true,
-            extra: Extra::new(),
-        }
-    }
-}
-
-/// Providers `web_search` can use (SPEC section 7, Web search).
-pub const SEARCH_PROVIDERS: [&str; 6] = ["searxng", "brave", "tavily", "exa", "serper", "off"];
-pub const DEFAULT_SEARXNG_URL: &str = "http://localhost:8080";
-
-/// Web search: which provider, and where a SearXNG instance lives. Keys stay in the credential
-/// store (secrets.rs), never here.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct Search {
-    /// One of `SEARCH_PROVIDERS`; anything else reads as `off` (the default: none chosen).
-    pub provider: String,
-    /// Address of the SearXNG instance; anything but an http(s) URL reads as the default.
-    pub searxng_url: String,
-    #[serde(flatten)]
-    pub extra: Extra,
-}
-
-impl Default for Search {
-    fn default() -> Self {
-        Self {
-            provider: "off".into(),
-            searxng_url: DEFAULT_SEARXNG_URL.into(),
-            extra: Extra::new(),
-        }
-    }
-}
-
-/// An http(s) URL with a host (no whitespace).
-fn is_http_url(url: &str) -> bool {
-    let Some(rest) = url
-        .strip_prefix("http://")
-        .or_else(|| url.strip_prefix("https://"))
-    else {
-        return false;
-    };
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    let host = authority.rsplit('@').next().unwrap_or("");
-    !url.chars().any(char::is_whitespace) && !host.is_empty() && !host.starts_with(':')
-}
-
-impl Search {
-    pub fn normalize(&mut self) {
-        self.provider = self.provider.trim().to_lowercase();
-        if !SEARCH_PROVIDERS.contains(&self.provider.as_str()) {
-            self.provider = "off".into();
-        }
-        let url = self.searxng_url.trim();
-        self.searxng_url = if is_http_url(url) {
-            url.into()
-        } else {
-            DEFAULT_SEARXNG_URL.into()
-        };
-    }
-}
-
 /// Install updates automatically, except on macOS: there the app is signed ad hoc, so each
 /// update loses the permissions granted to the last build (docs/adr/0005-macos-unsigned-build.md),
 /// and the user should choose when that happens.
@@ -470,36 +297,14 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             version: 1,
-            provider: None,
-            main: None,
-            quick: None,
-            context_limit: DEFAULT_CONTEXT_LIMIT,
-            compaction_reserve_tokens: None,
-            ask_before_running: false,
-            always_allow: Vec::new(),
-            assistant_style: String::new(),
-            voice_profiles: VoiceProfiles::default(),
             actions: default_actions(),
             hotkeys: Hotkeys::default(),
-            // Winku uses plain Ctrl+Alt; Achilles adds Shift so both can run side by side.
+            // Winku uses plain Ctrl+Alt; Odysseus adds Shift so both can run side by side.
             leader_key: Some(DEFAULT_LEADER.into()),
             eyes: Eyes::default(),
             appearance: Appearance::default(),
-            voice: Voice::default(),
-            memory: Memory::default(),
-            search: Search::default(),
             updates: DEFAULT_UPDATES.into(),
             launch_at_login: true,
-            extra: Extra::new(),
-        }
-    }
-}
-
-impl Default for VoiceProfiles {
-    fn default() -> Self {
-        Self {
-            default: "casual".into(),
-            by_app: BTreeMap::new(),
             extra: Extra::new(),
         }
     }
@@ -523,92 +328,12 @@ impl Default for Hotkeys {
     }
 }
 
-impl Default for Voice {
-    fn default() -> Self {
-        Self {
-            stt: "moonshine-base".into(),
-            tts: "supertonic".into(),
-            tts_voice: Some(crate::voice::tts::DEFAULT_VOICE),
-            tts_steps: crate::voice::tts::DEFAULT_STEPS,
-            tts_speed: crate::voice::tts::DEFAULT_SPEED,
-            os_voice: None,
-            input_device: None,
-            output_device: None,
-            reply: "mirror".into(),
-            say: "enough".into(),
-            listening_paused: false,
-            extra: Extra::new(),
-        }
-    }
-}
-
-impl Voice {
-    pub fn tts_voice(&self) -> u8 {
-        self.tts_voice.unwrap_or(crate::voice::tts::DEFAULT_VOICE)
-    }
-
-    /// How Supertonic reads.
-    pub fn reading(&self) -> crate::voice::tts::Reading {
-        crate::voice::tts::Reading {
-            voice: self.tts_voice(),
-            steps: self.tts_steps,
-            speed: self.tts_speed,
-        }
-    }
-
-    /// Unknown voice choices fall back to the defaults.
-    pub fn normalize(&mut self) {
-        let defaults = Voice::default();
-        if !crate::voice::models::is_stt(&self.stt) {
-            self.stt = defaults.stt;
-        }
-        if self.tts_voice.is_none() && self.tts == "os" {
-            // v0.1.0 saved "os" without the user choosing it; the neural voice is the default now.
-            self.tts = defaults.tts.clone();
-        }
-        if !matches!(self.tts.as_str(), "os" | "supertonic") {
-            self.tts = defaults.tts; // includes the old "kokoro" option
-        }
-        if self
-            .tts_voice
-            .is_none_or(|v| v >= crate::voice::tts::VOICES)
-        {
-            self.tts_voice = defaults.tts_voice;
-        }
-        // Before v0.1.3 the shell only knew "always" and "never", and reset the UI's own
-        // values to "mirror".
-        match self.reply.as_str() {
-            "always" => self.reply = "always_voice".into(),
-            "never" => self.reply = "always_text".into(),
-            "mirror" | "always_voice" | "always_text" => {}
-            _ => self.reply = defaults.reply,
-        }
-        if !matches!(self.say.as_str(), "brief" | "enough" | "full") {
-            self.say = defaults.say;
-        }
-        if !(2..=16).contains(&self.tts_steps) {
-            self.tts_steps = defaults.tts_steps;
-        }
-        if !(0.8..=1.5).contains(&self.tts_speed) {
-            self.tts_speed = defaults.tts_speed;
-        }
-        if self
-            .os_voice
-            .as_deref()
-            .is_some_and(|v| v.trim().is_empty())
-        {
-            self.os_voice = None;
-        }
-    }
-}
-
 pub fn default_actions() -> Vec<ActionSpec> {
-    let action = |name: &str, prompt: &str, output: &str, thread: bool, voice: bool| ActionSpec {
+    let action = |name: &str, prompt: &str, output: &str, thread: bool| ActionSpec {
         name: name.into(),
         prompt: prompt.into(),
         output: output.into(),
         use_thread_context: thread,
-        use_voice: voice,
         extra: Extra::new(),
     };
     vec![
@@ -618,14 +343,12 @@ pub fn default_actions() -> Vec<ActionSpec> {
              roughly the same length. Reply with the rewritten text only.",
             "replace",
             false,
-            true,
         ),
         action(
             "Fix grammar",
             "Fix spelling, grammar and punctuation in the selected text. Change nothing else. Reply with \
              the corrected text only.",
             "replace",
-            false,
             false,
         ),
         action(
@@ -634,13 +357,11 @@ pub fn default_actions() -> Vec<ActionSpec> {
              Reply with the shortened text only.",
             "replace",
             false,
-            true,
         ),
         action(
             "Explain",
             "Explain the selected text in plain words. Be brief; use a short list only if it helps.",
             "show",
-            false,
             false,
         ),
         action(
@@ -649,33 +370,18 @@ pub fn default_actions() -> Vec<ActionSpec> {
              what you did.",
             "agent",
             true,
-            false,
         ),
     ]
 }
 
 impl Settings {
     /// Fills in what a hand-edited or older file may lack: exactly five action slots and five
-    /// action hotkeys, and voice choices the app knows.
+    /// action hotkeys.
     pub fn normalize(&mut self) {
-        self.voice.normalize();
-        self.search.normalize();
         self.eyes.normalize();
         self.appearance.normalize();
-        self.context_limit = self.context_limit.max(MIN_CONTEXT_LIMIT);
-        self.compaction_reserve_tokens = self
-            .compaction_reserve_tokens
-            .map(|r| r.clamp(MIN_RESERVE_TOKENS, self.context_limit / 2));
         if !UPDATE_MODES.contains(&self.updates.as_str()) {
             self.updates = DEFAULT_UPDATES.into();
-        }
-        for choice in [self.main.as_mut(), self.quick.as_mut()]
-            .into_iter()
-            .flatten()
-        {
-            if !THINKING_LEVELS.contains(&choice.thinking.as_str()) {
-                choice.thinking = default_thinking();
-            }
         }
         let defaults = default_actions();
         for action in &mut self.actions {
@@ -695,59 +401,6 @@ impl Settings {
         self.extra.remove("guideFollowsSelection");
         self.version = 1;
     }
-
-    /// The `configure` command for the engine, or None while there is no provider or main model
-    /// (the UI shows its Connect form).
-    pub fn configure_command(
-        &self,
-        data_dir: &Path,
-        api_key: Option<&str>,
-        search_api_key: Option<&str>,
-    ) -> Option<Value> {
-        let provider = self.provider.as_ref().filter(|p| !p.is_null())?;
-        let main = self.main.as_ref()?;
-        let mut message = json!({
-            "type": "configure",
-            "dataDir": data_dir,
-            "provider": provider,
-            "main": { "id": main.id, "thinking": main.thinking },
-            "contextLimit": self.context_limit,
-            "askBeforeRunning": self.ask_before_running,
-            "alwaysAllow": self.always_allow,
-            "assistantStyle": self.assistant_style,
-            "defaultVoiceProfile": self.voice_profiles.default,
-            "memoryRecall": self.memory.recall,
-            "memoryTidy": self.memory.tidy,
-            "search": { "provider": self.search.provider, "searxngUrl": self.search.searxng_url },
-        });
-        if let Some(key) = api_key {
-            message["apiKey"] = json!(key);
-        }
-        if let Some(key) = search_api_key {
-            message["searchApiKey"] = json!(key);
-        }
-        if let Some(quick) = &self.quick {
-            message["quick"] = json!({ "id": quick.id, "thinking": quick.thinking });
-        }
-        if let Some(reserve) = self.compaction_reserve_tokens {
-            message["compactionReserveTokens"] = json!(reserve);
-        }
-        Some(message)
-    }
-}
-
-impl VoiceProfiles {
-    /// The profile for an app (process name like "outlook.exe", any case), else the default.
-    pub fn for_app(&self, app: Option<&str>) -> String {
-        app.and_then(|app| {
-            self.by_app
-                .iter()
-                .find(|(name, _)| name.eq_ignore_ascii_case(app))
-                .map(|(_, profile)| profile.clone())
-        })
-        .filter(|profile| !profile.trim().is_empty())
-        .unwrap_or_else(|| self.default.clone())
-    }
 }
 
 pub fn path(data_dir: &Path) -> PathBuf {
@@ -765,34 +418,16 @@ pub fn load(data_dir: &Path) -> Settings {
     match serde_json::from_str::<Settings>(&text) {
         Ok(mut settings) => {
             settings.normalize();
-            // Before the picker existed a saved Brave key meant Brave; otherwise none is chosen.
-            let has_search = serde_json::from_str::<Value>(&text)
-                .map(|v| v.get("search").is_some())
-                .unwrap_or(true);
-            upgrade_search(&mut settings, has_search, || {
-                crate::secrets::present(crate::secrets::Account::SearchApiKey)
-            });
             settings
         }
         Err(e) => {
             eprintln!(
-                "achilles: {} is invalid ({e}); using defaults",
+                "odysseus: {} is invalid ({e}); using defaults",
                 file.display()
             );
             let _ = fs::rename(&file, data_dir.join(format!("{FILE_NAME}.bad")));
             Settings::default()
         }
-    }
-}
-
-/// A settings file written before `search` existed: Brave when its key is saved, else none.
-fn upgrade_search(
-    settings: &mut Settings,
-    has_search: bool,
-    brave_key_saved: impl FnOnce() -> bool,
-) {
-    if !has_search {
-        settings.search.provider = if brave_key_saved() { "brave" } else { "off" }.into();
     }
 }
 
@@ -811,38 +446,17 @@ pub fn save(data_dir: &Path, settings: &Settings) -> std::io::Result<()> {
     fs::rename(&tmp, path(data_dir))
 }
 
-/// True when a change between `old` and `new` affects what the engine was configured with.
-pub fn engine_relevant_changed(old: &Settings, new: &Settings) -> bool {
-    let key = |s: &Settings| s.configure_command(Path::new(""), None, None);
-    key(old) != key(new)
-}
-
 /// True when a change affects hotkey registration.
 pub fn hotkeys_changed(old: &Settings, new: &Settings) -> bool {
     old.hotkeys != new.hotkeys || old.leader_key != new.leader_key
 }
 
-/// Quick actions think "off" by default (SPEC §10), Main "medium".
-const QUICK_THINKING: &str = "off";
-
 /// Scopes `reset` accepts: the Settings pages, and `all`.
 #[cfg(test)]
-pub const RESET_SCOPES: [&str; 10] = [
-    "model",
-    "conversation",
-    "tools",
-    "speech",
-    "memory",
-    "actions",
-    "keys",
-    "appearance",
-    "app",
-    "all",
-];
+pub const RESET_SCOPES: [&str; 5] = ["actions", "keys", "appearance", "app", "all"];
 
-/// `current` with one Settings page (or everything) back at its defaults. The provider and the
-/// chosen model ids are never reset; `appearance` keeps the pill positions; unknown (`extra`) fields
-/// are kept everywhere. `all` also resets positions, voice profiles and the rest.
+/// `current` with one Settings page (or everything) back at its defaults. `appearance` keeps the
+/// pill positions; unknown (`extra`) fields are kept everywhere. `all` also resets positions.
 pub fn reset(current: &Settings, scope: &str) -> Result<Settings, String> {
     let d = Settings::default();
     let mut s = current.clone();
@@ -855,32 +469,6 @@ pub fn reset(current: &Settings, scope: &str) -> Result<Settings, String> {
         }};
     }
     match scope {
-        "model" => {
-            if let Some(c) = s.main.as_mut() {
-                c.thinking = default_thinking();
-            }
-            if let Some(c) = s.quick.as_mut() {
-                c.thinking = QUICK_THINKING.into();
-            }
-        }
-        "conversation" => {
-            s.context_limit = d.context_limit;
-            s.compaction_reserve_tokens = d.compaction_reserve_tokens;
-            s.assistant_style = d.assistant_style;
-        }
-        "tools" => {
-            s.ask_before_running = d.ask_before_running;
-            s.always_allow = d.always_allow;
-            fresh!(search.extra);
-        }
-        "speech" => fresh!(voice.extra),
-        "memory" => {
-            fresh!(memory.extra);
-            // The voice-profile choice and app mappings (not the profile files).
-            let extra = std::mem::take(&mut s.voice_profiles.extra);
-            s.voice_profiles = d.voice_profiles.clone();
-            s.voice_profiles.extra = extra;
-        }
         "actions" => s.actions = d.actions,
         "keys" => {
             fresh!(hotkeys.extra);
@@ -899,15 +487,6 @@ pub fn reset(current: &Settings, scope: &str) -> Result<Settings, String> {
         }
         "all" => {
             let mut next = d;
-            next.provider = s.provider.take();
-            next.main = s.main.take().map(|c| ModelChoice {
-                thinking: default_thinking(),
-                ..c
-            });
-            next.quick = s.quick.take().map(|c| ModelChoice {
-                thinking: QUICK_THINKING.into(),
-                ..c
-            });
             next.extra = std::mem::take(&mut s.extra);
             next.version = s.version;
             fresh_extras(&mut next, &s);
@@ -920,12 +499,8 @@ pub fn reset(current: &Settings, scope: &str) -> Result<Settings, String> {
 
 /// Carries the unknown fields of each nested struct from `from` into `to`.
 fn fresh_extras(to: &mut Settings, from: &Settings) {
-    to.voice_profiles.extra = from.voice_profiles.extra.clone();
     to.hotkeys.extra = from.hotkeys.extra.clone();
     to.eyes.extra = from.eyes.extra.clone();
-    to.voice.extra = from.voice.extra.clone();
-    to.memory.extra = from.memory.extra.clone();
-    to.search.extra = from.search.extra.clone();
     to.appearance.extra = from.appearance.extra.clone();
 }
 
@@ -974,67 +549,10 @@ impl Store {
 #[cfg(test)]
 #[allow(clippy::field_reassign_with_default)]
 mod tests {
+    use serde_json::json;
 
     /// Settings > Actions offers "Reset to default" using the UI's copy of the defaults
     /// (`app/ui/src/lib/defaults.ts`). Keep the two in step.
-    #[test]
-    fn unknown_voice_choices_fall_back_to_defaults() {
-        let mut settings = Settings::default();
-        settings.voice.stt = "whisper-base-en".into();
-        settings.voice.tts = "os".into();
-        settings.voice.tts_voice = Some(7);
-        settings.voice.reply = "always_voice".into();
-        settings.voice.say = "brief".into();
-        settings.normalize();
-        assert_eq!(settings.voice.stt, "whisper-base-en");
-        assert_eq!(settings.voice.tts, "os");
-        assert_eq!(settings.voice.tts_voice, Some(7));
-        assert_eq!(settings.voice.reply, "always_voice");
-        assert_eq!(settings.voice.say, "brief");
-        settings.voice.reply = "always_text".into();
-        settings.normalize();
-        assert_eq!(settings.voice.reply, "always_text");
-        settings.voice.stt = "supertonic".into(); // a TTS model
-        settings.voice.tts = "piper".into();
-        settings.voice.tts_voice = Some(40);
-        settings.voice.reply = "sometimes".into();
-        settings.voice.say = "everything".into();
-        settings.voice.os_voice = Some(" ".into());
-        settings.normalize();
-        assert_eq!(settings.voice, Voice::default());
-    }
-
-    #[test]
-    fn old_settings_move_off_the_os_voice_once() {
-        // A v0.1.0 file: "os" was the default, and there was no voice number.
-        let mut old: Settings =
-            serde_json::from_str(r#"{"voice":{"tts":"os","reply":"always"}}"#).unwrap();
-        old.normalize();
-        assert_eq!(old.voice.tts, "supertonic");
-        assert_eq!(old.voice.tts_voice, Some(crate::voice::tts::DEFAULT_VOICE));
-        assert_eq!(old.voice.reply, "always_voice");
-        // After that, choosing the OS voice sticks.
-        old.voice.tts = "os".into();
-        old.normalize();
-        assert_eq!(old.voice.tts, "os");
-        // The removed Kokoro option becomes the new default.
-        let mut kokoro: Settings = serde_json::from_str(r#"{"voice":{"tts":"kokoro"}}"#).unwrap();
-        kokoro.normalize();
-        assert_eq!(kokoro.voice.tts, "supertonic");
-    }
-
-    #[test]
-    fn voice_profile_follows_the_app() {
-        let mut profiles = VoiceProfiles::default();
-        profiles.default = "casual".into();
-        profiles.by_app.insert("OUTLOOK.EXE".into(), "work".into());
-        profiles.by_app.insert("slack.exe".into(), "".into());
-        assert_eq!(profiles.for_app(Some("outlook.exe")), "work");
-        assert_eq!(profiles.for_app(Some("slack.exe")), "casual");
-        assert_eq!(profiles.for_app(Some("notepad.exe")), "casual");
-        assert_eq!(profiles.for_app(None), "casual");
-    }
-
     #[test]
     fn ui_default_actions_match() {
         let ui = include_str!("../../ui/src/lib/defaults.ts");
@@ -1054,11 +572,6 @@ mod tests {
     fn defaults_match_the_schema() {
         let value = serde_json::to_value(Settings::default()).unwrap();
         assert_eq!(value["version"], 1);
-        assert_eq!(value["provider"], Value::Null);
-        assert_eq!(value["contextLimit"], 250_000);
-        assert_eq!(value["compactionReserveTokens"], Value::Null);
-        assert_eq!(value["askBeforeRunning"], false);
-        assert_eq!(value["voiceProfiles"]["default"], "casual");
         assert_eq!(value["hotkeys"]["summon"], "Ctrl+Alt+Space");
         assert_eq!(value["hotkeys"]["cycleThinking"], "Ctrl+Alt+T");
         assert_eq!(value["hotkeys"]["actions"][4], "Ctrl+Alt+5");
@@ -1082,11 +595,8 @@ mod tests {
                 "mouth": "line", "nose": "none", "skin": null
             })
         );
-        assert_eq!(value["voice"]["osVoice"], Value::Null);
-        assert_eq!(value["voice"]["listeningPaused"], false);
         assert_eq!(value["updates"], DEFAULT_UPDATES);
         assert_eq!(value["launchAtLogin"], true);
-        assert_eq!(value["memory"], json!({ "recall": true, "tidy": true }));
         let names: Vec<_> = value["actions"]
             .as_array()
             .unwrap()
@@ -1099,24 +609,15 @@ mod tests {
         );
         assert_eq!(value["actions"][4]["output"], "agent");
         assert_eq!(value["actions"][4]["useThreadContext"], true);
-        assert_eq!(value["actions"][0]["useVoice"], true);
     }
 
     #[test]
     fn missing_fields_take_defaults() {
-        let mut settings: Settings = serde_json::from_str(r#"{"askBeforeRunning": true}"#).unwrap();
+        let mut settings: Settings = serde_json::from_str(r#"{"launchAtLogin": false}"#).unwrap();
         settings.normalize();
-        assert!(settings.ask_before_running);
+        assert!(!settings.launch_at_login);
         assert_eq!(settings.actions.len(), 5);
         assert_eq!(settings.hotkeys, Hotkeys::default());
-        assert_eq!(
-            settings.memory,
-            Memory::default(),
-            "files from before memory"
-        );
-        let partial: Settings = serde_json::from_str(r#"{"memory": {"tidy": false}}"#).unwrap();
-        assert!(partial.memory.recall);
-        assert!(!partial.memory.tidy);
     }
 
     #[test]
@@ -1138,12 +639,9 @@ mod tests {
 
     #[test]
     fn the_removed_guide_setting_loads_and_is_dropped() {
-        let mut settings: Settings = serde_json::from_str(
-            r#"{"guideFollowsSelection": true, "askBeforeRunning": true, "leaderKey": "F13"}"#,
-        )
-        .unwrap();
+        let mut settings: Settings =
+            serde_json::from_str(r#"{"guideFollowsSelection": true, "leaderKey": "F13"}"#).unwrap();
         settings.normalize();
-        assert!(settings.ask_before_running);
         assert_eq!(settings.leader_key.as_deref(), Some("F13"));
         let back = serde_json::to_value(&settings).unwrap();
         assert!(back.get("guideFollowsSelection").is_none());
@@ -1366,12 +864,7 @@ mod tests {
     fn save_then_load_round_trips() {
         let dir = tempfile::tempdir().unwrap();
         let mut settings = Settings::default();
-        settings.provider = Some(json!({ "kind": "catalog", "id": "anthropic" }));
-        settings.main = Some(ModelChoice {
-            id: "m".into(),
-            thinking: "high".into(),
-            extra: Extra::new(),
-        });
+        settings.leader_key = Some("F13".into());
         settings.extra.insert("other".into(), json!(true));
         save(dir.path(), &settings).unwrap();
         assert!(!dir.path().join("settings.json.tmp").exists());
@@ -1387,177 +880,8 @@ mod tests {
         assert!(dir.path().join("settings.json.bad").exists());
     }
 
-    #[test]
-    fn search_normalizes() {
-        let mut s = Settings::default();
-        assert_eq!(s.search.provider, "off");
-        assert_eq!(s.search.searxng_url, "http://localhost:8080");
-        s.search.provider = "Tavily".into();
-        s.search.searxng_url = " https://searx.example/ ".into();
-        s.normalize();
-        assert_eq!(s.search.provider, "tavily");
-        assert_eq!(s.search.searxng_url, "https://searx.example/");
-        s.search.provider = "bing".into();
-        s.normalize();
-        assert_eq!(s.search.provider, "off");
-        for bad in [
-            "",
-            "ftp://host",
-            "localhost:8080",
-            "http://",
-            "javascript:alert(1)",
-            "http://a b",
-        ] {
-            s.search.searxng_url = bad.into();
-            s.normalize();
-            assert_eq!(s.search.searxng_url, "http://localhost:8080", "{bad}");
-        }
-        s.search.searxng_url = "http://192.168.1.5:8888".into();
-        s.normalize();
-        assert_eq!(s.search.searxng_url, "http://192.168.1.5:8888");
-    }
-
-    #[test]
-    fn search_reads_camel_case_and_keeps_unknown_fields() {
-        let s: Settings = serde_json::from_str(
-            r#"{ "search": { "provider": "exa", "searxngUrl": "http://x:1", "future": 1 } }"#,
-        )
-        .unwrap();
-        assert_eq!(s.search.provider, "exa");
-        assert_eq!(s.search.searxng_url, "http://x:1");
-        let back = serde_json::to_value(&s).unwrap();
-        assert_eq!(back["search"]["searxngUrl"], "http://x:1");
-        assert_eq!(back["search"]["future"], 1);
-    }
-
-    #[test]
-    fn upgrade_picks_brave_only_without_search_and_with_a_key() {
-        let mut s = Settings::default();
-        upgrade_search(&mut s, false, || true);
-        assert_eq!(s.search.provider, "brave");
-        let mut s = Settings::default();
-        upgrade_search(&mut s, false, || false);
-        assert_eq!(s.search.provider, "off");
-        // A file that has `search` is left alone, and the key isn't even looked up.
-        let mut s = Settings::default();
-        s.search.provider = "searxng".into();
-        upgrade_search(&mut s, true, || panic!("must not read the key"));
-        assert_eq!(s.search.provider, "searxng");
-    }
-
-    #[test]
-    fn configure_carries_search_and_the_given_key() {
-        let mut settings = Settings::default();
-        settings.provider = Some(json!({ "kind": "catalog", "id": "openai" }));
-        settings.main = Some(ModelChoice {
-            id: "gpt".into(),
-            thinking: "medium".into(),
-            extra: Extra::new(),
-        });
-        settings.search.provider = "tavily".into();
-        let message = settings
-            .configure_command(Path::new("/d"), None, Some("tvly"))
-            .unwrap();
-        assert_eq!(
-            message["search"],
-            json!({ "provider": "tavily", "searxngUrl": "http://localhost:8080" })
-        );
-        assert_eq!(message["searchApiKey"], "tvly");
-        let before = settings.clone();
-        settings.search.searxng_url = "http://192.168.1.5:8888".into();
-        assert!(engine_relevant_changed(&before, &settings));
-    }
-
-    #[test]
-    fn configure_needs_provider_and_main() {
-        let mut settings = Settings::default();
-        assert!(settings
-            .configure_command(Path::new("/d"), Some("k"), None)
-            .is_none());
-        settings.provider = Some(json!({ "kind": "catalog", "id": "openai" }));
-        assert!(settings
-            .configure_command(Path::new("/d"), Some("k"), None)
-            .is_none());
-        settings.main = Some(ModelChoice {
-            id: "gpt".into(),
-            thinking: "medium".into(),
-            extra: Extra::new(),
-        });
-        settings.compaction_reserve_tokens = Some(20000);
-        let message = settings
-            .configure_command(Path::new("/d"), Some("k"), Some("s"))
-            .unwrap();
-        assert_eq!(message["searchApiKey"], "s");
-        assert!(settings
-            .configure_command(Path::new("/d"), Some("k"), None)
-            .unwrap()
-            .get("searchApiKey")
-            .is_none());
-        assert_eq!(message["type"], "configure");
-        assert_eq!(message["provider"]["id"], "openai");
-        assert_eq!(
-            message["main"],
-            json!({ "id": "gpt", "thinking": "medium" })
-        );
-        assert_eq!(message["apiKey"], "k");
-        assert_eq!(message["compactionReserveTokens"], 20000);
-        assert_eq!(message["contextLimit"], 250_000);
-        assert!(message.get("quick").is_none());
-        assert_eq!(message["defaultVoiceProfile"], "casual");
-        assert_eq!(message["memoryRecall"], true);
-        assert_eq!(message["memoryTidy"], true);
-        settings.memory.recall = false;
-        let off = settings
-            .configure_command(Path::new("/d"), None, None)
-            .unwrap();
-        assert_eq!(off["memoryRecall"], false);
-    }
-
-    #[test]
-    fn relevance_checks() {
-        let old = Settings::default();
-        let mut new = old.clone();
-        new.eyes.hidden = true;
-        new.provider = Some(json!({ "kind": "catalog", "id": "x" }));
-        assert!(
-            !engine_relevant_changed(&old, &new),
-            "no main model yet: nothing to configure either way"
-        );
-        new.main = Some(ModelChoice {
-            id: "m".into(),
-            thinking: "low".into(),
-            extra: Extra::new(),
-        });
-        assert!(engine_relevant_changed(&old, &new));
-        assert!(!hotkeys_changed(&old, &new));
-        new.leader_key = Some("F13".into());
-        assert!(hotkeys_changed(&old, &new));
-    }
-
     fn touched() -> Settings {
         let mut s = Settings::default();
-        s.provider = Some(json!({ "id": "x" }));
-        s.main = Some(ModelChoice {
-            id: "m".into(),
-            thinking: "high".into(),
-            extra: Extra::new(),
-        });
-        s.quick = Some(ModelChoice {
-            id: "q".into(),
-            thinking: "low".into(),
-            extra: Extra::new(),
-        });
-        s.context_limit = 20_000;
-        s.compaction_reserve_tokens = Some(5000);
-        s.assistant_style = "dry".into();
-        s.ask_before_running = true;
-        s.always_allow = vec!["a".into()];
-        s.search.provider = "brave".into();
-        s.voice.say = "full".into();
-        s.voice.input_device = Some("mic".into());
-        s.voice.extra.insert("future".into(), json!(1));
-        s.memory.recall = false;
-        s.voice_profiles.default = "formal".into();
         s.actions.clear();
         s.hotkeys.summon = "Ctrl+K".into();
         s.leader_key = Some("F13".into());
@@ -1575,31 +899,13 @@ mod tests {
     }
 
     #[test]
-    fn normalize_clamps_limits_and_resets_unknown_values() {
+    fn normalize_resets_unknown_values() {
         let mut s = Settings::default();
-        s.context_limit = 100;
-        s.compaction_reserve_tokens = Some(10);
         s.updates = "sometimes".into();
-        s.main = Some(ModelChoice {
-            id: "m".into(),
-            thinking: "ultra".into(),
-            extra: Extra::new(),
-        });
         s.actions[0].output = "email".into();
         s.normalize();
-        assert_eq!(s.context_limit, 16_384);
-        assert_eq!(s.compaction_reserve_tokens, Some(1_024));
         assert_eq!(s.updates, DEFAULT_UPDATES);
-        assert_eq!(s.main.as_ref().unwrap().thinking, "medium");
         assert_eq!(s.actions[0].output, "replace");
-
-        s.context_limit = 20_000;
-        s.compaction_reserve_tokens = Some(500_000);
-        s.normalize();
-        assert_eq!(s.compaction_reserve_tokens, Some(10_000));
-        s.compaction_reserve_tokens = None;
-        s.normalize();
-        assert_eq!(s.compaction_reserve_tokens, None);
         s.updates = "off".into();
         s.normalize();
         assert_eq!(s.updates, "off");
@@ -1607,22 +913,10 @@ mod tests {
 
     #[test]
     fn hand_typed_strings_load_instead_of_failing() {
-        let s: Settings = serde_json::from_str(
-            r#"{"contextLimit": "300000", "compactionReserveTokens": " 5000 ",
-                "askBeforeRunning": "yes", "launchAtLogin": "False"}"#,
-        )
-        .unwrap();
-        assert_eq!(s.context_limit, 300_000);
-        assert_eq!(s.compaction_reserve_tokens, Some(5_000));
-        assert!(s.ask_before_running);
+        let s: Settings = serde_json::from_str(r#"{"launchAtLogin": "False"}"#).unwrap();
         assert!(!s.launch_at_login);
-        let s: Settings = serde_json::from_str(
-            r#"{"contextLimit": "lots", "compactionReserveTokens": "x", "askBeforeRunning": "TRUE"}"#,
-        )
-        .unwrap();
-        assert_eq!(s.context_limit, DEFAULT_CONTEXT_LIMIT);
-        assert_eq!(s.compaction_reserve_tokens, None);
-        assert!(s.ask_before_running);
+        let s: Settings = serde_json::from_str(r#"{"launchAtLogin": "yes"}"#).unwrap();
+        assert!(s.launch_at_login);
     }
 
     #[test]
@@ -1630,43 +924,6 @@ mod tests {
         let t = touched();
         let d = Settings::default();
         let r = |scope| reset(&t, scope).unwrap();
-
-        let s = r("model");
-        assert_eq!(
-            (
-                s.main.as_ref().unwrap().id.as_str(),
-                s.main.as_ref().unwrap().thinking.as_str()
-            ),
-            ("m", "medium")
-        );
-        assert_eq!(s.quick.as_ref().unwrap().id, "q");
-        assert_eq!(s.quick.as_ref().unwrap().thinking, "off");
-        assert_eq!(s.provider, t.provider);
-        assert_eq!(s.context_limit, 20_000);
-
-        let s = r("conversation");
-        assert_eq!(
-            (s.context_limit, s.compaction_reserve_tokens),
-            (d.context_limit, None)
-        );
-        assert_eq!(s.assistant_style, "");
-        assert!(s.ask_before_running);
-
-        let s = r("tools");
-        assert!(!s.ask_before_running && s.always_allow.is_empty());
-        assert_eq!(s.search, d.search);
-        assert_eq!(s.assistant_style, "dry");
-
-        let s = r("speech");
-        assert_eq!(s.voice.say, d.voice.say);
-        assert_eq!(s.voice.input_device, None);
-        assert_eq!(s.voice.extra.get("future"), Some(&json!(1)));
-        assert!(!s.memory.recall);
-
-        let s = r("memory");
-        assert!(s.memory.recall);
-        assert_eq!(s.voice_profiles, d.voice_profiles);
-        assert_eq!(s.voice.say, "full");
 
         let s = r("actions");
         assert_eq!(s.actions, d.actions);
@@ -1695,29 +952,14 @@ mod tests {
                 Some(&json!("kept")),
                 "{scope}"
             );
-            assert_eq!(r(scope).provider, t.provider, "{scope}");
-            assert_eq!(r(scope).main.unwrap().id, "m", "{scope}");
-            assert_eq!(r(scope).quick.unwrap().id, "q", "{scope}");
         }
     }
 
     #[test]
-    fn reset_all_keeps_only_provider_and_models() {
+    fn reset_all_keeps_only_unknown_fields() {
         let s = reset(&touched(), "all").unwrap();
         let mut expect = Settings::default();
-        expect.provider = s.provider.clone();
-        expect.main = Some(ModelChoice {
-            id: "m".into(),
-            thinking: "medium".into(),
-            extra: Extra::new(),
-        });
-        expect.quick = Some(ModelChoice {
-            id: "q".into(),
-            thinking: "off".into(),
-            extra: Extra::new(),
-        });
         expect.extra.insert("future".into(), json!("kept"));
-        expect.voice.extra.insert("future".into(), json!(1));
         assert_eq!(s, expect);
         assert!(s.eyes.positions.is_empty());
     }

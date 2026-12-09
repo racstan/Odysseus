@@ -27,15 +27,15 @@ pub fn watch(on_key: fn(Key, bool) -> Timer, on_timer: fn() -> Option<u32>, dela
     }
     let delay = Duration::from_millis(u64::from(delay_ms));
     std::thread::Builder::new()
-        .name("achilles-keys".into())
+        .name("odysseus-keys".into())
         .spawn(move || {
             if keys(on_key, delay).is_none() {
-                eprintln!("achilles: no XInput 2 on this display, no hotkey hints");
+                eprintln!("odysseus: no XInput 2 on this display, no hotkey hints");
             }
         })
         .ok();
     std::thread::Builder::new()
-        .name("achilles-keys-timer".into())
+        .name("odysseus-keys-timer".into())
         .spawn(move || timer(on_timer))
         .ok();
 }

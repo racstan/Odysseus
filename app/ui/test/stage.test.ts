@@ -47,48 +47,18 @@ test("a long bubble is capped at the stage, where it scrolls", () => {
 	expect(bubble?.h).toBe(small.bubbleMax);
 });
 
-test("a bubble under the resting pill lingers longer for longer replies, within limits", () => {
-	const plain = { visual: false };
-	expect(bubbleLinger("", plain)).toBe(8000);
-	expect(bubbleLinger("one two three", plain)).toBe(8360);
-	expect(bubbleLinger("word ".repeat(1000), plain)).toBe(30_000);
-});
-
 test("the bar and bubble are Wide only while there is a reason", () => {
 	const d = dimsFor("medium", 1920);
-	expect(wideReasons({ browsing: false, visual: false })).toEqual([]);
-	expect(barWidth(d, wideReasons({ browsing: false, visual: false }))).toBe(d.barW);
-	expect(wideReasons({ browsing: true, visual: false })).toEqual(["browsing"]);
-	expect(barWidth(d, wideReasons({ browsing: true, visual: false }))).toBe(d.wideW);
+	expect(wideReasons({ browsing: false })).toEqual([]);
+	expect(barWidth(d, wideReasons({ browsing: false }))).toBe(d.barW);
+	expect(wideReasons({ browsing: true })).toEqual(["browsing"]);
+	expect(barWidth(d, wideReasons({ browsing: true }))).toBe(d.wideW);
 });
 
-test("a bubble holding a visual makes the bar and bubble Wide", () => {
-	const d = dimsFor("small", 1920);
-	expect(wideReasons({ browsing: false, visual: true })).toEqual(["visual"]);
-	expect(barWidth(d, wideReasons({ browsing: false, visual: true }))).toBe(640);
-	expect(wideReasons({ browsing: true, visual: true })).toEqual(["browsing", "visual"]);
-});
-
-test("the transcript holding a visual makes the bar and bubble Wide", () => {
-	const d = dimsFor("small", 1920);
-	expect(wideReasons({ browsing: false, visual: false, transcriptVisual: true })).toEqual(["transcript"]);
-	expect(barWidth(d, wideReasons({ browsing: false, visual: false, transcriptVisual: true }))).toBe(640);
-	expect(barWidth(d, wideReasons({ browsing: false, visual: false, transcriptVisual: false }))).toBe(d.barW);
-});
-
-test("a bubble holding a visual doesn't time out", () => {
-	expect(bubbleLinger("Here is the chart.", { visual: true })).toBeNull();
-	expect(bubbleLinger("Here is the chart.", { visual: false })).toBe(8480);
-});
-
-test("a visual's wide bubble opens under the resting pill, growing from the eyes' side, and stays until dismissed", () => {
-	const d = dimsFor("small", 1920);
-	// The pill stays pill-sized (a scheduled run doesn't open the bar); only the bubble is Wide.
-	const reasons = wideReasons({ browsing: false, visual: true });
-	const [pill, bubble] = shapesFor(d, rightBelow, { headW: d.pillW, headH: d.pillH, bubbleH: 200, bubbleW: barWidth(d, reasons) });
-	expect(pill).toEqual({ x: 640 - 92, y: STRIP, w: 92, h: 56, r: 28 });
-	expect(bubble).toEqual({ x: 0, y: STRIP + 56 + GAP, w: 640, h: 200, r: BUBBLE_RADIUS });
-	expect(bubbleLinger("Your build finished.", { visual: true })).toBeNull();
+test("the reply bubble lingers longer for longer replies", () => {
+	expect(bubbleLinger("")).toBe(8000);
+	expect(bubbleLinger("one two three")).toBe(8360);
+	expect(bubbleLinger("word ".repeat(1000))).toBe(30_000);
 });
 
 test("auto-collapse waits the set seconds, 30 by default, and never when off", () => {
@@ -102,8 +72,8 @@ test("auto-collapse waits the set seconds, 30 by default, and never when off", (
 	expect(collapseAfter({})).toBe(30_000);
 });
 
-test("auto-collapse never folds mid-reply, while talking or speaking, or with unsent text", () => {
-	const quiet = { busy: false, speaking: false, listening: false, needsConnect: false, bubbleHeld: false, draft: false };
+test("auto-collapse never folds mid-reply, with the Hermes card up, or with unsent text", () => {
+	const quiet = { busy: false, needsHermes: false, bubbleHeld: false, draft: false };
 	expect(mayCollapse(quiet)).toBe(true);
 	for (const hold of Object.keys(quiet) as (keyof typeof quiet)[]) expect(mayCollapse({ ...quiet, [hold]: true })).toBe(false);
 });

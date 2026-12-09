@@ -1,9 +1,12 @@
 // The main window's interaction state: pill ↔ bar ↔ transcript, the current reply and its
-// bubble, chips, toasts and the eyes. Engine events and shell `ui` events come in here; components render it.
+// bubble, chips, toasts and the eyes. Hermes events (lib/protocol.ts) and shell `ui` events come
+// in here; components render it.
 import type {
 	ErrorKind,
+	Event as HermesEvent,
+	HermesState,
 	ImageAttachment,
-	TaskInfo,
+	PermissionOption,
 	ThinkingLevel,
 	TranscriptItem,
 } from "../lib/protocol.ts";
@@ -14,26 +17,10 @@ import { applyAppearance } from "../lib/appearance.svelte.ts";
 import { restingTint } from "../lib/appearance.ts";
 import { fallbackLook, lidFor, saysThanks } from "../lib/eyes/look.ts";
 import type { Settings } from "../lib/settings.ts";
-import {
-	type DownloadProgress,
-	type DroppedImage,
-	type EngineMessage,
-	newId,
-	onDownloadProgress,
-	onEngine,
-	onCaret,
-	onPointerNear,
-	onSettingsChanged,
-	onTasksChanged,
-	onUi,
-	shell,
-	type UiEvent,
-	type WindowMode,
-} from "../lib/shell.ts";
-import { shouldSpeak, speakable } from "../lib/speech.ts";
+import { type DroppedImage, newId, onCaret, onHermes, onPointerNear, onSettingsChanged, onUi, shell, type UiEvent, type WindowMode } from "../lib/shell.ts";
 import type { Layout } from "../lib/shell.ts";
-import { isWebLink, type KeyPress, placeVisual, replaceInTranscript, type ReplyVisual, type VisualHandlers, achillesKey } from "./visuals.ts";
-import { AUTO_FOLD_MS, bubbleLinger, collapseAfter, DEFAULT_LAYOUT, mayCollapse, type Dims, type Drawn, dimsFor, STRIP, shapesFor, sideFor, stageSize, stripFor } from "./stage.ts";
+import { odysseusKey, type KeyPress } from "./keys.ts";
+import { AUTO_FOLD_MS, bubbleLinger, collapseAfter, DEFAULT_LAYOUT, mayCollapse, type Dims, type Drawn, dimsFor, shapesFor, sideFor, stageSize, stripFor } from "./stage.ts";
 import { addReasoning, foldReasoning, type ReasoningState } from "./reasoning.ts";
 
 export interface LiveTool {
@@ -46,10 +33,8 @@ export interface LiveTool {
 export interface Reply extends ReasoningState {
 	id: string;
 	kind: "prompt" | "action";
-	/** The action's name, for action replies; the task's name, for scheduled runs. */
+	/** The action's name, for action replies. */
 	title?: string;
-	/** A scheduled task's run (#43), started by the shell. */
-	scheduled?: boolean;
 	text: string;
 	done: boolean;
 	aborted: boolean;
@@ -57,15 +42,11 @@ export interface Reply extends ReasoningState {
 	/** When it was asked. Thread rows older than this are the conversation before it. */
 	startedAt?: number;
 	/** What the user asked, shown above the reply when scrolling back. */
-	ask?: { text: string; images: number; spoken: boolean };
-	error?: { kind: ErrorKind | "action" | "voice"; message: string };
-	saved?: { saveId: string; title: string; undone: boolean; what?: "skill" }[];
-	proposals?: VoiceProposal[];
+	ask?: { text: string; images: number };
+	/** Messages the user sent while this reply ran (steers): the reply keeps its id. */
+	steers?: string[];
+	error?: { kind: ErrorKind | "action"; message: string };
 	permissions?: PermissionAsk[];
-	/** Visuals the model drew into the reply with `show`, in the order it drew them. */
-	visuals?: ReplyVisual[];
-	/** A visual being written right now (SPEC §3): its title so far. Gone once it lands. */
-	drawing?: { toolCallId: string; title: string };
 }
 
 /** A prompt reply with no text or tools yet. */
@@ -73,24 +54,14 @@ function emptyReply(id: string, extra: Partial<Reply>): Reply {
 	return { id, kind: "prompt", text: "", done: false, aborted: false, tools: [], ...extra };
 }
 
-/** "Ask before running": a tool call waiting for the user (SPEC §7). */
+/** Hermes asks before running something. One button per option, in Hermes's order. */
 export interface PermissionAsk {
 	requestId: string;
-	tool: string;
-	summary: string;
-	allowKey: string;
-	decided?: Decision;
-}
-
-export type Decision = "allow_once" | "always" | "deny";
-
-export interface VoiceProposal {
-	proposalId: string;
-	profile: string;
-	content: string;
-	current: string;
-	reason: string;
-	decided?: "accepted" | "dismissed";
+	title: string;
+	detail?: string;
+	options: PermissionOption[];
+	/** The option picked, or null once dismissed (Esc). */
+	decided?: { optionId: string | null; label: string };
 }
 
 export interface Toast {
@@ -99,18 +70,10 @@ export interface Toast {
 	until: number;
 }
 
-interface ReadyInfo {
-	provider: string;
-	model: string;
-	contextWindow: number;
-	supportsImages: boolean;
-	thinking: ThinkingLevel;
-	thinkingLevels: ThinkingLevel[];
-}
+/** Hermes's offer to reuse the user's own Hermes model and keys, asked once (localStorage). */
+const OFFER_KEY = "odysseus.credentialsOffer";
 
 const UNDO_MS = 5000;
-/** How long the words stay in the message box after a spoken message is sent. */
-const DICTATION_LINGER_MS = 700;
 
 /** The eyes' motion tuning: fixed, not a setting. */
 const MOTION = defaultMotion();
@@ -119,17 +82,20 @@ export class MainState {
 	readonly eyes = new EyeController();
 
 	settings: Settings | null = $state(null);
-	hasKey = $state(false);
+	/** Where the shell is with Hermes; null until its first status arrives. */
+	hermes: HermesState | null = $state(null);
+	/** "Use the model and keys from your own Hermes?" is showing. */
+	offerOpen = $state(false);
+	/** Copying is under way (the card shows it). */
+	offerBusy = $state(false);
+	/** The thread's reasoning effort and the choices Hermes offers; null until `thinking_changed`. */
+	thinkingLevel: ThinkingLevel | null = $state(null);
+	thinkingLevels: ThinkingLevel[] = $state([]);
 	mode: WindowMode = $state("pill");
 	/** An auto-collapse fold is playing: slower close, and the eyes settle. */
 	folding = $state(false);
-	ready: ReadyInfo | null = $state(null);
 	contextPercent: number | null = $state(null);
 	reply: Reply | null = $state(null);
-	/** A visual opened larger: alone in the transcript-height bubble, Wide (SPEC §3). */
-	largeVisual: ReplyVisual | null = $state(null);
-	/** Fixes shown in place of a visual from an earlier reply, by visual id, until their frame answers. */
-	pendingVisuals: Record<string, ReplyVisual> = $state({});
 	busy = $state(false);
 	transcript: TranscriptItem[] = $state([]);
 	transcriptLoading = $state(false);
@@ -144,47 +110,27 @@ export class MainState {
 	hotkeyHints = $state(false);
 	/** Bumped to ask the input to take focus. */
 	focusTick = $state(0);
-	/** The talk key is held and the microphone is open. */
-	listening = $state(false);
-	/** Microphone level while listening, 0…1. */
-	talkLevel = $state(0);
-	/** What has been heard so far while talking, shown in the message box. null = not talking. */
-	dictation: string | null = $state(null);
-	/** The bar is drawn open over the resting pill, to show the words being spoken. The window
-	 * stays in pill mode, so it takes no focus from the app being talked over. */
-	peek = $state(false);
 	/** Height of the message box's content (attachments and text), which the bar grows to fit. */
 	inputH = $state(0);
-	/** The message, typed or being heard, has reached the meter and thinking level: they float off
+	/** The message, typed, has reached the meter and thinking level: they float off
 	 * the bar to give it the room. */
 	crowded = $state(false);
-	/** Achilles is gliding to the pointer ("Bring Achilles here"), and which way it is going. */
+	/** Odysseus is gliding to the pointer ("Bring Odysseus here"), and which way it is going. */
 	travelling: { dx: number; dy: number } | null = $state(null);
 	/** It has just arrived: the eyes settle with a wobble. */
 	arrived = $state(false);
-	/** Text-to-speech is playing. */
-	speaking = $state(false);
-	/** A voice model downloading (SPEC §3: progress shows on the eyes). */
-	download: DownloadProgress | null = $state(null);
 	/** Version of an update that is downloaded or available; the eyes show a dot. */
 	updateReady: string | null = $state(null);
 	/** Which way the bar and bubble grow from the pill. */
 	layout: Layout = $state(DEFAULT_LAYOUT);
-	/** The reply bubble under the resting pill (spoken prompts, actions, errors). The open bar
-	 * always shows its reply. */
+	/** The reply bubble under the resting pill (actions, errors). The open bar always shows its reply. */
 	bubbleOpen = $state(false);
-	/** Scheduled tasks (#43): the pill shows a dot and the bar a count while there are any. */
-	tasks: TaskInfo[] = $state([]);
 
-	readonly needsConnect: boolean = $derived(
-		this.settings !== null &&
-			(!this.settings.provider ||
-				!this.settings.main ||
-				(this.settings.provider.kind === "catalog" && !this.hasKey)),
-	);
-	/** The current reply holds a visual: its bubble is Wide and stays until dismissed (SPEC §3). */
-	readonly holdsVisual: boolean = $derived((this.reply?.visuals?.length ?? 0) > 0);
-	readonly thinking: ThinkingLevel = $derived(this.ready?.thinking ?? this.settings?.main?.thinking ?? "medium");
+	/** Hermes is not ready: the bar shows the status card and cannot send. */
+	readonly needsHermes: boolean = $derived(this.hermes !== null && this.hermes.state !== "ready");
+	/** The status card (or the one-time credentials offer) is what the bar shows. */
+	readonly showsStatus: boolean = $derived(this.needsHermes || this.offerOpen);
+	readonly thinking: ThinkingLevel = $derived(this.thinkingLevel ?? "medium");
 	readonly tint: string = $derived(restingTint(this.thinking, this.settings?.eyes.eyeColour, this.settings?.eyes.customColour));
 	readonly lid: number = $derived(lidFor(this.contextPercent));
 	readonly dims: Dims = $derived(dimsFor(this.settings?.eyes.size, typeof screen === "undefined" ? Infinity : screen.availWidth));
@@ -195,7 +141,9 @@ export class MainState {
 		const cut = reply.startedAt;
 		const rows = this.transcript.filter((item) => !item.id.startsWith("local-") && (cut === undefined || item.at < cut));
 		if (!reply.ask) return rows;
-		return [...rows, { kind: "user", id: `ask-${reply.id}`, ...reply.ask, at: cut ?? Date.now() }];
+		const at = cut ?? Date.now();
+		const steers = (reply.steers ?? []).map((text, i): TranscriptItem => ({ kind: "user", id: `steer-${reply.id}-${i}`, text, images: 0, steered: true, at }));
+		return [...rows, { kind: "user", id: `ask-${reply.id}`, ...reply.ask, at }, ...steers];
 	});
 
 	#lastUserText = "";
@@ -203,42 +151,33 @@ export class MainState {
 	readonly #replaceActions = new Set<string>();
 	readonly #replaceResults = new Map<string, string>();
 	#toastTimer: ReturnType<typeof setTimeout> | undefined;
-	/** Prompts whose reply is read aloud, and whether a <say> block of it has played yet. */
-	readonly #spokenReplies = new Map<string, { said: boolean }>();
 	#bubbleTimer: ReturnType<typeof setTimeout> | undefined;
 	#bubbleHeld = false;
 	#idleTimer: ReturnType<typeof setTimeout> | undefined;
 	#foldTimer: ReturnType<typeof setTimeout> | undefined;
-	#dictationTimer: ReturnType<typeof setTimeout> | undefined;
-	/** Last draft state told to the shell: due tasks wait while the message box has text. */
-	#draft = false;
 
 	async init() {
 		await Promise.all([
-			onEngine((m) => this.#onEngine(m)),
+			onHermes((e) => this.#onHermes(e)),
 			onUi((e) => this.#onUi(e)),
 			onSettingsChanged((s) => this.#onSettings(s)),
 			onCaret((at) => this.eyes.caretAt(at)),
 			onPointerNear(() => this.eyes.touch()),
-			onDownloadProgress((p) => this.#onDownload(p)),
-			onTasksChanged((tasks) => {
-				this.tasks = tasks;
-			}),
 		]);
+		const settings = await shell.settingsGet();
+		// The shell may have reported before this window was listening.
 		void shell
-			.tasksList()
-			.then((tasks) => {
-				this.tasks = tasks;
+			.hermesStatus()
+			.then((status) => {
+				if (status && this.hermes === null) this.#onHermes({ type: "status", ...status });
 			})
 			.catch(() => {});
-		const [settings, hasKey] = await Promise.all([shell.settingsGet(), shell.secretPresent()]);
 		void shell
 			.updateStatus()
 			.then((s) => {
 				if ((s.state === "ready" || s.state === "available") && s.version) this.updateReady = s.version;
 			})
 			.catch(() => {});
-		this.hasKey = hasKey;
 		this.settings = settings;
 		this.#applyEyeEffects(settings);
 		applyAppearance(settings);
@@ -256,7 +195,7 @@ export class MainState {
 		this.focusTick += 1;
 	}
 
-	/** Files landed on Achilles: the first picture is attached, every other path goes in the message. */
+	/** Files landed on Odysseus: the first picture is attached, every other path goes in the message. */
 	async #onDrop(image: DroppedImage | null, paths: string[]) {
 		const rest = [...paths];
 		if (image) {
@@ -279,8 +218,6 @@ export class MainState {
 
 	/** Back to the resting pill. Unlike `hide`, attachments stay for the next summon. */
 	async #fold() {
-		this.#endDictation();
-		this.largeVisual = null;
 		this.bubbleOpen = false;
 		clearTimeout(this.#bubbleTimer);
 		await this.#setMode("pill");
@@ -291,9 +228,9 @@ export class MainState {
 		this.#armIdle();
 	}
 
-	/** Auto-collapse (SPEC §3): the open bar folds to the pill after the set minutes with nothing
-	 * happening. A reply, speech, talking, the Connect form, the pointer on the bubble or unsent
-	 * text holds it open, and the countdown starts over. */
+	/** Auto-collapse (SPEC §3): the open bar folds to the pill after the set time with nothing
+	 * happening. A reply, the Hermes card, the pointer on the bubble or unsent text holds it open,
+	 * and the countdown starts over. */
 	#armIdle() {
 		clearTimeout(this.#idleTimer);
 		const after = collapseAfter(this.settings?.eyes);
@@ -305,8 +242,14 @@ export class MainState {
 		}, after);
 	}
 
+	/** The message box has text (true) or is empty (false): the open bar does not fold over a draft. */
+	setDraft(draft: boolean) {
+		this.#draft = draft;
+	}
+	#draft = false;
+
 	#mayCollapse(): boolean {
-		return mayCollapse({ busy: this.busy, speaking: this.speaking, listening: this.listening, needsConnect: this.needsConnect, bubbleHeld: this.#bubbleHeld, draft: this.#draft });
+		return mayCollapse({ busy: this.busy, needsHermes: this.showsStatus, bubbleHeld: this.#bubbleHeld, draft: this.#draft });
 	}
 
 	/** The gentle fold: `folding` slows the bar's close and has the eyes settle (Head.svelte). */
@@ -342,13 +285,13 @@ export class MainState {
 		else this.#armBubble();
 	}
 
-	/** Once a reply under the pill is finished and read out, let the bubble go after a while.
+	/** Once a reply under the pill is finished, let the bubble go after a while.
 	 * With the bar open, the idle countdown starts over instead. */
 	#armBubble() {
 		this.#armIdle();
 		clearTimeout(this.#bubbleTimer);
-		if (this.mode !== "pill" || !this.bubbleOpen || this.busy || this.speaking || this.#bubbleHeld) return;
-		const linger = bubbleLinger(this.reply?.text ?? "", { visual: this.holdsVisual }) ?? collapseAfter(this.settings?.eyes);
+		if (this.mode !== "pill" || !this.bubbleOpen || this.busy || this.#bubbleHeld) return;
+		const linger = this.#asking() ? null : bubbleLinger(this.reply?.text ?? "");
 		if (linger === null) return;
 		this.#bubbleTimer = setTimeout(() => {
 			this.bubbleOpen = false;
@@ -356,7 +299,6 @@ export class MainState {
 	}
 
 	async toggleTranscript() {
-		this.largeVisual = null;
 		if (this.mode === "transcript") {
 			await this.#setMode("bar");
 		} else {
@@ -372,41 +314,48 @@ export class MainState {
 		await shell.windowMode(mode);
 	}
 
-	/** Esc: first press stops the reply or the speech, a second press hides the bar (SPEC §5). */
+	/** A permission prompt is waiting for an answer. */
+	#asking(): PermissionAsk | undefined {
+		return this.reply?.permissions?.find((ask) => !ask.decided);
+	}
+
+	/** Esc: dismisses a permission prompt; else stops the reply; else hides the bar (SPEC §5). */
 	async escape() {
-		// Esc over a visual opened larger steps back to the reply.
-		if (this.largeVisual) {
-			this.largeVisual = null;
+		const ask = this.#asking();
+		if (ask) {
+			await this.decidePermission(ask, null);
 			return;
 		}
-		if (this.busy || this.speaking) {
+		if (this.busy) {
 			await this.stop();
 			return;
 		}
 		await this.hide();
 	}
 
-	/** Stops the work in hand, like Esc: the running reply is aborted and any speech stops. */
+	/** Stops the work in hand, like Esc: the running reply is cancelled. */
 	async stop() {
-		if (this.busy) await shell.send({ type: "abort" });
-		await this.stopSpeaking();
+		if (this.busy) await shell.send({ type: "cancel" }).catch(() => {});
 	}
 
-	async stopSpeaking() {
-		this.speaking = false;
-		if (this.eyes.activity === "speaking" && !this.busy) this.eyes.setActivity("idle");
-		await shell.stopSpeaking().catch(() => {});
+	/** Odysseus' keys, pressed in the bar: true if the key was Odysseus'. */
+	key(press: KeyPress): boolean {
+		this.nudge();
+		const action = odysseusKey(press);
+		if (action === "escape") void this.escape();
+		else if (action === "transcript") void this.toggleTranscript();
+		return action !== null;
 	}
 
 	// ── conversation ──
 
-	async submit(text: string, spoken = false) {
+	async submit(text: string) {
 		const trimmed = text.trim();
 		if (!trimmed && !this.imageChip) return;
 		const id = newId("p");
 		const startedAt = Date.now();
-		const speak = shouldSpeak(this.settings?.voice.reply ?? "mirror", spoken) ? (this.settings?.voice.say ?? "enough") : undefined;
-		if (speak) this.#spokenReplies.set(id, { said: false });
+		// A message sent while a reply runs is a steer: the shell redirects the reply (ACP /steer).
+		const steering = this.busy;
 		this.#lastUserText = trimmed;
 		this.eyes.touch();
 		const now = await shell.nowLine().catch(() => undefined);
@@ -416,14 +365,34 @@ export class MainState {
 		this.selectionChip = null;
 		this.imageChip = null;
 		this.setDraft(false);
-		this.reply = emptyReply(id, { startedAt, ask: { text: prompt, images: images?.length ?? 0, spoken } });
+		// A steer feeds the running reply: it keeps its id and every later event belongs to it. The
+		// new id is only for the shell's Result.
+		const running = steering ? this.reply : null;
+		if (running) running.steers = [...(running.steers ?? []), prompt];
+		else this.reply = emptyReply(id, { startedAt, ask: { text: prompt, images: images?.length ?? 0 } });
 		this.busy = true;
 		this.eyes.setActivity("thinking");
 		if (this.mode === "transcript") {
-			this.transcript = [...this.transcript, { kind: "user", id: `local-${id}`, text: prompt, images: images?.length ?? 0, ...(spoken ? { spoken } : {}), at: Date.now() }];
+			const row: TranscriptItem = steering
+				? { kind: "user", id: `local-${id}`, text: prompt, images: images?.length ?? 0, steered: true, at: Date.now() }
+				: { kind: "user", id: `local-${id}`, text: prompt, images: images?.length ?? 0, at: Date.now() };
+			this.transcript = [...this.transcript, row];
+		} else void this.loadTranscript();
+		try {
+			await shell.send({ type: "prompt", id, text: prompt, now, images });
+		} catch (error) {
+			if (running) this.showToast(String(error));
+			else this.#failed(id, String(error));
 		}
-		else void this.loadTranscript();
-		await shell.send({ type: "prompt", id, text: prompt, now, images, spoken, ...(speak ? { speak } : {}) });
+	}
+
+	/** A command could not even be sent (Hermes is not running): show why where the reply would be. */
+	#failed(id: string, message: string) {
+		this.eyes.error();
+		this.reply = emptyReply(id, { done: true, error: { kind: "hermes", message } });
+		this.busy = false;
+		this.#surface();
+		this.#armBubble();
 	}
 
 	async loadTranscript() {
@@ -438,99 +407,35 @@ export class MainState {
 	}
 
 	async clear() {
-		if (this.busy) await shell.send({ type: "abort" });
-		const { undoToken } = await shell.call<{ undoToken: string }>({ type: "clear" });
+		if (this.busy) await this.stop();
+		try {
+			await shell.call({ type: "clear" });
+		} catch (error) {
+			this.showToast(String(error));
+			return;
+		}
 		this.reply = null;
 		this.transcript = [];
 		this.eyes.cleared();
-		this.showToast("Context cleared", {
-			label: "Undo",
-			run: async () => {
-				await shell.call({ type: "undo_clear", undoToken });
-				this.toast = null;
-			},
-		});
+		this.showToast("Started a new thread");
 	}
 
+	/** The thinking level button and Ctrl+Alt+T: the next level Hermes offered. */
 	async cycleThinking() {
-		const levels = this.ready?.thinkingLevels ?? ["off", "low", "medium", "high", "max"];
-		const next = levels[(levels.indexOf(this.thinking) + 1) % levels.length] ?? "medium";
-		await shell.send({ type: "set_thinking", role: "main", level: next });
-		if (this.settings?.main) {
-			this.settings = await shell.settingsSet({ ...this.settings, main: { ...this.settings.main, thinking: next } });
-		}
+		const levels = this.thinkingLevels;
+		if (this.thinkingLevel === null || levels.length < 2) return;
+		const next = levels[(levels.indexOf(this.thinkingLevel) + 1) % levels.length] ?? levels[0];
+		if (next === undefined) return;
+		await shell.send({ type: "set_thinking", level: next }).catch(() => {});
 	}
 
-	async undoMemory(saveId: string) {
-		await shell.send({ type: "memory_undo", saveId });
-	}
-
-	/** Answer a permission request. "Always" also remembers the command in settings. */
-	async decidePermission(ask: PermissionAsk, decision: Decision) {
-		if (!ask.decided) this.eyes.permissionAnswered();
-		ask.decided = decision;
-		await shell.respond({ type: "response", id: ask.requestId, ok: true, data: { decision } });
-		if (decision === "always" && this.settings && !this.settings.alwaysAllow.includes(ask.allowKey)) {
-			this.settings = await shell.settingsSet({ ...this.settings, alwaysAllow: [...this.settings.alwaysAllow, ask.allowKey] });
-		}
-	}
-
-	/** What a visual's frame in the main window can ask for. */
-	readonly visualHandlers: VisualHandlers = {
-		answer: (visual, height, errors) => void this.visualShown(visual, height, errors),
-		link: (href) => void this.visualLink(href),
-		openLarger: (visual) => void this.openLarger(visual),
-		key: (press) => void this.key(press),
-		openInBrowser: (visual) => void this.openVisualInBrowser(visual),
-	};
-
-	/** A visual's frame loaded (or gave up): answer its visual_show Request, once. */
-	async visualShown(visual: ReplyVisual, height: number, errors: string[]) {
-		if (visual.answered) return;
-		visual.answered = true;
-		if (this.pendingVisuals[visual.id]) {
-			const { [visual.id]: _, ...rest } = this.pendingVisuals;
-			this.pendingVisuals = rest;
-		}
-		await shell.respond({ type: "response", id: visual.requestId, ok: true, data: { height, errors } }).catch(() => {});
-	}
-
-	/** Achilles' keys, pressed in the bar or in a visual's frame: true if the key was Achilles'. */
-	key(press: KeyPress): boolean {
-		this.nudge();
-		const action = achillesKey(press);
-		if (action === "escape") void this.escape();
-		else if (action === "transcript") void this.toggleTranscript();
-		return action !== null;
-	}
-
-	/** A link clicked in a visual: http(s) opens in the default browser, anything else is ignored. */
-	async visualLink(href: string) {
-		if (isWebLink(href)) await shell.openExternal(href).catch(() => {});
-	}
-
-	/** Clicking a visual opens it larger, opening the bar first if it was resting. */
-	async openLarger(visual: ReplyVisual) {
-		if (this.mode === "pill") await this.summon();
-		if (this.mode === "transcript") await this.#setMode("bar");
-		this.largeVisual = visual;
-	}
-
-	/** "Open in browser": the visual's saved file, in the default browser. */
-	async openVisualInBrowser(visual: ReplyVisual) {
-		await shell.openVisual(visual.id).catch(() => this.showToast("Couldn't open the visual"));
-	}
-
-	/** The bar is open and Achilles lost focus to a click elsewhere: a bubble holding a visual goes. */
-	async focusLost() {
-		if (this.mode === "pill" || !this.holdsVisual) return;
-		await this.hide();
-	}
-
-	/** Accept or dismiss a proposed change to a voice profile (SPEC §9). */
-	async decideProposal(proposal: VoiceProposal, accept: boolean) {
-		await shell.call({ type: "voice_proposal_decision", proposalId: proposal.proposalId, accept });
-		proposal.decided = accept ? "accepted" : "dismissed";
+	/** Answer a permission prompt: an option's id, or null for dismissed. */
+	async decidePermission(ask: PermissionAsk, optionId: string | null) {
+		if (ask.decided) return;
+		const option = ask.options.find((o) => o.id === optionId);
+		ask.decided = { optionId, label: option?.label ?? "Dismissed" };
+		this.eyes.permissionAnswered();
+		await shell.answer({ requestId: ask.requestId, optionId }).catch(() => {});
 	}
 
 	showToast(text: string, action?: Toast["action"]) {
@@ -545,24 +450,42 @@ export class MainState {
 		await shell.openWindow("settings");
 	}
 
-	async openSchedules() {
-		await shell.openWindow("settings", "schedules");
+	// ── Hermes status ──
+
+	/** Start Hermes again ("Try again"). */
+	async restart() {
+		await shell.call({ type: "restart" }).catch(() => {});
 	}
 
-	/** The message box has text (true) or is empty (false). Only changes are sent. */
-	setDraft(draft: boolean) {
-		if (draft === this.#draft) return;
-		this.#draft = draft;
-		void shell.draftState(draft).catch(() => {});
+	/** Once, when Hermes is ready (or on an auth error): is there a Hermes of the user's own to copy from? */
+	async #checkOffer(force: boolean) {
+		if (!force && localStorage.getItem(OFFER_KEY) !== null) return;
+		try {
+			const { available } = await shell.call<{ available: boolean }>({ type: "credentials_offer" });
+			if (available) this.offerOpen = true;
+		} catch {
+			// Nothing to offer while the bridge is not answering.
+		}
 	}
 
-	// ── connect ──
+	/** "Copy them": the shell copies the model and keys and restarts Hermes. */
+	async copyCredentials() {
+		this.offerBusy = true;
+		try {
+			await shell.call({ type: "credentials_copy" });
+			localStorage.setItem(OFFER_KEY, "copied");
+			this.offerOpen = false;
+		} catch (error) {
+			this.showToast(`Could not copy: ${String(error)}`);
+		} finally {
+			this.offerBusy = false;
+		}
+	}
 
-	async connected(settings: Settings) {
-		this.settings = settings;
-		applyAppearance(settings);
-		this.hasKey = await shell.secretPresent();
-		this.focusTick += 1;
+	/** "Not now". */
+	dismissOffer() {
+		localStorage.setItem(OFFER_KEY, "dismissed");
+		this.offerOpen = false;
 	}
 
 	// ── incoming ──
@@ -577,9 +500,6 @@ export class MainState {
 		this.#applyEyeEffects(settings);
 		applyAppearance(settings);
 		this.#armIdle();
-		void shell.secretPresent().then((has) => {
-			this.hasKey = has;
-		});
 	}
 
 	#onUi(event: UiEvent) {
@@ -640,27 +560,6 @@ export class MainState {
 					void this.loadTranscript();
 				}
 				break;
-			case "scheduled_started":
-				// A scheduled task's run: like an agent action, it opens the bubble under the pill
-				// without taking focus, and its reply is spoken when the shell asked for that.
-				this.eyes.touch();
-				this.eyes.setActivity("thinking");
-				if (event.speak) this.#spokenReplies.set(event.id, { said: false });
-				this.reply = {
-					id: event.id,
-					kind: "prompt",
-					title: event.name,
-					scheduled: true,
-					text: "",
-					done: false,
-					aborted: false,
-					tools: [],
-					startedAt: Date.now(),
-				};
-				this.busy = true;
-				this.#surface();
-				void this.loadTranscript();
-				break;
 			case "settings_section":
 				break;
 			case "action_error": {
@@ -686,57 +585,6 @@ export class MainState {
 				this.#armBubble();
 				break;
 			}
-			case "talk_start":
-				// The shell has already stopped any speech.
-				this.speaking = false;
-				this.listening = true;
-				this.talkLevel = 0;
-				clearTimeout(this.#dictationTimer);
-				this.dictation = "";
-				// Over the resting pill the bar only looks open, so the words have somewhere to go.
-				this.peek = this.mode === "pill" && !this.needsConnect;
-				this.eyes.setActivity("listening");
-				break;
-			case "talk_level":
-				this.talkLevel = event.level;
-				break;
-			case "talk_partial":
-				if (this.listening) this.dictation = event.text;
-				break;
-			case "talk_end":
-				this.listening = false;
-				clearTimeout(this.#dictationTimer);
-				if (event.text.trim()) {
-					// Talking keeps the eyes where they are: the reply comes in the bubble. The
-					// words stay in the box for a moment so what was sent can be read.
-					this.dictation = event.text.trim();
-					this.#dictationTimer = setTimeout(() => this.#endDictation(), DICTATION_LINGER_MS);
-					this.#surface();
-					void this.submit(event.text, true);
-				} else {
-					this.#endDictation();
-					if (this.eyes.activity === "listening") this.eyes.setActivity("idle");
-				}
-				break;
-			case "speech":
-				this.speaking = event.playing;
-				if (event.playing) this.eyes.setActivity("speaking");
-				else {
-					if (this.eyes.activity === "speaking" && !this.busy) this.eyes.setActivity("idle");
-					this.#armBubble();
-				}
-				break;
-			case "voice_error":
-				this.listening = false;
-				this.speaking = false;
-				this.#endDictation();
-				if (!this.busy) {
-					this.reply = emptyReply(newId("voice"), { done: true, error: { kind: "voice", message: event.message } });
-					this.#surface();
-					this.#armBubble();
-				}
-				this.eyes.error();
-				break;
 			case "menu":
 				break;
 			case "update_ready":
@@ -770,51 +618,25 @@ export class MainState {
 		}
 	}
 
-	#endDictation() {
-		clearTimeout(this.#dictationTimer);
-		this.dictation = null;
-		this.peek = false;
-	}
-
-	/** A <say> block of a spoken reply: the first replaces anything playing, the rest queue. */
-	#say(id: string, text: string) {
-		const reply = this.#spokenReplies.get(id);
-		if (!reply) return;
-		void shell.speak(text, reply.said).catch(() => {});
-		reply.said = true;
-	}
-
-	/** A spoken reply ended without a <say> block (SPEC §11): read its markdown, stripped. */
-	#speakReply(id: string, text: string, failed: boolean) {
-		const reply = this.#spokenReplies.get(id);
-		this.#spokenReplies.delete(id);
-		if (failed || !reply || reply.said) return;
-		const words = speakable(text);
-		if (words) void shell.speak(words).catch(() => {});
-	}
-
-	#onDownload(progress: DownloadProgress) {
-		// The memory search model downloads quietly; Settings shows its progress.
-		if (progress.what === "embed") return;
-		if (progress.fraction >= 1 || progress.fraction < 0) {
-			if (this.download?.model === progress.model) this.download = null;
-			return;
-		}
-		this.download = progress;
-	}
-
-	#onEngine(message: EngineMessage) {
+	#onHermes(message: HermesEvent) {
 		const reply = this.reply;
 		switch (message.type) {
-			case "ready":
-				this.ready = {
-					provider: message.provider,
-					model: message.model,
-					contextWindow: message.contextWindow,
-					supportsImages: message.supportsImages,
-					thinking: message.thinking,
-					thinkingLevels: message.thinkingLevels,
-				};
+			case "status": {
+				const was = this.hermes?.state;
+				const { type: _type, ...state } = message;
+				this.hermes = state;
+				if (message.state === "ready") {
+					if (was !== "ready") void this.#checkOffer(false);
+				} else {
+					// Nothing is running any more.
+					if (this.busy && message.state === "failed") this.busy = false;
+					this.focusTick += 1;
+				}
+				break;
+			}
+			case "thinking_changed":
+				this.thinkingLevel = message.level;
+				this.thinkingLevels = message.levels;
 				break;
 			case "thinking":
 				this.busy = true;
@@ -830,23 +652,7 @@ export class MainState {
 				}
 				this.eyes.setActivity("speaking");
 				break;
-			case "say":
-				this.#say(message.id, message.text);
-				break;
-			case "drawing":
-				if (reply?.id !== message.id) break;
-				reply.drawing = { toolCallId: message.toolCallId, title: message.title };
-				this.eyes.setActivity("drawing");
-				break;
 			case "tool_start":
-				// A memory save shows as its own "Saved to memory" row instead; a visual shows as
-				// "Drawing", then as itself.
-				if (message.name === "memory_save") break;
-				if (message.name === "show") {
-					if (reply?.id === message.id && !reply.drawing) reply.drawing = { toolCallId: message.toolCallId, title: message.summary };
-					this.eyes.setActivity("drawing");
-					break;
-				}
 				if (reply && reply.id !== message.id) break;
 				reply?.tools.push({ toolCallId: message.toolCallId, name: message.name, summary: message.summary, ok: null });
 				if (reply) foldReasoning(reply);
@@ -854,13 +660,6 @@ export class MainState {
 				this.eyes.setActivity("thinking");
 				break;
 			case "tool_end": {
-				if (reply?.drawing?.toolCallId === message.toolCallId) {
-					reply.drawing = undefined;
-					if (this.eyes.activity === "drawing") this.eyes.setActivity("thinking");
-					// A visual that couldn't be shown leaves a row saying so.
-					if (!message.ok) reply.tools.push({ toolCallId: message.toolCallId, name: "show", summary: message.summary, ok: false });
-					break;
-				}
 				const tool = reply?.tools.find((t) => t.toolCallId === message.toolCallId);
 				if (tool) {
 					tool.ok = message.ok;
@@ -869,11 +668,8 @@ export class MainState {
 				break;
 			}
 			case "reply_end":
-				// A reply the user steered past (#44) ends while the new one carries on.
-				if (reply && reply.id !== message.id && !reply.done && !message.aborted) {
-					this.#spokenReplies.delete(message.id);
-					break;
-				}
+				// A stale end for another reply never closes the one on screen.
+				if (reply && reply.id !== message.id && !reply.done) break;
 				if (reply?.id === message.id) {
 					reply.text = message.text;
 					reply.done = true;
@@ -882,12 +678,11 @@ export class MainState {
 				this.busy = false;
 				if (message.aborted) this.eyes.setActivity("idle");
 				else if (!reply?.error) {
-					// Fallback rules when the model sent no tag: a failed tool, an apology or a sad user.
+					// Hermes sends no mood: neutral, or the fallback rules (a failed tool, an apology, a sad user).
 					const failed = reply?.tools.some((t) => t.ok === false);
 					const fallback = failed ? "sorry" : fallbackLook(this.#lastUserText, message.text);
-					this.eyes.replyFinished(message.mood, saysThanks(this.#lastUserText), Date.now(), fallback);
+					this.eyes.replyFinished(undefined, saysThanks(this.#lastUserText), Date.now(), fallback);
 				}
-				this.#speakReply(message.id, message.text, message.aborted || Boolean(reply?.error));
 				void this.loadTranscript();
 				this.#armBubble();
 				break;
@@ -921,16 +716,11 @@ export class MainState {
 			case "context":
 				this.contextPercent = message.percent;
 				break;
-			case "compaction_start":
-				this.eyes.setActivity("thinking");
-				this.eyes.yawn();
-				break;
-			case "compaction_end":
-				if (!this.busy) this.eyes.setActivity("idle");
-				void this.loadTranscript();
-				break;
 			case "notice":
-				void this.loadTranscript();
+				// "Remembered: …" and the like: a toast, a small nod from the eyes, and a transcript row.
+				this.eyes.noted();
+				this.showToast(message.text);
+				if (this.mode === "transcript") void this.loadTranscript();
 				break;
 			case "thread_changed":
 				if (message.reason !== "clear") {
@@ -939,68 +729,29 @@ export class MainState {
 				}
 				void this.loadTranscript();
 				break;
-			case "thinking_changed":
-				if (message.role === "main" && this.ready) this.ready.thinking = message.level;
+			case "title":
 				break;
-			case "memory_saved":
-				this.eyes.noted();
-				if (reply) reply.saved = [...(reply.saved ?? []), { saveId: message.saveId, title: message.title, undone: false, ...(message.what ? { what: message.what } : {}) }];
-				break;
-			case "request":
-				if (message.method === "permission") {
-					const ask: PermissionAsk = {
-						requestId: message.id,
-						tool: message.params.tool,
-						summary: message.params.summary,
-						allowKey: message.params.allowKey,
-					};
-					const target = reply && (!message.params.replyId || message.params.replyId === reply.id) ? reply : null;
-					// Nervous until it is answered (docs/EYES.md).
-					this.eyes.permissionAsked();
-					if (target) target.permissions = [...(target.permissions ?? []), ask];
-					else {
-						this.reply = emptyReply(message.params.replyId ?? newId("ask"), { permissions: [ask] });
-					}
-					this.#surface();
-				} else if (message.method === "visual_show") {
-					// The model drew a visual: it goes in the reply where the text has got to, or, as a fix,
-					// in place of the broken one it replaces, in this reply or an earlier one.
-					const params = message.params;
-					const target = reply && (!params.replyId || params.replyId === reply.id) ? reply : null;
-					const visual: ReplyVisual = { requestId: message.id, id: params.visualId, title: params.title, at: target?.text.length ?? 0 };
-					const earlier =
-						params.replaces && !target?.visuals?.some((v) => v.id === params.replaces)
-							? replaceInTranscript(this.transcript, params.replaces, visual)
-							: undefined;
-					if (earlier) {
-						// Its frame in the transcript answers the request, if it is open.
-						this.transcript = earlier;
-						this.pendingVisuals = { ...this.pendingVisuals, [visual.id]: visual };
-						if (target) target.drawing = undefined;
-					} else if (target) {
-						target.visuals = placeVisual(target.visuals ?? [], visual, params.replaces);
-						target.drawing = undefined;
-					}
-					else this.reply = emptyReply(params.replyId ?? newId("visual"), { visuals: [visual] });
-					this.#surface();
-				}
-				break;
-			case "voice_proposal": {
-				const proposal: VoiceProposal = {
-					proposalId: message.proposalId,
-					profile: message.profile,
-					content: message.content,
-					current: message.current,
-					reason: message.reason,
-				};
-				if (reply) reply.proposals = [...(reply.proposals ?? []), proposal];
+			case "permission": {
+				const ask: PermissionAsk = { requestId: message.requestId, title: message.title, detail: message.detail, options: message.options };
+				const target = reply && (!message.id || message.id === reply.id) ? reply : null;
+				// Nervous until it is answered (docs/EYES.md).
+				this.eyes.permissionAsked();
+				if (target) target.permissions = [...(target.permissions ?? []), ask];
+				else this.reply = emptyReply(message.id ?? newId("ask"), { permissions: [ask] });
+				this.#surface();
 				break;
 			}
-			case "memory_undone":
-				for (const saved of reply?.saved ?? []) if (saved.saveId === message.saveId) saved.undone = true;
+			case "permission_closed": {
+				const target = this.reply;
+				if (!target?.permissions) break;
+				const open = target.permissions.find((a) => a.requestId === message.requestId);
+				if (open && !open.decided) this.eyes.permissionAnswered();
+				target.permissions = target.permissions.filter((a) => a.requestId !== message.requestId);
 				break;
+			}
 			case "error":
 				this.eyes.error();
+				if (message.errorKind === "auth") void this.#checkOffer(true);
 				// A replace action failed: open the bar so the error is seen.
 				if (message.id && this.#replaceActions.delete(message.id)) {
 					this.reply = {

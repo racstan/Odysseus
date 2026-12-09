@@ -61,7 +61,7 @@ fn cf_ptr<T: ?Sized>(value: &T) -> *const c_void {
     (value as *const T).cast()
 }
 
-/// Whether Achilles may use the Accessibility API (and post keystrokes).
+/// Whether Odysseus may use the Accessibility API (and post keystrokes).
 fn trusted() -> bool {
     // SAFETY: no arguments.
     unsafe { AXIsProcessTrusted() != 0 }
@@ -72,11 +72,11 @@ pub fn accessibility_granted() -> bool {
     trusted()
 }
 
-const NEEDS_ACCESSIBILITY: &str = "Achilles needs the Accessibility permission for this: System \
-     Settings > Privacy & Security > Accessibility, then turn on Achilles.";
+const NEEDS_ACCESSIBILITY: &str = "Odysseus needs the Accessibility permission for this: System \
+     Settings > Privacy & Security > Accessibility, then turn on Odysseus.";
 
-/// Asks macOS to show its Accessibility prompt when Achilles doesn't have the permission yet. The
-/// prompt only offers to open System Settings; the user turns Achilles on there.
+/// Asks macOS to show its Accessibility prompt when Odysseus doesn't have the permission yet. The
+/// prompt only offers to open System Settings; the user turns Odysseus on there.
 pub fn request_accessibility() {
     if trusted() {
         return;
@@ -250,7 +250,7 @@ pub fn altgr_keys() -> Option<Vec<char>> {
 }
 
 /// The front app's frontmost ordinary window (layer 0), or its frontmost window of any kind
-/// (Achilles' own float above the others). 0 when the front app shows no window.
+/// (Odysseus' own float above the others). 0 when the front app shows no window.
 pub fn foreground_window() -> WindowHandle {
     let Some(pid) = front_pid() else {
         return WindowHandle(0);
@@ -259,7 +259,7 @@ pub fn foreground_window() -> WindowHandle {
     front_window_of(pid)
 }
 
-/// The last app other than Achilles seen in front (0 for none yet).
+/// The last app other than Odysseus seen in front (0 for none yet).
 static LAST_OTHER_PID: AtomicI32 = AtomicI32::new(0);
 
 fn remember_front(pid: i32) {
@@ -268,9 +268,9 @@ fn remember_front(pid: i32) {
     }
 }
 
-/// The front window of the app that was in front before Achilles. Clicking the pill brings Achilles
+/// The front window of the app that was in front before Odysseus. Clicking the pill brings Odysseus
 /// to the front, so the window the user was in is this one. 0 when there is none.
-pub fn window_before_achilles() -> WindowHandle {
+pub fn window_before_odysseus() -> WindowHandle {
     match LAST_OTHER_PID.load(Ordering::Relaxed) {
         0 => WindowHandle(0),
         pid => front_window_of(pid),
@@ -410,15 +410,10 @@ pub fn selection_via_uia() -> Option<String> {
     })
 }
 
-/// Readable text of a window. Not here: the engine reads windows through agent-desktop.
-pub fn window_text(_window: WindowHandle) -> Option<String> {
-    None
-}
-
 // ---------------------------------------------------------------------------------------------
 // Window info and capture
 
-/// True for windows that belong to Achilles itself.
+/// True for windows that belong to Odysseus itself.
 pub fn is_own_window(handle: WindowHandle) -> bool {
     window_pid(handle) == Some(std::process::id())
 }
@@ -493,13 +488,13 @@ pub fn capture_window(handle: WindowHandle) -> Result<RawImage, String> {
         // SAFETY: no arguments.
         unsafe { CGRequestScreenCaptureAccess() };
         return Err(
-            "Achilles needs the Screen Recording permission for this: System Settings > \
-             Privacy & Security > Screen Recording, turn on Achilles, then quit and reopen it."
+            "Odysseus needs the Screen Recording permission for this: System Settings > \
+             Privacy & Security > Screen Recording, turn on Odysseus, then quit and reopen it."
                 .into(),
         );
     }
     let path = std::env::temp_dir().join(format!(
-        "achilles-capture-{}-{}.png",
+        "odysseus-capture-{}-{}.png",
         std::process::id(),
         COUNT.fetch_add(1, Ordering::Relaxed)
     ));
@@ -517,14 +512,14 @@ pub fn capture_window(handle: WindowHandle) -> Result<RawImage, String> {
             crate::clipboard::decode_png(&bytes).ok_or_else(|| "could not read the capture".into())
         }
         _ => Err(
-            "Capturing the window failed. Achilles needs the Screen Recording permission: System \
+            "Capturing the window failed. Odysseus needs the Screen Recording permission: System \
              Settings > Privacy & Security > Screen Recording."
                 .into(),
         ),
     }
 }
 
-/// Not here: Achilles' own windows are placed through Tauri on macOS.
+/// Not here: Odysseus' own windows are placed through Tauri on macOS.
 pub fn set_window_rect(_window: WindowHandle, _x: i32, _y: i32, _w: i32, _h: i32) -> bool {
     false
 }
@@ -574,7 +569,7 @@ pub fn set_window_region(_window: WindowHandle, _rects: &[RoundRect]) {}
 // ---------------------------------------------------------------------------------------------
 // Clipboard
 //
-// The general pasteboard. Achilles' own changes are marked with the nspasteboard.org transient
+// The general pasteboard. Odysseus' own changes are marked with the nspasteboard.org transient
 // type, which clipboard managers skip; password managers mark theirs concealed. macOS has no
 // change notification, so the history polls the change count.
 
@@ -779,7 +774,7 @@ impl Saved {
     }
 }
 
-/// Marks Achilles' own clipboard changes until dropped, so the history skips them.
+/// Marks Odysseus' own clipboard changes until dropped, so the history skips them.
 struct OwnChanges {
     id: u64,
     private: bool,
@@ -798,34 +793,6 @@ impl Drop for OwnChanges {
     fn drop(&mut self) {
         let (id, private) = (self.id, self.private);
         crate::clipboard_history::with(|h| h.end_own(id, sequence(), private));
-    }
-}
-
-/// What is on the clipboard now (the clipboard_read tool). Private content is never read.
-pub fn clipboard_read() -> Result<crate::clipboard::Raw, String> {
-    use crate::clipboard::Raw;
-    Ok(autoreleasepool(|_| {
-        let pb = pasteboard();
-        match kind(&pb) {
-            Kind::Private => Raw::Private,
-            Kind::Files => Raw::Files(files(&pb)),
-            Kind::Image => png(&pb).map_or(Raw::Empty, Raw::Png),
-            Kind::Text => match text(&pb) {
-                Some(text) if !text.is_empty() => Raw::Text(text),
-                _ => Raw::Empty,
-            },
-            Kind::Empty => Raw::Empty,
-        }
-    }))
-}
-
-/// Replaces the clipboard with text (the clipboard_write tool). Unmarked: it is the user's
-/// clipboard now, history included.
-pub fn clipboard_write(text: &str) -> Result<(), String> {
-    if autoreleasepool(|_| write_text(&pasteboard(), text, false)) {
-        Ok(())
-    } else {
-        Err("could not put the text on the clipboard".into())
     }
 }
 
@@ -936,7 +903,7 @@ pub fn watch_clipboard() {
         return;
     }
     std::thread::Builder::new()
-        .name("achilles-clipboard".into())
+        .name("odysseus-clipboard".into())
         .spawn(|| {
             let mut last = sequence();
             loop {
@@ -970,11 +937,11 @@ fn on_clipboard_change() {
 // Fullscreen watching
 
 /// Calls `callback` with whether the app in front fills a whole display (a fullscreen app or
-/// game, not Achilles) whenever that changes. macOS has no event for it, so a thread looks once a
+/// game, not Odysseus) whenever that changes. macOS has no event for it, so a thread looks once a
 /// second; the window list is cheap to read.
 pub fn watch_fullscreen(callback: Box<dyn Fn(bool) + Send>) {
     std::thread::Builder::new()
-        .name("achilles-fullscreen".into())
+        .name("odysseus-fullscreen".into())
         .spawn(move || {
             let mut last = None;
             loop {

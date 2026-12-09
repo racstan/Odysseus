@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Achilles doesn't work as it should.
+description: Something in Odysseus doesn't work as it should.
 labels: [needs-triage]
 body:
   - type: textarea
@@ -22,7 +22,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Achilles version
+      label: Odysseus version
       description: Shown at the bottom of Settings, or the commit you built.
       placeholder: "0.1.0 or a1b2c3d"
     validations:
@@ -31,7 +31,7 @@ body:
     id: windows
     attributes:
       label: Operating system
-      description: Windows version (Windows is the platform Achilles supports for now).
+      description: Windows version (Windows is the platform Odysseus supports for now).
       placeholder: "Windows 11 24H2"
     validations:
       required: true
