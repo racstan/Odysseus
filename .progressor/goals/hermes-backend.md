@@ -1,0 +1,168 @@
+# Every reply comes from Hermes
+
+## Tasks
+
+- [x] Non-clashing default hotkeys ^t1
+  - summary: Default leader key Ctrl+Alt+Shift replaces Ctrl+Alt in every binding, so Achilles and Winku can both hold their hotkeys.
+  - code: `app/src-tauri/src/settings.rs`
+  - code: `app/ui/src/lib/defaults.ts`
+  - code: `app/ui/src/main/Meta.svelte`
+  - branch: main
+  - tests: settings 30, hotkeys 11 passed
+  - estimate: 30m
+  - finished: 2026-12-09T09:59:44.448Z
+  - added: 2026-12-09T09:56:04.415Z by AI
+  - updated: 2026-12-09T09:59:44.637Z by AI
+- [x] Verify Hermes ACP facts ^t2
+  - summary: Verified with a real ACP run: hermes-acp is at %LOCALAPPDATA%\hermes\bin (on PATH); it starts the profile's gateway daemon itself (cron ticker on, idle exit), so no separate gateway; .env messaging tokens would auto-enable platforms; a new Hermes home builds a ~415 MB environment on first start (~3 min).
+  - code: `C:/Programming/hermes-agent/acp_adapter`
+  - code: `C:/Programming/hermes-agent/acp_adapter/entry.py`
+  - code: `C:/Programming/hermes-agent/acp_adapter/gateway_server.py`
+  - code: `C:/Programming/hermes-agent/hermes_cli/gateway_client.py`
+  - branch: goal2-hermes
+  - estimate: 45m
+  - time spent: 7m
+  - started: 2026-12-09T09:59:44.448Z
+  - finished: 2026-12-09T10:06:41.409Z
+  - added: 2026-12-09T09:56:04.415Z by AI
+  - updated: 2026-12-09T10:06:41.630Z by AI
+- [x] ACP client in the shell ^t3
+  - summary: Find the Hermes install, start hermes-acp with the Achilles HERMES_HOME, restart on death, translate ACP to UI events, permissions in the bar.
+  - code: `app/src-tauri/src/engine.rs`
+  - code: `app/src-tauri/src/lib.rs`
+  - code: `app/src-tauri/src/hermes/mod.rs`
+  - code: `app/src-tauri/src/hermes/rpc.rs`
+  - code: `app/src-tauri/src/hermes/acp.rs`
+  - code: `app/src-tauri/src/hermes/translate.rs`
+  - code: `app/src-tauri/src/hermes/install.rs`
+  - helper: Sonnet
+  - helper branch: goal2-phase2
+  - commits: 2ac2724 4e0143f b62ad92 e9e5552 5db41ba 88885cc
+  - branch: goal2-hermes
+  - tests: 254 UI tests; live round trip against a real hermes-acp
+  - estimate: 6h
+  - time spent: 51m
+  - started: 2026-12-09T10:06:41.410Z
+  - finished: 2026-12-09T10:58:00.561Z
+  - added: 2026-12-09T09:56:04.415Z by AI
+  - updated: 2026-12-09T10:58:00.827Z by AI
+- [x] Lean UI protocol ^t4
+  - summary: protocol.ts rewritten around Hermes (status, steer via prompt, cancel, permission, threads, credentials); UI and a Rust mirror moved onto it in phase 1.
+  - code: `app/ui/src/lib/protocol.ts`
+  - code: `app/ui/src/main`
+  - code: `app/src-tauri/src/hermes/protocol.rs`
+  - code: `app/ui/src/main/state.svelte.ts`
+  - branch: goal2-hermes
+  - estimate: 2h
+  - finished: 2026-12-09T10:33:16.763Z
+  - added: 2026-12-09T09:56:04.415Z by AI
+  - updated: 2026-12-09T10:33:16.867Z by AI
+- [x] Threads are Hermes sessions ^t5
+  - summary: Thread = Hermes session: thread.json resume at start, clear = session/new, History from session/list, read via session/load, restore via session/resume.
+  - code: `app/src-tauri/src/engine.rs`
+  - code: `app/ui/src/history`
+  - code: `app/src-tauri/src/hermes/acp.rs`
+  - code: `app/src-tauri/src/hermes/home.rs`
+  - code: `app/ui/src/history/App.svelte`
+  - branch: goal2-hermes
+  - estimate: 3h
+  - finished: 2026-12-09T10:58:00.562Z
+  - added: 2026-12-09T09:56:04.415Z by AI
+  - updated: 2026-12-09T10:58:00.980Z by AI
+- [x] First-launch credentials copy ^t6
+  - summary: Offer to copy config.yaml (no platforms:), auth.json and .env (no messaging lines) from %LOCALAPPDATA%\hermes, with .bak backups; values never shown.
+  - code: `app/src-tauri/src/engine.rs`
+  - code: `app/src-tauri/src/hermes/home.rs`
+  - code: `app/ui/src/main/Status.svelte`
+  - branch: goal2-hermes
+  - estimate: 1h
+  - finished: 2026-12-09T10:58:00.562Z
+  - added: 2026-12-09T09:56:04.415Z by AI
+  - updated: 2026-12-09T10:58:01.110Z by AI
+- [x] Remove what Hermes lacks ^t7
+  - summary: Helper phase 1: drop visuals, memory undo, provider/extensions, memory/profile/skills/voice screens, voice (sherpa-onnx), recall, Winku scheduler, old engine; UI moved onto the new protocol with a shell stub.
+  - code: `app/src-tauri/src`
+  - code: `app/ui/src`
+  - helper: Sonnet
+  - helper branch: goal2-phase1
+  - evidence: Diff read; bun check 0 errors, 253 UI tests pass; merged into goal2-hermes
+  - commits: e9e5552 e1c0fb7 5db41ba 88885cc
+  - branch: goal2-hermes
+  - tests: bun check clean, 253 UI tests, clippy/fmt clean, 128 shell tests
+  - estimate: 4h
+  - time spent: 19m
+  - started: 2026-12-09T10:11:01.727Z
+  - finished: 2026-12-09T10:33:05.658Z
+  - added: 2026-12-09T09:56:04.415Z by AI
+  - updated: 2026-12-09T10:33:05.832Z by AI
+- [x] Docs for the Hermes design ^t8
+  - summary: Architecture, spec, using, testing, privacy, releasing, eyes, README, changelog and glossary rewritten for the Hermes design; AGENTS.md points at them.
+  - code: `docs/ARCHITECTURE.md`
+  - code: `docs/SPEC.md`
+  - code: `GLOSSARY.md`
+  - code: `CHANGELOG.md`
+  - code: `docs/USING.md`
+  - code: `docs/TESTING.md`
+  - code: `docs/PRIVACY.md`
+  - code: `docs/RELEASING.md`
+  - code: `docs/EYES.md`
+  - code: `README.md`
+  - code: `AGENTS.md`
+  - commits: 050ee72 d92fa1a 6260b2a 16689e2 73969e0
+  - branch: main
+  - estimate: 1h 30m
+  - time spent: 55m
+  - started: 2026-12-09T10:58:00.563Z
+  - finished: 2026-12-09T11:52:38.601Z
+  - added: 2026-12-09T09:56:04.415Z by AI
+  - updated: 2026-12-09T11:52:38.798Z by AI
+- [x] Tests, hand test, push, CI ^t9
+  - summary: All checks pass and goal2-hermes is merged to main and pushed. Live use was seen in the real app (first-run start, credentials copy, a streamed reply, resume after restart); the permission prompt, steer and cancel are left for the Developer because Multimouse typing was off.
+  - code: `app/src-tauri/src/hermes/`
+  - branch: main
+  - tests: svelte-check 0 errors, 254 UI tests, 161 shell tests, fmt and clippy clean
+  - estimate: 2h
+  - finished: 2026-12-09T11:52:38.602Z
+  - added: 2026-12-09T09:56:04.415Z by AI
+  - updated: 2026-12-09T11:52:38.928Z by AI
+
+## Hand tests
+
+- [ ] With Winku running, start Achilles: Ctrl+Alt+Shift+Space opens Achilles' bar and Ctrl+Alt+Space still opens Winku's. ^h1
+  - task: ^t1
+  - added: 2026-12-09T09:59:44.642Z by AI
+- [ ] In Odysseus' bar ask for a 400-word story: the reply streams in word by word. ^h2
+  - task: ^t9
+  - added: 2026-12-09T11:52:38.933Z by AI
+- [ ] While that reply streams, send another message: it shows as a steer and the same reply carries on with it. ^h3
+  - task: ^t9
+  - added: 2026-12-09T11:52:38.938Z by AI
+- [ ] Start another long reply and press Esc or the stop button: it stops and says cancelled. ^h4
+  - task: ^t9
+  - added: 2026-12-09T11:52:38.943Z by AI
+- [ ] Set approvals: mode: manual in %APPDATA%\odysseus\hermes\config.yaml, restart Odysseus, ask it to run `dir` in a terminal: a permission prompt with Allow once / for this session / always / Deny appears and each answer works. Remove the line afterwards. ^h5
+  - task: ^t9
+  - added: 2026-12-09T11:52:38.948Z by AI
+- [x] Restart Odysseus: it resumes the same Hermes thread and the transcript shows the earlier conversation. ^h6
+  - task: ^t9
+  - note: After restarting the app, the event log shows Hermes ready and the same session (local-b366874c…) resumed. The pill came back at its saved place on the left monitor.
+  - by: AI
+  - marked: 2026-12-09T11:52:43.530Z
+  - seen: yes
+  - added: 2026-12-09T11:52:41.184Z by AI
+  - updated: 2026-12-09T11:52:43.531Z by AI
+
+## Decisions
+
+- hermes-acp starts the Hermes home's gateway daemon itself (full mode, cron ticker on, exits when idle), so Achilles does not start `hermes gateway`; cron runs while Achilles is attached. ^c1
+  - added: 2026-12-09T10:06:41.636Z by AI
+- The first-launch copy (config.yaml, .env, auth.json) leaves out messaging-platform credentials and the platforms: section, because env tokens auto-enable platforms in the gateway Achilles' hermes-acp starts. ^c2
+  - added: 2026-12-09T10:06:41.641Z by AI
+- The shell speaks ACP with its own small JSON-RPC loop over tokio's child stdio instead of the agent-client-protocol SDK: the SDK's connection is futures/LocalSet based and its strict schema types fight Hermes's extension fields. ^c3
+  - added: 2026-12-09T10:06:41.646Z by AI
+- Actions (replace/show) run in a Hermes session of their own; the shell remembers those session ids so History can mark them as actions. ^c4
+  - added: 2026-12-09T10:06:41.651Z by AI
+- Voice is removed entirely (sherpa-onnx and OS voice) until Goal 4; Winku's scheduler/tasks are removed because Hermes cron does that job. ^c5
+  - added: 2026-12-09T10:06:41.655Z by AI
+- Product renamed Achilles -> Odysseus (repo racstan/Odysseus, identifier com.racstan.odysseus, data %APPDATA%\odysseus, Hermes home %APPDATA%\odysseus\hermes). The rename commit goes right after helper phase 1 is merged and before the phase 2 ACP bridge. ^c6
+  - added: 2026-12-09T10:11:13.343Z by AI

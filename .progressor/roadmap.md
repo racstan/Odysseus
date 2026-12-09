@@ -7,3 +7,8 @@
   - waiting on: hand tests
   - added: 2026-12-09T09:29:14.483Z by AI
   - updated: 2026-12-09T09:50:36.428Z by AI
+- [/] [Every reply comes from Hermes](goals/hermes-backend.md) ^hermes-backend
+  - outcome: Achilles works like Winku did (eyes, bar, bubble, wide, transcript, hotkeys, tray, attach, paste-back) but every reply, tool call and permission prompt comes from Hermes Agent over ACP.
+  - waiting on: hand tests
+  - added: 2026-12-09T09:56:04.417Z by AI
+  - updated: 2026-12-09T12:01:08.080Z by AI
