@@ -42,7 +42,7 @@ pub fn run() {
             app.manage(store);
             app.manage(window::WindowState::default());
             app.manage(hotkeys::HotkeyState::default());
-            app.manage(hermes::Hermes);
+            app.manage(hermes::Hermes::default());
             app.manage(actions::Actions::default());
             app.manage(capture::NowState::default());
             app.manage(update::Updates::default());
@@ -108,6 +108,7 @@ pub fn run() {
             hermes::hermes_send,
             hermes::hermes_call,
             hermes::hermes_answer,
+            hermes::hermes_status,
             hermes::hermes_home,
             hermes::hermes_open_home,
             commands::update_status,

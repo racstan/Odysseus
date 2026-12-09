@@ -8,7 +8,7 @@
 
 pub mod protocol;
 
-use std::time::Duration;
+use std::sync::Mutex;
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -20,12 +20,26 @@ use protocol::{Answer, Command, Event, HermesState};
 pub const HERMES_EVENT: &str = "hermes";
 const NOT_CONNECTED: &str = "Hermes is not connected yet";
 const STUB_STATUS: &str = "Hermes bridge not built yet";
-/// Windows open after the shell starts and miss its first status: say it once more.
-const STATUS_AGAIN: Duration = Duration::from_millis(1500);
 
-/// Managed state: the one Hermes bridge. Empty until the real bridge lands.
+/// Managed state: the one Hermes bridge. It remembers the last status so a window that opens
+/// later (Settings, or the main window loading after the shell started) can ask for it.
 #[derive(Default)]
-pub struct Hermes;
+pub struct Hermes {
+    status: Mutex<Option<HermesState>>,
+}
+
+impl Hermes {
+    fn remember(&self, state: &HermesState) {
+        *self.status.lock().unwrap_or_else(|e| e.into_inner()) = Some(state.clone());
+    }
+
+    fn status(&self) -> Option<HermesState> {
+        self.status
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+}
 
 fn stub_status() -> Event {
     Event::Status(HermesState::Failed {
@@ -36,6 +50,9 @@ fn stub_status() -> Event {
 
 /// Tells every window, the log (ACHILLES_DEBUG) and the action paste-back about `event`.
 pub fn emit(app: &AppHandle, event: &Event) {
+    if let Event::Status(state) = event {
+        app.state::<Hermes>().remember(state);
+    }
     if let Ok(value) = serde_json::to_value(event) {
         crate::eventlog::record("in", &value);
     }
@@ -46,11 +63,6 @@ pub fn emit(app: &AppHandle, event: &Event) {
 /// Reports the bridge's state at startup.
 pub fn start(app: &AppHandle) {
     emit(app, &stub_status());
-    let app = app.clone();
-    std::thread::spawn(move || {
-        std::thread::sleep(STATUS_AGAIN);
-        emit(&app, &stub_status());
-    });
 }
 
 /// Handles one command. `Ok(data)` is what `hermes_call` resolves with.
@@ -85,6 +97,12 @@ pub fn hermes_send(app: AppHandle, message: Value) -> Result<(), String> {
 #[tauri::command]
 pub async fn hermes_call(app: AppHandle, message: Value) -> Result<Value, String> {
     handle(&app, &parse(message)?)
+}
+
+/// The last status the bridge reported, for a window that missed the event.
+#[tauri::command]
+pub fn hermes_status(hermes: State<'_, Hermes>) -> Option<HermesState> {
+    hermes.status()
 }
 
 #[tauri::command]
@@ -127,6 +145,15 @@ mod tests {
             serde_json::to_value(stub_status()).unwrap(),
             json!({ "type": "status", "state": "failed", "message": STUB_STATUS, "retryInMs": null })
         );
+    }
+
+    #[test]
+    fn the_last_status_is_remembered() {
+        let hermes = Hermes::default();
+        assert_eq!(hermes.status(), None);
+        let state = HermesState::Starting { first_run: true };
+        hermes.remember(&state);
+        assert_eq!(hermes.status(), Some(state));
     }
 
     #[test]
