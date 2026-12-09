@@ -58,6 +58,7 @@ struct State {
     loads: HashMap<String, SessionView>,
     perms: HashMap<String, PendingPerm>,
     next_perm: u64,
+    thinking_level: Option<String>,
     thinking_levels: Vec<String>,
 }
 
@@ -125,6 +126,7 @@ impl Link {
                 loads: HashMap::new(),
                 perms: HashMap::new(),
                 next_perm: 0,
+                thinking_level: None,
                 thinking_levels: Vec::new(),
             }),
         });
@@ -239,7 +241,19 @@ impl Link {
                     }) => Sink::Action(id.clone()),
                     None => Sink::Quiet,
                 };
-                st.view.apply(update, &sink, now)
+                let mut events = st.view.apply(update, &sink, now);
+                // Hermes repeats the config options after most updates: say it once.
+                events.retain(|e| match e {
+                    Event::ThinkingChanged { level, levels } => {
+                        let same = st.thinking_level.as_deref() == Some(level.as_str())
+                            && st.thinking_levels == *levels;
+                        st.thinking_level = Some(level.clone());
+                        st.thinking_levels = levels.clone();
+                        !same
+                    }
+                    _ => true,
+                });
+                events
             } else if let Some(run) = st.actions.get_mut(session) {
                 let mut events = Vec::new();
                 if update.get("sessionUpdate").and_then(Value::as_str)
@@ -397,7 +411,11 @@ impl Link {
 
     fn on_config_options(&self, options: &Value) {
         if let Some((level, levels)) = translate::thinking_from_options(options) {
-            self.lock().thinking_levels = levels.clone();
+            {
+                let mut st = self.lock();
+                st.thinking_level = Some(level.clone());
+                st.thinking_levels = levels.clone();
+            }
             self.emit(&Event::ThinkingChanged { level, levels });
         }
     }
@@ -417,7 +435,11 @@ impl Link {
                 self.on_config_options(options);
             }
             _ => {
-                let levels = self.lock().thinking_levels.clone();
+                let levels = {
+                    let mut st = self.lock();
+                    st.thinking_level = Some(level.to_string());
+                    st.thinking_levels.clone()
+                };
                 self.emit(&Event::ThinkingChanged {
                     level: level.to_string(),
                     levels,

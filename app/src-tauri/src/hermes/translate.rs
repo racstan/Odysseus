@@ -317,9 +317,9 @@ impl SessionView {
         self.after_tool = false;
     }
 
-    /// Everything the agent said in this turn.
+    /// Everything the agent said in this turn, without trailing blank lines.
     pub fn turn_text(&self) -> &str {
-        &self.turn_text
+        self.turn_text.trim_end()
     }
 
     /// The acknowledgement text Hermes streamed for steers, once.
@@ -377,7 +377,7 @@ impl SessionView {
         self.last_msg = message_id.map(str::to_string);
         self.items.push(TranscriptItem::Assistant {
             id,
-            text: text.to_string(),
+            text: text.trim_start().to_string(),
             aborted: false,
             at,
         });
@@ -465,8 +465,19 @@ impl SessionView {
         if *sink == Sink::Quiet {
             return;
         }
-        let paragraph =
-            self.after_tool && !self.turn_text.is_empty() && !self.turn_text.ends_with('\n');
+        // Hermes often begins a reply with blank lines: the first text starts clean.
+        let text = if self.turn_text.is_empty() {
+            text.trim_start().to_string()
+        } else {
+            text
+        };
+        if text.is_empty() {
+            return;
+        }
+        let paragraph = self.after_tool
+            && !self.turn_text.is_empty()
+            && !self.turn_text.ends_with('\n')
+            && !text.starts_with('\n');
         self.after_tool = false;
         let delta = if paragraph {
             format!("\n\n{text}")
@@ -689,6 +700,23 @@ mod tests {
             }]
         );
         assert_eq!(view.turn_text(), "Running.\n\nDone.");
+    }
+
+    #[test]
+    fn a_reply_starts_without_blank_lines() {
+        let mut view = SessionView::new("s1");
+        view.begin_turn();
+        let blank = view.apply(&chunk("agent_message_chunk", "\n\n", "m1"), &reply(), 1);
+        assert!(blank.is_empty());
+        let first = view.apply(&chunk("agent_message_chunk", "\n\nHi", "m1"), &reply(), 2);
+        assert_eq!(
+            first,
+            vec![Event::TextDelta {
+                id: "p1".into(),
+                delta: "Hi".into()
+            }]
+        );
+        assert_eq!(view.turn_text(), "Hi");
     }
 
     #[test]
