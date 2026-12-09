@@ -158,12 +158,20 @@ async fn supervise(app: AppHandle) {
 
 /// A failure line: the last few lines Hermes wrote to stderr, or the plain reason.
 fn failure_message(reason: &str, rpc: &Rpc) -> String {
-    let tail = rpc.stderr_tail();
-    let lines: Vec<&str> = tail.lines().rev().take(3).collect();
+    failure_text(reason, &rpc.stderr_tail())
+}
+
+/// `reason`, then the last few stderr lines that are not routine INFO/DEBUG chatter.
+fn failure_text(reason: &str, stderr: &str) -> String {
+    let lines: Vec<&str> = stderr
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.contains("[INFO]") && !l.contains("[DEBUG]"))
+        .collect();
+    let start = lines.len().saturating_sub(3);
     if lines.is_empty() {
         return reason.to_string();
     }
-    let mut text = lines.into_iter().rev().collect::<Vec<_>>().join(" | ");
+    let mut text = lines[start..].join(" | ");
     if text.chars().count() > 400 {
         text = text.chars().take(400).collect::<String>() + "…";
     }
@@ -388,6 +396,19 @@ mod tests {
         let state = HermesState::Starting { first_run: true };
         hermes.remember(&state);
         assert_eq!(hermes.status(), Some(state));
+    }
+
+    #[test]
+    fn failures_skip_routine_log_lines() {
+        let stderr = "2026 [INFO] started\n2026 [ERROR] no module named x\n\n2026 [INFO] bye";
+        assert_eq!(
+            failure_text("Hermes stopped", stderr),
+            "Hermes stopped: 2026 [ERROR] no module named x"
+        );
+        assert_eq!(
+            failure_text("Hermes stopped", "[INFO] only chatter"),
+            "Hermes stopped"
+        );
     }
 
     #[test]
