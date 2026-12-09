@@ -13,5 +13,5 @@ Desktop assistant (Svelte UI in `app/ui`, Tauri/Rust shell in `app/src-tauri`) w
 ## Pointers
 
 - Decisions: `docs/adr/`.
-- Inherited docs in `docs/` (ARCHITECTURE, SPEC, USING, …) still describe the old built-in engine; trust the code and ADRs over them.
+- How it works: `docs/ARCHITECTURE.md` (Hermes bridge, UI, shell); what it does: `docs/SPEC.md`.
 - Issues: GitHub Issues on `racstan/Odysseus` via `gh` (`docs/agents/issue-tracker.md`); triage labels in `docs/agents/triage-labels.md`; domain docs in `docs/agents/domain.md`.
