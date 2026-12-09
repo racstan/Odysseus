@@ -6,6 +6,7 @@
 	import { fly } from "svelte/transition";
 	import { backOut, ms } from "../lib/motion.ts";
 	import { effectiveBinding } from "../lib/hotkey.ts";
+	import { modelName } from "../lib/adminview.ts";
 	import { shell } from "../lib/shell.ts";
 	import type { MainState } from "./state.svelte.ts";
 
@@ -14,6 +15,8 @@
 	// The chip's tooltip names the real keys: the binding with the leader key applied.
 	const thinkingKey = $derived(app.settings?.hotkeys.cycleThinking ? effectiveBinding(app.settings.hotkeys.cycleThinking, app.settings.leaderKey) : "");
 	const clearKey = $derived(app.settings?.hotkeys.clear ? effectiveBinding(app.settings.hotkeys.clear, app.settings.leaderKey) : "");
+	// Only the model, after the provider's name; the whole id is in the tooltip.
+	const model = $derived(modelName(app.threadModel));
 	const ctx = $derived(app.contextPercent === null ? null : Math.round(app.contextPercent));
 </script>
 
@@ -33,6 +36,7 @@
 		<button type="button" class="mono item level" title="Install Odysseus {app.updateReady} and restart" onclick={() => shell.updateRestart()}>Restart to update</button>
 	{/if}
 	{#if ctx !== null}<span class="mono item" title="Context used">{ctx}% ctx</span>{/if}
+	{#if model}<span class="mono item" title="This chat's model: {app.threadModel}">{model}</span>{/if}
 	{#if app.thinkingLevel !== null}
 		<button type="button" class="mono item level" title={thinkingKey ? `Thinking level (${thinkingKey})` : "Thinking level"} onclick={() => app.cycleThinking()}>
 			<!-- A new level rolls up into place, with the eyes' perk. -->

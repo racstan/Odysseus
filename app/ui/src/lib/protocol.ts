@@ -157,6 +157,8 @@ export interface HermesSettings {
 	approvals: ApprovalMode;
 	/** The thinking level new threads start with ("medium" when Hermes has none set). */
 	thinking: ThinkingLevel;
+	/** The model the current thread uses (`provider:model`), when Hermes names one. */
+	threadModel?: string;
 }
 
 /** A scheduled task (Hermes's cron job). */
@@ -297,6 +299,8 @@ export type Event =
 	| ({ type: "status" } & HermesState)
 	/** Hermes's session settings changed: the thread's reasoning effort and the choices. */
 	| { type: "thinking_changed"; level: ThinkingLevel; levels: ThinkingLevel[] }
+	/** The model the thread uses, as `provider:model`; empty when Hermes names none. */
+	| { type: "model_changed"; model: string }
 	/** Waiting on the model (eyes: thinking). Also sent between tool calls. */
 	| { type: "thinking"; id: string }
 	| { type: "text_delta"; id: string; delta: string }

@@ -62,6 +62,8 @@ struct State {
     next_perm: u64,
     thinking_level: Option<String>,
     thinking_levels: Vec<String>,
+    /// The model the thread uses (`provider:model`), from its config options.
+    thread_model: Option<String>,
     /// The thread's ACP config options, as Hermes last sent them (the model choices are in it).
     config_options: Value,
 }
@@ -132,6 +134,7 @@ impl Link {
                 next_perm: 0,
                 thinking_level: None,
                 thinking_levels: Vec::new(),
+                thread_model: None,
                 config_options: Value::Null,
             }),
         });
@@ -254,6 +257,12 @@ impl Link {
                             && st.thinking_levels == *levels;
                         st.thinking_level = Some(level.clone());
                         st.thinking_levels = levels.clone();
+                        !same
+                    }
+                    Event::ModelChanged { model } => {
+                        let model = (!model.is_empty()).then(|| model.clone());
+                        let same = st.thread_model == model;
+                        st.thread_model = model;
                         !same
                     }
                     _ => true,
@@ -426,8 +435,18 @@ impl Link {
         Ok(())
     }
 
+    /// The model the current thread uses, as Hermes last said.
+    pub fn thread_model(&self) -> Option<String> {
+        self.lock().thread_model.clone()
+    }
+
     fn on_config_options(&self, options: &Value) {
-        self.lock().config_options = options.clone();
+        {
+            let mut st = self.lock();
+            st.config_options = options.clone();
+            st.thread_model = translate::model_from_options(options);
+        }
+        self.emit(&translate::model_event(options));
         if let Some((level, levels)) = translate::thinking_from_options(options) {
             {
                 let mut st = self.lock();
@@ -458,13 +477,16 @@ impl Link {
         if !self.is_idle() {
             return;
         }
-        let _ = self
+        let answer = self
             .rpc()
             .call(
                 "session/set_config_option",
                 json!({ "sessionId": session, "configId": "model", "value": value }),
             )
             .await;
+        if let Some(options) = answer.ok().as_ref().and_then(|a| a.get("configOptions")) {
+            self.on_config_options(options);
+        }
     }
 
     /// Moves the current thread to `level` too, after the default changed, when nothing is

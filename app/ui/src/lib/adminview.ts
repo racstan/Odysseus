@@ -11,6 +11,20 @@ export const APPROVAL_CHOICES: { value: ApprovalMode; label: string; hint: strin
 
 export const approvalHint = (mode: ApprovalMode) => APPROVAL_CHOICES.find((c) => c.value === mode)?.hint ?? "";
 
+/** The model part of a `provider:model` id; empty when there is none. */
+export function modelName(id: string | undefined): string {
+	if (!id) return "";
+	const at = id.indexOf(":");
+	return (at < 0 ? id : id.slice(at + 1)).trim();
+}
+
+/** Settings' note when the current thread's model is not the default: null when they agree or the thread's is unknown. */
+export function threadModelNote(threadModel: string | undefined, provider: string, model: string): string | null {
+	if (!threadModel || !model) return null;
+	if (threadModel === `${provider}:${model}` || modelName(threadModel) === model) return null;
+	return `This chat uses ${modelName(threadModel)}; new chats use ${model}.`;
+}
+
 /** The thinking levels Hermes knows, lightest first. */
 export const THINKING_CHOICES = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
 

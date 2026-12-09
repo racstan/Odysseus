@@ -205,6 +205,7 @@ export function createMockShell(): ShellImpl {
 		emit("hermes", { type: "status", ...status });
 		if (status.state !== "ready") return;
 		if (!params.has("nothinking")) emit("hermes", { type: "thinking_changed", level: thinkingLevel, levels: THINKING_LEVELS });
+		emit("hermes", { type: "model_changed", model: "opencode-go:glm-5.4" });
 		emit("hermes", { type: "context", tokens: Math.round(ctx * 200_000), contextWindow: 200_000, percent: ctx * 100 });
 	};
 

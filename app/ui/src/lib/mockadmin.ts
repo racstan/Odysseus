@@ -74,7 +74,7 @@ export function createMockAdmin(changed: () => void, progress: (line: string) =>
 		switch (message.type) {
 			case "hermes_settings":
 			case "models_refresh":
-				return { model, providers: providers(), memory, approvals, thinking } satisfies HermesSettings;
+				return { model, providers: providers(), memory, approvals, thinking, threadModel: "opencode-go:glm-5.4" } satisfies HermesSettings;
 			case "model_set":
 				model = { provider: message.provider, model: message.model };
 				break;

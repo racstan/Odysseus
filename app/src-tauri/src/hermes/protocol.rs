@@ -95,6 +95,10 @@ pub enum Event {
         level: String,
         levels: Vec<String>,
     },
+    /// The model the current thread uses (`provider:model`); empty when Hermes names none.
+    ModelChanged {
+        model: String,
+    },
     Thinking {
         id: String,
     },
@@ -436,6 +440,14 @@ pub struct HermesSettings {
     pub approvals: ApprovalMode,
     /// The thinking level new threads start with; "medium" when Hermes has none set.
     pub thinking: String,
+    /// The model the current thread uses (`provider:model`), when Hermes names one; filled from
+    /// the ACP link, not from the config.
+    #[serde(
+        default,
+        rename = "threadModel",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub thread_model: Option<String>,
 }
 
 /// One scheduled task, as `tasks_list` answers (`TaskInfo`).

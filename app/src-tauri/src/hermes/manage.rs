@@ -235,6 +235,7 @@ impl Admin<'_> {
             memory: memory.is_none_or(|out| rows::bool_config(&out, true)),
             approvals: rows::approval_mode(&approvals.unwrap_or_default()),
             thinking: rows::thinking_default(&thinking.unwrap_or_default()),
+            thread_model: None,
         })
     }
 

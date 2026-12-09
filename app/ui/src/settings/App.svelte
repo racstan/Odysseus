@@ -16,7 +16,7 @@
 	import { defaultSettings } from "../lib/defaults.ts";
 	import type { Settings } from "../lib/settings.ts";
 	import { admin } from "../lib/admin.ts";
-	import { ADDON_TABS, APPROVAL_CHOICES, THINKING_CHOICES, approvalHint, driverNeedsInstall, driverText, errorText, hitLabel, modelChoices, pageText, progressTail, providerOptions, taskLine } from "../lib/adminview.ts";
+	import { ADDON_TABS, APPROVAL_CHOICES, THINKING_CHOICES, threadModelNote, approvalHint, driverNeedsInstall, driverText, errorText, hitLabel, modelChoices, pageText, progressTail, providerOptions, taskLine } from "../lib/adminview.ts";
 	import { type AltGrReport, type HotkeysStatus, onHermes, onHermesChanged, onHotkeysStatus, onSettingsChanged, onUi, onUpdateStatus, shell, type UpdateStatus } from "../lib/shell.ts";
 
 	const OUTPUTS: { value: ActionSpec["output"]; label: string }[] = [
@@ -290,6 +290,7 @@
 	let installError = $state("");
 	const tabInfo = $derived(ADDON_TABS.find((t) => t.kind === tab) ?? ADDON_TABS[0]!);
 	const draftProviderInfo = $derived(hs?.providers.find((p) => p.slug === draftProvider));
+	const threadNote = $derived(hs ? threadModelNote(hs.threadModel, hs.model.provider, hs.model.model) : null);
 	const modelDirty = $derived(!!hs && (draftProvider !== hs.model.provider || draftModel.trim() !== hs.model.model));
 
 	/** Runs one Hermes call; its failure shows on the page. */
@@ -664,6 +665,7 @@
 							<div class="label">
 								<span class="title">Model</span>
 								<span class="desc">Pick one from the list or type a model name.</span>
+								{#if threadNote}<span class="desc">{threadNote}</span>{/if}
 							</div>
 							<div class="inline end">
 								{#if modelDirty}

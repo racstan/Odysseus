@@ -443,6 +443,14 @@ async fn admin_command(app: &AppHandle, command: &Command) -> Result<Value, Stri
     } else {
         admin.run(command).await
     };
+    // Settings shows which model the current thread uses, which only the link knows.
+    let result = match (command, result) {
+        (Command::HermesSettings | Command::ModelsRefresh, Ok(settings)) => Ok(with_thread_model(
+            settings,
+            hermes.link().and_then(|l| l.thread_model()),
+        )),
+        (_, result) => result,
+    };
     if command.changes_settings() {
         // A half-done change (the first of two writes) still changed something.
         if result.is_ok() {
@@ -459,6 +467,14 @@ async fn admin_command(app: &AppHandle, command: &Command) -> Result<Value, Stri
         emit(app, &Event::SettingsChanged);
     }
     result
+}
+
+/// The Settings answer with `threadModel` set when the thread's model is known.
+fn with_thread_model(mut settings: Value, model: Option<String>) -> Value {
+    if let (Some(object), Some(model)) = (settings.as_object_mut(), model) {
+        object.insert("threadModel".into(), Value::String(model));
+    }
+    settings
 }
 
 /// Odysseus' Hermes home and the user's own, if it can be found.
