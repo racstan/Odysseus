@@ -87,8 +87,13 @@ const OLD_DEFAULT_THEME: &str = "midnight";
 pub const LOOK_VERSION: u32 = 2;
 /// Worn over the hair; anything else reads as "none". The pilos (a felt cap) is the head's only.
 pub const HEADWEARS: [&str; 4] = ["none", "helmet", "laurel", "pilos"];
-/// The avatar: the cute human head, or the classic pill; anything else reads as the head.
-pub const AVATARS: [&str; 2] = ["head", "pill"];
+/// The avatar style: the cute human head, its eyes only, the head on a full body, or the
+/// classic pill; anything else reads as the head.
+pub const AVATARS: [&str; 4] = ["head", "eyes", "body", "pill"];
+/// The full body's build; anything else reads as "average".
+pub const BUILDS: [&str; 3] = ["average", "slim", "sturdy"];
+/// The full body's outfit; anything else reads as the tunic and cape.
+pub const OUTFITS: [&str; 3] = ["chiton", "traveller", "armour"];
 /// The head's height in px; anything outside reads as `None` (follow the bar's size).
 pub const HEAD_SIZE: std::ops::RangeInclusive<u16> = 64..=240;
 /// The Greek look's parts.
@@ -162,6 +167,10 @@ pub struct Eyes {
 pub struct Appearance {
     /// One of `AVATARS`.
     pub avatar: String,
+    /// One of `BUILDS`: the full body's build.
+    pub body_build: String,
+    /// One of `OUTFITS`: the full body's outfit.
+    pub body_outfit: String,
     /// The head's height in px (`HEAD_SIZE`), or `None` to follow the bar's size.
     #[serde(deserialize_with = "lenient_head_size")]
     pub head_size: Option<u16>,
@@ -229,6 +238,8 @@ impl Appearance {
     fn plain() -> Self {
         Self {
             avatar: "pill".into(),
+            body_build: BUILDS[0].into(),
+            body_outfit: OUTFITS[0].into(),
             head_size: None,
             head_hair: true,
             head_beard: true,
@@ -262,6 +273,8 @@ impl Appearance {
         let mut a = self.clone();
         a.headwear = other.headwear.clone();
         a.avatar = other.avatar.clone();
+        a.body_build = other.body_build.clone();
+        a.body_outfit = other.body_outfit.clone();
         a.head_size = other.head_size;
         a.head_hair = other.head_hair;
         a.head_beard = other.head_beard;
@@ -287,6 +300,8 @@ impl Appearance {
                 .map(|c| c.to_uppercase());
         }
         style(&mut self.avatar, &AVATARS);
+        style(&mut self.body_build, &BUILDS);
+        style(&mut self.body_outfit, &OUTFITS);
         self.head_size = self.head_size.filter(|h| HEAD_SIZE.contains(h));
         style(&mut self.headwear, &HEADWEARS);
         style(&mut self.hair, &HAIRS);
@@ -829,7 +844,7 @@ mod tests {
         assert_eq!(
             value["appearance"],
             json!({
-                "avatar": "head", "headSize": null,
+                "avatar": "head", "bodyBuild": "average", "bodyOutfit": "chiton", "headSize": null,
                 "headHair": true, "headBeard": true, "headMustache": true, "headBrows": true, "headBlush": true,
                 "headwear": "helmet",
                 "hair": "none", "hairColour": "#5B3B2C",
@@ -1022,6 +1037,65 @@ mod tests {
             serde_json::from_value(json!({ "appearance": { "headBeard": "no", "headBrows": 0 } }))
                 .unwrap();
         assert!(!s.appearance.head_beard && s.appearance.head_brows && s.appearance.head_hair);
+    }
+
+    #[test]
+    fn the_avatar_style_build_and_outfit_read_leniently() {
+        for (avatar, build, outfit, want) in [
+            (
+                json!("eyes"),
+                json!("slim"),
+                json!("armour"),
+                ("eyes", "slim", "armour"),
+            ),
+            (
+                json!("body"),
+                json!("sturdy"),
+                json!("traveller"),
+                ("body", "sturdy", "traveller"),
+            ),
+            (
+                json!("body"),
+                json!("huge"),
+                json!("toga"),
+                ("body", "average", "chiton"),
+            ),
+            (
+                json!("Body"),
+                json!("Slim"),
+                json!("cape"),
+                ("head", "average", "chiton"),
+            ),
+        ] {
+            let mut s: Settings = serde_json::from_value(json!({
+                "lookVersion": LOOK_VERSION,
+                "appearance": { "avatar": avatar, "bodyBuild": build, "bodyOutfit": outfit }
+            }))
+            .unwrap();
+            s.normalize();
+            let a = &s.appearance;
+            assert_eq!(
+                (
+                    a.avatar.as_str(),
+                    a.body_build.as_str(),
+                    a.body_outfit.as_str()
+                ),
+                want
+            );
+        }
+        // A file from before the full body reads it as average, in the tunic and cape.
+        let mut s: Settings = serde_json::from_value(
+            json!({ "lookVersion": LOOK_VERSION, "appearance": { "avatar": "head" } }),
+        )
+        .unwrap();
+        s.normalize();
+        assert_eq!(
+            (
+                s.appearance.body_build.as_str(),
+                s.appearance.body_outfit.as_str()
+            ),
+            ("average", "chiton")
+        );
     }
 
     #[test]

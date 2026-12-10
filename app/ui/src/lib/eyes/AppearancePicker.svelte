@@ -5,8 +5,12 @@
 	// preview is a still pill (nothing loops here); buttons under it show it with a few moods.
 	import {
 		type Appearance,
-		AVATAR_IDS,
 		AVATAR_LABELS,
+		AVATAR_ORDER,
+		BUILD_LABELS,
+		BUILD_ORDER,
+		OUTFIT_IDS,
+		OUTFIT_LABELS,
 		HEAD_PART_LABELS,
 		HEAD_PARTS,
 		HEAD_SIZE,
@@ -57,7 +61,10 @@
 	import Headwear from "./Headwear.svelte";
 	import Switch from "../Switch.svelte";
 	import HumanHead from "./HumanHead.svelte";
-	import { headGeometry, headHeightFor } from "./headArt.ts";
+	import FullBody from "./FullBody.svelte";
+	import { headHeightFor } from "./headArt.ts";
+	import { BODY_VIEW, figureFor, poseFor } from "./bodyArt.ts";
+	import { HEAD_VIEW } from "./headArt.ts";
 	import type { EyeState } from "./look.ts";
 
 	let {
@@ -94,9 +101,14 @@
 		{ state: "thinking", label: "Thinking" },
 	];
 	let mood = $state<EyeState>("idle");
-	const head = $derived(appearance.avatar === "head");
+	/** Any of the human figures (head, eyes only, full body): they share the head's parts. */
+	const head = $derived(appearance.avatar !== "pill");
+	const kind = $derived(appearance.avatar === "pill" ? "head" : appearance.avatar);
 	const headPx = $derived(headHeightFor(appearance.headSize, eyes.size, HEAD_SIZE_AUTO));
-	const geo = $derived(headGeometry(headPx));
+	/** The preview keeps a tall full body to the page's height; on screen it is full size. */
+	const PREVIEW_MAX = 300;
+	const previewPx = $derived(kind === "body" ? Math.min(headPx, (PREVIEW_MAX * HEAD_VIEW.h) / BODY_VIEW.h) : headPx);
+	const geo = $derived(figureFor(kind, previewPx));
 	const greek = $derived(isGreekLook(theme, appearance));
 	/** "Use the Greek look": the helmet, a short dark curly beard and the Aegean theme; the rest stays. */
 	function useGreekLook() {
@@ -146,12 +158,17 @@
 	<!-- The chosen theme on the preview only: the Settings page itself follows the OS scheme. -->
 	<div class="preview" style={themeStyle(theme, true)} style:padding-top="{head ? 12 : hairAbove(d.pillW)}px" style:padding-bottom="{head ? 12 : Math.max(beardBelow(d.pillW), lookReach(appearance.hair, appearance.headwear, d.pillW).down - d.pillH)}px">
 		{#if head}
-			<div class="head-preview" role="img" aria-label="Preview of the head with the chosen parts">
-				<HumanHead {geo} headwear={appearance.headwear} hair={appearance.headHair} beard={appearance.headBeard} mustache={appearance.headMustache} blush={appearance.headBlush} skin={appearance.skin} mouth={appearance.mouth} expression={mood}>
-					{#snippet eyeLayer()}
-						<Eyes human expression={mood} {tint} eyeSize={geo.eyeSize} spacing={geo.spacing} {theme} face={false} lashes="none" brows={appearance.headBrows ? "thick" : "none"} browColour="#3A2618" mouth="none" nose="none" mustache="none" skin={null} />
-					{/snippet}
-				</HumanHead>
+			{#snippet humanEyes()}
+				<Eyes human expression={mood} {tint} eyeSize={geo.eyeSize} spacing={geo.spacing} {theme} face={false} lashes="none" brows={appearance.headBrows ? "thick" : "none"} browColour="#3A2618" mouth="none" nose="none" mustache="none" skin={null} />
+			{/snippet}
+			<div class="head-preview" role="img" aria-label="Preview of {AVATAR_LABELS[appearance.avatar].toLowerCase()} with the chosen parts" style:width="{geo.width}px" style:height="{geo.height}px">
+				{#if geo.body}
+					<FullBody geo={geo.body} build={appearance.bodyBuild} outfit={appearance.bodyOutfit} pose={poseFor(mood, false)} headwear={appearance.headwear} hair={appearance.headHair} beard={appearance.headBeard} mustache={appearance.headMustache} blush={appearance.headBlush} skin={appearance.skin} mouth={appearance.mouth} expression={mood} eyeLayer={humanEyes} />
+				{:else if geo.head}
+					<HumanHead geo={geo.head} headwear={appearance.headwear} hair={appearance.headHair} beard={appearance.headBeard} mustache={appearance.headMustache} blush={appearance.headBlush} skin={appearance.skin} mouth={appearance.mouth} expression={mood} eyeLayer={humanEyes} />
+				{:else}
+					<div class="eyes-only" style:left="{geo.eyes.x}px" style:top="{geo.eyes.y}px">{@render humanEyes()}</div>
+				{/if}
 			</div>
 		{:else}
 		<div class="pill" role="img" aria-label="Preview of Odysseus with the chosen hair, eyes and face" style:width="{d.pillW}px" style:height="{d.pillH}px">
@@ -172,16 +189,20 @@
 		{/each}
 	</div>
 
-	{@render styles("Avatar", AVATAR_IDS, AVATAR_LABELS, appearance.avatar, (avatar) => onchange({ avatar }))}
+	{@render styles("Avatar style", AVATAR_ORDER, AVATAR_LABELS, appearance.avatar, (avatar) => onchange({ avatar }))}
+	{#if appearance.avatar === "body"}
+		{@render styles("Build", BUILD_ORDER, BUILD_LABELS, appearance.bodyBuild, (bodyBuild) => onchange({ bodyBuild }))}
+		{@render styles("Outfit", OUTFIT_IDS, OUTFIT_LABELS, appearance.bodyOutfit, (bodyOutfit) => onchange({ bodyOutfit }))}
+	{/if}
 	{#if head}
 		<div class="block">
-			<span class="title" id="head-size-label">Head size</span>
+			<span class="title" id="head-size-label">{kind === "eyes" ? "Size" : "Head size"}</span>
 			<div class="size-row">
 				<input type="range" aria-labelledby="head-size-label" min={HEAD_SIZE.min} max={HEAD_SIZE.max} step="2" value={headPx} oninput={(e) => onchange({ headSize: Number(e.currentTarget.value) })} />
 				<span class="sub">{headPx} px</span>
 				<button type="button" class="chipbtn text small" class:on={appearance.headSize === null} aria-pressed={appearance.headSize === null} onclick={() => onchange({ headSize: null })}>Match the bar</button>
 			</div>
-			<p class="note">Any size you like: the head keeps its proportions, and the window makes room for all of it.</p>
+			<p class="note">Any size you like: {kind === "body" ? "the body grows with the head" : kind === "eyes" ? "the eyes keep their proportions" : "the head keeps its proportions"}, and the window makes room for all of it.</p>
 		</div>
 		<div class="block">
 			<span class="title">Parts</span>
@@ -300,6 +321,12 @@
 <style>
 	.head-preview {
 		flex: none;
+		position: relative;
+	}
+	/* On their own, over any desktop: a soft light halo keeps the dark brows and outline readable. */
+	.eyes-only {
+		position: absolute;
+		filter: drop-shadow(0 0 1.5px rgb(255 255 255 / 0.6)) drop-shadow(0 1px 2px rgb(0 0 0 / 0.25));
 	}
 	.size-row {
 		display: flex;

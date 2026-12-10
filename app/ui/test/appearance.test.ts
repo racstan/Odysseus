@@ -36,8 +36,7 @@ import {
 	THEME_IDS,
 	THEMES,
 	themeOf,
-	themeVars,
-} from "../src/lib/appearance.ts";
+	themeVars, BUILD_IDS, OUTFIT_IDS } from "../src/lib/appearance.ts";
 import { defaultSettings } from "../src/lib/defaults.ts";
 import { BEARD_HANG, beardBelow, beardShapes, browParts, FACE_VIEW, HAIR_BOX, HAIR_VIEW, hairAbove, hairOverhang, hairReach, hairShapes, lashParts, mustacheShapes, pathPoints, pillTopAt } from "../src/lib/eyes/addons.ts";
 import { GAP, SIZES, STRIP, shapesFor, sideFor, stageSize, stripFor } from "../src/main/stage.ts";
@@ -187,7 +186,7 @@ describe("Appearance (hair, mustache, beard, lashes and brows)", () => {
 		expect([...MUSTACHE_IDS]).toEqual(["none", "classic", "handlebar", "pencil", "walrus"]);
 		expect([...BEARD_IDS]).toEqual(["none", "stubble", "goatee", "chinstrap", "full", "curly"]);
 		expect([...HEADWEAR_IDS]).toEqual(["none", "helmet", "laurel", "pilos"]);
-		expect([...AVATAR_IDS]).toEqual(["head", "pill"]);
+		expect([...AVATAR_IDS]).toEqual(["head", "eyes", "body", "pill"]);
 		// settings.rs keeps the same lists and the same default hair colour.
 		const rust = readFileSync(new URL("../../src-tauri/src/settings.rs", import.meta.url), "utf8");
 		const list = (name: string) => JSON.parse(`[${new RegExp(`pub const ${name}: \\[&str; \\d+\\] = \\[([^\\]]*)\\]`).exec(rust)?.[1]?.replace(/,\s*$/, "") ?? ""}]`);
@@ -196,6 +195,8 @@ describe("Appearance (hair, mustache, beard, lashes and brows)", () => {
 		expect(list("BEARDS")).toEqual([...BEARD_IDS]);
 		expect(list("HEADWEARS")).toEqual([...HEADWEAR_IDS]);
 		expect(list("AVATARS")).toEqual([...AVATAR_IDS]);
+		expect(list("BUILDS")).toEqual([...BUILD_IDS]);
+		expect(list("OUTFITS")).toEqual([...OUTFIT_IDS]);
 		expect(list("THEMES")).toEqual([...THEME_IDS]);
 		expect(rust).toContain(`DEFAULT_THEME: &str = "aegean"`);
 		expect(rust).toContain(`GREEK_BEARD_COLOUR: &str = "${GREEK_BEARD_COLOUR}"`);
