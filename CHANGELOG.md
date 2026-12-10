@@ -10,9 +10,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - The face shows all its emotions during chats. Odysseus asks Hermes's model, through Hermes's own `platform_hints.acp.append` setting, to begin each reply with a hidden mood tag such as `[mood:proud]`. The tag never shows, not even while the reply streams, and the face takes on that mood. A reply without a tag is read more closely than before: an opening like "Done", "Unfortunately" or "Wow", or a user saying "haha" or "good night", now gives a matching look.
 - Settings > Appearance: the preview offers every emotion, not just eight.
+- History: "Delete" removes a past chat for good, through Hermes's `hermes sessions delete`, after asking "Delete for good?". The chat you are in can't be deleted.
 
 ### Changed
 
+- The input bar no longer shows the model and thinking-level chips; both are set in Settings > Model. The thinking-level hotkey still works and says the new level in a toast.
+- The + (New chat) button reads "Please wait…" and is disabled while Hermes opens the new chat, then goes back to normal.
 - The default look is the plain classic pill again. Settings on the Odysseus head, eyes only or full body, or on the untouched Greek look, move back to it once; the Greek look stays a choice in Settings > Appearance.
 - Renamed the product from Achilles to Odysseus: repository racstan/Odysseus, app identifier `com.racstan.odysseus`, data folder `%APPDATA%\odysseus` and Hermes home `%APPDATA%\odysseus\hermes`.
 

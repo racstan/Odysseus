@@ -98,6 +98,8 @@ export class MainState {
 	thinkingLevels: ThinkingLevel[] = $state([]);
 	/** The model the thread uses, as `provider:model`; empty until Hermes says (`model_changed`). */
 	threadModel = $state("");
+	/** A new chat is opening (Hermes takes a few seconds): the + button waits, disabled. */
+	clearing = $state(false);
 	mode: WindowMode = $state("pill");
 	/** An auto-collapse fold is playing: slower close, and the eyes settle. */
 	folding = $state(false);
@@ -425,12 +427,16 @@ export class MainState {
 	}
 
 	async clear() {
-		if (this.busy) await this.stop();
+		if (this.clearing) return;
+		this.clearing = true;
 		try {
+			if (this.busy) await this.stop();
 			await shell.call({ type: "clear" });
 		} catch (error) {
 			this.showToast(String(error));
 			return;
+		} finally {
+			this.clearing = false;
 		}
 		this.reply = null;
 		this.transcript = [];
@@ -438,8 +444,8 @@ export class MainState {
 		this.showToast("Started a new thread");
 	}
 
-	/** The thinking level button and its hotkey: the next level Hermes offered. The chip changes
-	 *  when Hermes confirms it (`thinking_changed`); a refusal (Hermes is busy with a reply) says why. */
+	/** The thinking level hotkey: the next level Hermes offered, said in a toast once Hermes takes
+	 *  it (the level is shown in Settings, not the bar); a refusal (Hermes is busy with a reply) says why. */
 	async cycleThinking() {
 		const levels = this.thinkingLevels;
 		if (this.thinkingLevel === null || levels.length < 2) return;
@@ -447,6 +453,7 @@ export class MainState {
 		if (next === undefined) return;
 		try {
 			await shell.call({ type: "set_thinking", level: next });
+			this.showToast(`Thinking level: ${next}`);
 		} catch (error) {
 			this.showToast(`Couldn't change the thinking level: ${String(error)}`);
 		}

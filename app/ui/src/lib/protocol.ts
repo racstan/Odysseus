@@ -226,6 +226,8 @@ export type Command =
 	| { type: "history_read"; sessionId: string }
 	/** Make that session the current thread (ACP session/resume). Emits thread_changed. */
 	| { type: "history_restore"; sessionId: string }
+	/** Deletes a past chat for good (`hermes sessions delete`); refused for the current chat. */
+	| { type: "history_delete"; sessionId: string }
 	/**
 	 * Run an action on a selection (SPEC §6). The shell sends this itself from an action hotkey.
 	 *  - replace/show: a session of its own (or the thread with useThreadContext); streams

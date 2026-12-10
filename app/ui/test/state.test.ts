@@ -83,8 +83,9 @@ test("the thinking level shows once Hermes reports it, and cycles through its le
 	expect(app.thinkingLevel).toBe("low");
 	await app.cycleThinking();
 	expect(calls.at(-1)).toEqual({ command: "hermes_call", args: { message: { type: "set_thinking", level: "high" } } });
-	// The chip changes when Hermes confirms the level, not on the click.
+	// The level changes when Hermes confirms it, not on the key; a toast says the new level.
 	expect(app.thinkingLevel).toBe("low");
+	expect(app.toast?.text).toBe("Thinking level: high");
 	hermes({ type: "thinking_changed", level: "high", levels: ["none", "low", "high"] });
 	expect(app.thinkingLevel).toBe("high");
 });
@@ -100,6 +101,30 @@ test("a thinking level Hermes refuses (busy with a reply) says why and leaves th
 	expect(app.thinkingLevel).toBe("low");
 	expect(app.reply?.error).toBeUndefined();
 	expect(app.busy).toBe(true);
+});
+
+test("New chat waits for Hermes: one call, and the button is busy until it answers", async () => {
+	const app = await ready();
+	let answer = () => {};
+	results.hermes_call = new Promise<void>((resolve) => (answer = resolve));
+	const first = app.clear();
+	await Promise.resolve();
+	expect(app.clearing).toBe(true);
+	// A second click while it waits does nothing.
+	await app.clear();
+	expect(calls.filter((c) => c.command === "hermes_call")).toHaveLength(1);
+	answer();
+	await first;
+	expect(app.clearing).toBe(false);
+	expect(app.toast?.text).toBe("Started a new thread");
+});
+
+test("a New chat Hermes refuses leaves the button ready again", async () => {
+	const app = await ready();
+	results.hermes_call = Promise.reject(new Error("boom"));
+	await app.clear();
+	expect(app.clearing).toBe(false);
+	expect(app.toast?.text).toContain("boom");
 });
 
 test("a permission prompt is answered with the option picked, or dismissed with Esc", async () => {

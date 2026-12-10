@@ -332,6 +332,7 @@ export function createMockShell(): ShellImpl {
 		}
 	};
 
+	const deleted = new Set<string>();
 	const handleCall = (message: Command): unknown => {
 		switch (message.type) {
 			case "set_thinking":
@@ -340,9 +341,12 @@ export function createMockShell(): ShellImpl {
 			case "transcript":
 				return params.has("long") ? [...SAMPLE_TRANSCRIPT, { kind: "assistant", id: "long", text: LONG_REPLY, at: now }] : SAMPLE_TRANSCRIPT;
 			case "history_list":
-				return (params.has("empty") ? [] : params.has("many") ? [...SAMPLE_HISTORY, ...Array.from({ length: 40 }, (_, i) => ({ ...SAMPLE_HISTORY[2], id: `archive-${i}`, title: `Archive ${i + 1}: ${"LongProjectPath".repeat(12)}`, updatedAt: now - (i + 4) * 86400000 }))] : SAMPLE_HISTORY).filter((h) => !message.query || h.title.toLowerCase().includes(message.query.toLowerCase()));
+				return (params.has("empty") ? [] : params.has("many") ? [...SAMPLE_HISTORY, ...Array.from({ length: 40 }, (_, i) => ({ ...SAMPLE_HISTORY[2], id: `archive-${i}`, title: `Archive ${i + 1}: ${"LongProjectPath".repeat(12)}`, updatedAt: now - (i + 4) * 86400000 }))] : SAMPLE_HISTORY).filter((h) => !deleted.has(h.id)).filter((h) => !message.query || h.title.toLowerCase().includes(message.query.toLowerCase()));
 			case "history_read":
 				return params.has("long") ? [...SAMPLE_TRANSCRIPT, { kind: "assistant", id: "long", text: LONG_REPLY, at: now }] : SAMPLE_TRANSCRIPT;
+			case "history_delete":
+				deleted.add(message.sessionId);
+				return undefined;
 			case "history_restore":
 				setTimeout(() => emit("hermes", { type: "thread_changed", reason: "restore", sessionId: message.sessionId, title: null }), 10);
 				return undefined;

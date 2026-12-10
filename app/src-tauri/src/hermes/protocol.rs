@@ -236,6 +236,10 @@ pub enum Command {
     HistoryRestore {
         session_id: String,
     },
+    /// Deletes a past chat for good: `hermes sessions delete <id> --yes`. Not the current one.
+    HistoryDelete {
+        session_id: String,
+    },
     RunAction {
         id: String,
         action: ActionSpec,
@@ -357,7 +361,10 @@ impl Command {
         !(self.is_admin()
             || matches!(
                 self,
-                Command::Restart | Command::CredentialsOffer | Command::CredentialsCopy
+                Command::Restart
+                    | Command::CredentialsOffer
+                    | Command::CredentialsCopy
+                    | Command::HistoryDelete { .. }
             ))
     }
 }
@@ -692,6 +699,16 @@ mod tests {
         assert_eq!(cancel, Command::Cancel);
         let list: Command = serde_json::from_value(json!({ "type": "history_list" })).unwrap();
         assert_eq!(list, Command::HistoryList { query: None });
+        let delete: Command =
+            serde_json::from_value(json!({ "type": "history_delete", "sessionId": "s1" })).unwrap();
+        assert_eq!(
+            delete,
+            Command::HistoryDelete {
+                session_id: "s1".into()
+            }
+        );
+        // Hermes's command line deletes it, so it works with no agent running.
+        assert!(!delete.needs_link() && !delete.is_admin());
     }
 
     #[test]

@@ -1,6 +1,7 @@
 <script lang="ts">
 	// History (SPEC §8): the Hermes sessions Odysseus started. Read and search threads and actions;
-	// restore one as the current thread. The session list folds away, and the choice is remembered.
+	// restore one as the current thread, or delete one for good (Hermes's `sessions delete`; not the
+	// current thread). The session list folds away, and the choice is remembered.
 	import type { HistoryEntry, TranscriptItem } from "../lib/protocol.ts";
 	import "../lib/theme.css";
 	import GreekKey from "../lib/GreekKey.svelte";
@@ -22,6 +23,9 @@
 	let items: TranscriptItem[] = $state([]);
 	let loading = $state(true);
 	let restoring = $state(false);
+	/** Delete asks once more before it deletes; `deleting` while Hermes does it. */
+	let confirming = $state(false);
+	let deleting = $state(false);
 	let reading = $state(false);
 	let error = $state("");
 	let readVersion = 0;
@@ -47,6 +51,7 @@
 
 	/** Show `entry`; `quiet` re-reads the one already open without the loading line. */
 	async function open(entry: HistoryEntry | null, quiet = false) {
+		if (entry?.id !== selected?.id) confirming = false;
 		selected = entry;
 		if (entry) error = "";
 		const version = ++readVersion;
@@ -74,6 +79,21 @@
 			error = "Could not restore this conversation. Try again.";
 		} finally {
 			restoring = false;
+		}
+	}
+
+	async function remove() {
+		if (!selected) return;
+		deleting = true;
+		try {
+			await shell.call({ type: "history_delete", sessionId: selected.id });
+			confirming = false;
+			selected = null;
+			await load();
+		} catch (e) {
+			error = `Could not delete this conversation. ${String(e).replace(/^Error: /, "")}`;
+		} finally {
+			deleting = false;
 		}
 	}
 
@@ -134,7 +154,16 @@
 				{/if}
 				<h1>{selected.title || "Untitled"}</h1>
 				{#if selected.kind === "thread" && !selected.current}
-					<button type="button" class="primary" disabled={restoring} onclick={restore}>Restore as current</button>
+					<button type="button" class="primary" disabled={restoring || deleting} onclick={restore}>Restore as current</button>
+				{/if}
+				{#if !selected.current}
+					{#if confirming}
+						<span class="ask">Delete for good?</span>
+						<button type="button" class="danger" disabled={deleting} onclick={remove}>{deleting ? "Deleting…" : "Delete"}</button>
+						<button type="button" class="quiet" disabled={deleting} onclick={() => (confirming = false)}>Cancel</button>
+					{:else}
+						<button type="button" class="quiet" disabled={restoring} title="Delete this conversation from Hermes" onclick={() => (confirming = true)}>Delete</button>
+					{/if}
 				{/if}
 				{#if greekKey}<GreekKey />{/if}
 			</header>
@@ -285,7 +314,36 @@
 		cursor: pointer;
 	}
 
-	.primary:disabled {
+	.primary:disabled,
+	.quiet:disabled,
+	.danger:disabled {
 		opacity: 0.45;
+	}
+	.quiet,
+	.danger {
+		flex: none;
+		height: 32px;
+		padding: 0 14px;
+		border-radius: 999px;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.quiet {
+		border: 1px solid var(--line);
+		background: transparent;
+		color: var(--muted);
+	}
+	.quiet:not(:disabled):hover {
+		color: var(--text);
+	}
+	.danger {
+		border: 0;
+		background: var(--error);
+		color: var(--on-accent);
+	}
+	.ask {
+		flex: none;
+		color: var(--muted);
+		font-size: 13px;
 	}
 </style>

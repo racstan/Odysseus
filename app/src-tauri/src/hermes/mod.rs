@@ -562,6 +562,17 @@ pub async fn handle(app: &AppHandle, command: &Command) -> Result<Value, String>
             hermes.restart_now();
             Ok(Value::Null)
         }
+        Command::HistoryDelete { session_id } => {
+            if hermes
+                .link()
+                .is_some_and(|link| link.is_current(session_id))
+            {
+                return Err(DELETE_CURRENT.into());
+            }
+            let args = delete_args(session_id)?;
+            admin::cli(&admin_ctx(app)?, &args).await?;
+            Ok(Value::Null)
+        }
         Command::Transcript | Command::HistoryList { .. } if hermes.link().is_none() => {
             Ok(json!([]))
         }
@@ -571,6 +582,20 @@ pub async fn handle(app: &AppHandle, command: &Command) -> Result<Value, String>
             link.handle(other).await
         }
     }
+}
+
+/// Why History won't delete the chat you are in (Hermes refuses an active session too).
+const DELETE_CURRENT: &str =
+    "This is the current chat. Start a new chat first, then delete this one.";
+
+/// `hermes sessions delete <id> --yes` for a session id from History. An id that looks like a
+/// flag is refused, so it can't be read as one.
+fn delete_args(session_id: &str) -> Result<[&str; 4], String> {
+    let id = session_id.trim();
+    if id.is_empty() || id.starts_with('-') {
+        return Err("That isn't a chat Hermes knows".into());
+    }
+    Ok(["sessions", "delete", id, "--yes"])
 }
 
 /// One Settings command through the admin bridge. A change tells open Settings windows and, for
@@ -810,6 +835,16 @@ mod tests {
         assert_eq!(capture_change(&ready), None);
         let starting = Event::Status(HermesState::Starting { first_run: false });
         assert_eq!(capture_change(&starting), Some(false));
+    }
+
+    #[test]
+    fn history_delete_runs_hermes_sessions_delete() {
+        assert_eq!(
+            delete_args(" s1 ").unwrap(),
+            ["sessions", "delete", "s1", "--yes"]
+        );
+        assert!(delete_args("--all").is_err());
+        assert!(delete_args("  ").is_err());
     }
 
     #[test]
