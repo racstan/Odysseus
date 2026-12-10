@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- The face shows all its emotions during chats. Odysseus asks Hermes's model, through Hermes's own `platform_hints.acp.append` setting, to begin each reply with a hidden mood tag such as `[mood:proud]`. The tag never shows, not even while the reply streams, and the face takes on that mood. A reply without a tag is read more closely than before: an opening like "Done", "Unfortunately" or "Wow", or a user saying "haha" or "good night", now gives a matching look.
+- Settings > Appearance: the preview offers every emotion, not just eight.
+
 ### Changed
 
 - Renamed the product from Achilles to Odysseus: repository racstan/Odysseus, app identifier `com.racstan.odysseus`, data folder `%APPDATA%\odysseus` and Hermes home `%APPDATA%\odysseus\hermes`.

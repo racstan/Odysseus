@@ -315,7 +315,8 @@ export type Event =
 	| { type: "tool_end"; id: string; toolCallId: string; ok: boolean; summary: string; image?: string }
 	/** One line Hermes printed while installing the computer-use driver. */
 	| { type: "install_progress"; line: string }
-	| { type: "reply_end"; id: string; text: string; aborted: boolean }
+	/** `mood`: the name in the reply's mood tag, which the shell took off the text (the face checks it). */
+	| { type: "reply_end"; id: string; text: string; aborted: boolean; mood?: string }
 	/** A reply that outlived a restart of hermes-acp goes on; `text` is what it said so far. */
 	| { type: "reply_resumed"; id: string; text: string }
 	/** ACP usage_update. */
@@ -325,7 +326,7 @@ export type Event =
 	/** Hermes retitled the thread (ACP session_info_update). */
 	| { type: "title"; sessionId: string; title: string }
 	| { type: "action_delta"; id: string; delta: string }
-	| { type: "action_end"; id: string; text: string; output: "replace" | "show"; aborted: boolean }
+	| { type: "action_end"; id: string; text: string; output: "replace" | "show"; aborted: boolean; mood?: string }
 	/** Hermes asks before running something (ACP session/request_permission); answer with hermes_answer. */
 	| { type: "permission"; requestId: string; id?: string; title: string; detail?: string; options: PermissionOption[] }
 	/** The prompt was answered elsewhere or the turn ended: drop it from the bar. */

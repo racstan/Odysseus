@@ -326,13 +326,43 @@ export function afterReply(look: MoodLook | null, hearts: HeartsGate, now: numbe
 	return look;
 }
 
+/** The mood a reply's tag names (`[mood:<name>]`, taken off by the shell), or undefined when it names none the face knows. */
+export function asMood(name: string | undefined): Mood | undefined {
+	if (!name) return undefined;
+	if (name === "neutral" || name === "thinking") return name;
+	return name !== "pondering" && (MOOD_LOOKS as readonly string[]).includes(name) ? (name as Mood) : undefined;
+}
+
+/** How a reply may open, and the look it gives. The first that matches wins. */
+const REPLY_OPENINGS: [RegExp, MoodLook][] = [
+	[/^\W*(sorry|apologi[sz]e|i apologi[sz]e|my (mistake|bad|apologies)|oops)\b/i, "sorry"],
+	[/^\W*(unfortunately|sadly)\b/i, "disappointed"],
+	[/^\W*(congrat\w*|yay|woo+hoo+|great news|that'?s (amazing|awesome|fantastic) news)\b/i, "excited"],
+	[/^\W*(whoa|woah|oh wow)\b/i, "surprised"],
+	[/^\W*wow\b/i, "amazed"],
+	[/^\W*(done|all done|fixed|finished|all set|it works( now)?|all (tests|checks) pass(ed)?)\b/i, "proud"],
+	[/^\W*(hmm+,? )?i'?m not (entirely |completely |quite )?sure\b/i, "confused"],
+];
+
+/** What the user said, and the look it gives. The first that matches wins. */
+const USER_WORDS: [RegExp, MoodLook][] = [
+	[/\b(ha(ha)+|he(he)+|lol|lmao|rofl)\b|😂|🤣|\btell me (a|another) joke\b/i, "laughing"],
+	[/\bi (got the job|passed|won|got (in|accepted|promoted))\b|\bwe did it\b/i, "excited"],
+	[/\b(good ?night|going to (bed|sleep)|time for bed)\b/i, "sleepy"],
+	[/\brm -rf\b|\bforce[- ]push\b|\bdrop (table|database)\b|\bdelete (everything|all (my|the) \w+)\b|\bin production\b/i, "nervous"],
+];
+
 /**
- * Fallback rules for a reply without a mood tag, from what was said: the user is down (sympathetic)
- * or the reply opens with an apology (sorry). Thanks is handled by `saysThanks`.
+ * Fallback rules for a reply without a mood tag, from what was said. Conservative: only clear
+ * openings of the reply and clear words of the user count, else null (the usual happy). An
+ * apology comes first, then a user who is down (sympathetic) over anything else. Thanks is
+ * handled by `saysThanks`.
  */
 export function fallbackLook(userText: string, replyText: string): MoodLook | null {
-	if (/^\W*(sorry|apologi[sz]e|i apologi[sz]e|my (mistake|bad|apologies)|oops)\b/i.test(replyText)) return "sorry";
+	if (REPLY_OPENINGS[0][0].test(replyText)) return "sorry";
 	if (/\b(i['’]?m|i am|feeling|feel)\s+(so |really |very |pretty )?(sad|down|upset|depressed|lonely|anxious|stressed|exhausted|hopeless)\b|\b(bad|rough|awful|terrible) day\b|\bi (failed|got fired|lost my)\b|\bpassed away\b/i.test(userText)) return "sympathetic";
+	for (const [pattern, look] of REPLY_OPENINGS) if (pattern.test(replyText)) return look;
+	for (const [pattern, look] of USER_WORDS) if (pattern.test(userText)) return look;
 	return null;
 }
 

@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use serde_json::{json, Value};
 
+use super::mood::MoodFilter;
 use super::protocol::{ErrorKind, Event, OptionKind, PermissionOption, TranscriptItem};
 use crate::capture::NowLine;
 
@@ -13,11 +14,18 @@ use crate::capture::NowLine;
 pub const PERM_CHECK_PREFIX: &str = "perm-check-";
 /// Every id prefix Hermes gives a prompt's tool call (a command check, an edit approval, a
 /// clarifying question, a model confirmation). Their status updates are not tools.
-const PROMPT_PREFIXES: [&str; 4] = [PERM_CHECK_PREFIX, "edit-approval-", "clarify-", "model-confirm-"];
+const PROMPT_PREFIXES: [&str; 4] = [
+    PERM_CHECK_PREFIX,
+    "edit-approval-",
+    "clarify-",
+    "model-confirm-",
+];
 
 /// Whether a tool call id belongs to a prompt card rather than to a tool.
 fn is_prompt_call(call_id: &str) -> bool {
-    PROMPT_PREFIXES.iter().any(|prefix| call_id.starts_with(prefix))
+    PROMPT_PREFIXES
+        .iter()
+        .any(|prefix| call_id.starts_with(prefix))
 }
 const STEER_OPEN: &str = "[OUT-OF-BAND USER MESSAGE";
 const STEER_CLOSE: &str = "[/OUT-OF-BAND USER MESSAGE]";
@@ -363,6 +371,12 @@ pub struct SessionView {
     /// Steer prompts in flight: Hermes may stream an acknowledgement, which is not the reply.
     pub steer_acks: u32,
     ack_text: String,
+    /// Takes the mood tag off the start of each message (`mood`).
+    filter: MoodFilter,
+    /// The message the filter is in.
+    filter_msg: Option<String>,
+    /// The last mood tag of the turn.
+    mood: Option<String>,
 }
 
 impl SessionView {
@@ -379,6 +393,9 @@ impl SessionView {
             next: 0,
             steer_acks: 0,
             ack_text: String::new(),
+            filter: MoodFilter::new(),
+            filter_msg: None,
+            mood: None,
         }
     }
 
@@ -395,6 +412,21 @@ impl SessionView {
     pub fn begin_turn(&mut self) {
         self.turn_text.clear();
         self.after_tool = false;
+        self.filter = MoodFilter::new();
+        self.filter_msg = None;
+        self.mood = None;
+    }
+
+    /// The turn ends: text the mood filter still held goes into the reply, and the turn's mood
+    /// (its last tag) comes out.
+    pub fn finish_turn(&mut self) -> Option<String> {
+        let left = self.filter.finish();
+        if !left.is_empty() {
+            let message_id = self.filter_msg.clone();
+            self.push_assistant(&left, message_id.as_deref(), 0);
+            self.turn_text.push_str(&left);
+        }
+        self.mood.take()
     }
 
     /// Everything the agent said in this turn, without trailing blank lines.
@@ -535,13 +567,41 @@ impl SessionView {
     }
 
     fn on_text(&mut self, update: &Value, sink: &Sink, now: u64, events: &mut Vec<Event>) {
-        let Some(text) = text_of(update) else { return };
+        let Some(raw) = text_of(update) else { return };
         let message_id = update.get("messageId").and_then(Value::as_str);
         // Hermes streams "⏩ Steer queued …" as a chunk with no messageId while a steer is sent.
         if self.steer_acks > 0 && message_id.is_none() {
-            self.ack_text.push_str(&text);
+            self.ack_text.push_str(&raw);
             return;
         }
+        // Each message may begin with a mood tag: it comes off before anything shows.
+        if message_id.is_some() && self.filter_msg.as_deref() != message_id {
+            let left = self.filter.finish();
+            if !left.is_empty() {
+                let previous = self.filter_msg.clone();
+                self.show_text(left, previous.as_deref(), sink, now, events);
+            }
+            self.filter.restart();
+            self.filter_msg = message_id.map(str::to_string);
+        }
+        let text = self.filter.feed(&raw);
+        if let Some(mood) = self.filter.take_mood() {
+            self.mood = Some(mood);
+        }
+        if text.is_empty() {
+            return;
+        }
+        self.show_text(text, message_id, sink, now, events);
+    }
+
+    fn show_text(
+        &mut self,
+        text: String,
+        message_id: Option<&str>,
+        sink: &Sink,
+        now: u64,
+        events: &mut Vec<Event>,
+    ) {
         self.push_assistant(&text, message_id, now);
         if *sink == Sink::Quiet {
             return;
@@ -759,6 +819,95 @@ mod tests {
         assert_eq!(session, "s1");
         assert_eq!(update["sessionUpdate"], "plan");
         assert!(parse_update(&json!({ "sessionId": "s1" })).is_none());
+    }
+
+    fn deltas(events: &[Event]) -> String {
+        events
+            .iter()
+            .map(|e| match e {
+                Event::TextDelta { delta, .. } => delta.as_str(),
+                _ => "",
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_mood_tag_never_streams_and_ends_the_turn() {
+        let mut view = SessionView::new("s1");
+        view.begin_turn();
+        let mut shown = String::new();
+        for piece in [
+            "
+[mo",
+            "od:pro",
+            "ud]",
+            " Done",
+            " - all green.",
+        ] {
+            shown += &deltas(&view.apply(&chunk("agent_message_chunk", piece, "m1"), &reply(), 1));
+            assert!(!shown.contains('['), "tag showed: {shown:?}");
+        }
+        assert_eq!(shown, "Done - all green.");
+        assert_eq!(view.finish_turn().as_deref(), Some("proud"));
+        assert_eq!(view.turn_text(), "Done - all green.");
+        assert!(
+            matches!(&view.items[..], [TranscriptItem::Assistant { text, .. }] if text == "Done - all green.")
+        );
+    }
+
+    #[test]
+    fn each_message_may_carry_a_tag_and_the_last_one_wins() {
+        let mut view = SessionView::new("s1");
+        view.begin_turn();
+        view.apply(
+            &chunk("agent_message_chunk", "[mood:thinking] Looking.", "m1"),
+            &reply(),
+            1,
+        );
+        let events = view.apply(
+            &chunk("agent_message_chunk", "[mood:happy]Found it.", "m2"),
+            &reply(),
+            2,
+        );
+        assert_eq!(deltas(&events), "Found it.");
+        assert_eq!(view.finish_turn().as_deref(), Some("happy"));
+        assert_eq!(view.turn_text(), "Looking.Found it.");
+    }
+
+    #[test]
+    fn an_unfinished_tag_like_text_is_kept_at_the_end() {
+        let mut view = SessionView::new("s1");
+        view.begin_turn();
+        assert_eq!(
+            deltas(&view.apply(&chunk("agent_message_chunk", "[mood", "m1"), &reply(), 1)),
+            ""
+        );
+        assert_eq!(view.finish_turn(), None);
+        assert_eq!(view.turn_text(), "[mood");
+    }
+
+    #[test]
+    fn history_rows_load_without_tags() {
+        let mut view = SessionView::new("s1");
+        view.apply(
+            &chunk("agent_message_chunk", "[mood:wink] See you.", "m1"),
+            &Sink::Quiet,
+            1,
+        );
+        view.apply(
+            &chunk("agent_message_chunk", "[mood:sad]Bye.", "m2"),
+            &Sink::Quiet,
+            2,
+        );
+        let texts: Vec<&str> = view
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                TranscriptItem::Assistant { text, .. } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(texts, ["See you.", "Bye."]);
     }
 
     #[test]

@@ -16,6 +16,7 @@ mod admin;
 mod home;
 mod install;
 mod manage;
+mod mood;
 pub mod protocol;
 mod rows;
 mod rpc;
@@ -300,6 +301,23 @@ fn admin_ctx(app: &AppHandle) -> Result<admin::Ctx, String> {
     })
 }
 
+/// Asks Hermes's model for a mood tag (`mood`) through Hermes's own `platform_hints.acp.append`.
+/// A marker in the Hermes home holds the hint last written, so `hermes config set` runs only
+/// when the hint changed or the home is new. A refusal is tried again at the next start.
+async fn set_mood_hint(ctx: &admin::Ctx) {
+    let hint = mood::hint();
+    let marker = ctx.home.join(".odysseus-mood-hint");
+    if std::fs::read_to_string(&marker).is_ok_and(|text| text == hint) {
+        return;
+    }
+    match admin::cli(ctx, &["config", "set", mood::HINT_KEY, &hint]).await {
+        Ok(_) => {
+            let _ = std::fs::write(&marker, &hint);
+        }
+        Err(reason) => crate::eventlog::record("mood_hint_refused", &json!(reason)),
+    }
+}
+
 /// Backend settings an older Odysseus kept in `settings.json` move to Hermes once, then leave the
 /// file. Only memory and approvals have a Hermes setting of the same meaning; the rest (model,
 /// keys, voice, search) are Hermes's own already. A failed write keeps them for the next start.
@@ -422,6 +440,7 @@ async fn run_once(app: &AppHandle) -> Outcome {
     );
     if let Ok(ctx) = admin_ctx(app) {
         migrate_legacy(app, &ctx).await;
+        set_mood_hint(&ctx).await;
         if hermes.reload_gateway.swap(false, Ordering::SeqCst) {
             if let Err(reason) = admin::restart_gateway(&hermes.gateway, &ctx).await {
                 // Tried again at the next start of hermes-acp.
@@ -669,6 +688,7 @@ fn report_failure(app: &AppHandle, command: &Command, message: String) {
                     text: String::new(),
                     output: action.output,
                     aborted: true,
+                    mood: None,
                 },
             );
         }
@@ -753,6 +773,7 @@ mod tests {
             id: "p".into(),
             text: String::new(),
             aborted: true,
+            mood: None,
         };
         assert_eq!(capture_change(&end), Some(false));
         let error = |id: Option<&str>| Event::Error {
@@ -768,6 +789,7 @@ mod tests {
             text: String::new(),
             output: protocol::ActionOutput::Show,
             aborted: false,
+            mood: None,
         };
         assert_eq!(capture_change(&action), Some(false));
         let ready = Event::Status(HermesState::Ready {

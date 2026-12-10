@@ -15,7 +15,7 @@ import { EyeController } from "../lib/eyes/controller.svelte.ts";
 import { defaultMotion } from "../lib/eyes/motion.ts";
 import { applyAppearance } from "../lib/appearance.svelte.ts";
 import { restingTint } from "../lib/appearance.ts";
-import { fallbackLook, lidFor, saysThanks } from "../lib/eyes/look.ts";
+import { asMood, fallbackLook, lidFor, saysThanks } from "../lib/eyes/look.ts";
 import { canStop, STOP_RESUMED } from "../lib/limits.ts";
 import type { Settings } from "../lib/settings.ts";
 import { type DroppedImage, newId, onCaret, onHermes, onPointerNear, onSettingsChanged, onUi, shell, type UiEvent, type WindowMode } from "../lib/shell.ts";
@@ -712,10 +712,10 @@ export class MainState {
 				this.busy = false;
 				if (message.aborted) this.eyes.setActivity("idle");
 				else if (!reply?.error) {
-					// Hermes sends no mood: neutral, or the fallback rules (a failed tool, an apology, a sad user).
+					// The model's mood tag; without one the fallback rules (a failed tool, then what was said).
 					const failed = reply?.tools.some((t) => t.ok === false);
 					const fallback = failed ? "sorry" : fallbackLook(this.#lastUserText, message.text);
-					this.eyes.replyFinished(undefined, saysThanks(this.#lastUserText), Date.now(), fallback);
+					this.eyes.replyFinished(asMood(message.mood), saysThanks(this.#lastUserText), Date.now(), fallback);
 				}
 				void this.loadTranscript();
 				this.#armBubble();
@@ -742,7 +742,7 @@ export class MainState {
 					// action_error, so keep the text briefly to show it then.
 					if (message.aborted) this.eyes.setActivity("idle");
 					else {
-						this.eyes.replyFinished(undefined, false);
+						this.eyes.replyFinished(asMood(message.mood), false);
 						this.#replaceResults.set(message.id, message.text);
 						setTimeout(() => this.#replaceResults.delete(message.id), 10_000);
 					}
@@ -756,7 +756,7 @@ export class MainState {
 				this.busy = false;
 				if (message.aborted) {
 					if (!reply?.error) this.eyes.setActivity("idle");
-				} else this.eyes.replyFinished(undefined, false);
+				} else this.eyes.replyFinished(asMood(message.mood), false);
 				this.#armBubble();
 				break;
 			case "context":
