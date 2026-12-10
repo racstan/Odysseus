@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The default look is the plain classic pill again. Settings on the Odysseus head, eyes only or full body, or on the untouched Greek look, move back to it once; the Greek look stays a choice in Settings > Appearance.
 - Renamed the product from Achilles to Odysseus: repository racstan/Odysseus, app identifier `com.racstan.odysseus`, data folder `%APPDATA%\odysseus` and Hermes home `%APPDATA%\odysseus\hermes`.
 
 ### Fixed

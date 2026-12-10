@@ -5,10 +5,10 @@ import { HEAD_VIEW, headGeometry, headRoom } from "../src/lib/eyes/headArt.ts";
 import { DEFAULT_LAYOUT, SIZES, shapesFor, sideFor, stageSize, stripFor } from "../src/main/stage.ts";
 
 describe("The avatar styles", () => {
-	test("offer eyes only, the head, the full body and the classic pill; the head stays the default", () => {
+	test("offer eyes only, the head, the full body and the classic pill; the pill is the default", () => {
 		expect(AVATAR_ORDER).toEqual(["eyes", "head", "body", "pill"]);
 		const a = defaultAppearance();
-		expect(a.avatar).toBe("head");
+		expect(a.avatar).toBe("pill");
 		expect([a.bodyBuild, a.bodyOutfit]).toEqual(["average", "chiton"]);
 		for (const avatar of AVATAR_ORDER) expect(appearanceOf({ avatar }).avatar).toBe(avatar);
 	});

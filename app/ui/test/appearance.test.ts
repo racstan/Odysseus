@@ -15,6 +15,7 @@ import {
 	eyeColourOf,
 	FIXED_COLOURS,
 	GREEK_BEARD_COLOUR,
+	GREEK_LOOK,
 	HEADWEAR_IDS,
 	headwearOf,
 	isGreekLook,
@@ -152,15 +153,19 @@ describe("Settings and History follow the OS scheme, not the theme", () => {
 });
 
 describe("Appearance (hair, mustache, beard, lashes and brows)", () => {
-	test("the Greek look by default (helmet, short curly beard), every other part off; an unknown value reads as none", () => {
+	test("the plain classic pill by default, every part off; the Greek look is a choice; an unknown value reads as none", () => {
 		expect(defaultSettings().appearance).toEqual(defaultAppearance());
 		expect(defaultSettings().eyes.theme).toBe("aegean");
 		const d = defaultAppearance();
-		expect([d.headwear, d.hair, d.mustache, d.beard, d.lashes, d.brows]).toEqual(["helmet", "none", "none", "curly", "none", "none"]);
-		expect(d.beardColour).toBe(GREEK_BEARD_COLOUR);
-		expect(isGreekLook("aegean", d)).toBe(true);
-		expect(isGreekLook("midnight", d)).toBe(false);
-		expect(isGreekLook("aegean", { ...d, headwear: "laurel" })).toBe(false);
+		expect(d.avatar).toBe("pill");
+		expect([d.headwear, d.hair, d.mustache, d.beard, d.lashes, d.brows]).toEqual(["none", "none", "none", "none", "none", "none"]);
+		expect(d.beardColour).toBeNull();
+		expect(isGreekLook("aegean", d)).toBe(false);
+		const greek = { ...d, ...GREEK_LOOK };
+		expect(greek.beardColour).toBe(GREEK_BEARD_COLOUR);
+		expect(isGreekLook("aegean", greek)).toBe(true);
+		expect(isGreekLook("midnight", greek)).toBe(false);
+		expect(isGreekLook("aegean", { ...greek, headwear: "laurel" })).toBe(false);
 		expect(headwearOf("crown")).toBe("none");
 		expect(headwearOf(undefined)).toBe("none");
 		for (const id of HEADWEAR_IDS) expect(headwearOf(id)).toBe(id);
@@ -186,7 +191,7 @@ describe("Appearance (hair, mustache, beard, lashes and brows)", () => {
 		expect([...MUSTACHE_IDS]).toEqual(["none", "classic", "handlebar", "pencil", "walrus"]);
 		expect([...BEARD_IDS]).toEqual(["none", "stubble", "goatee", "chinstrap", "full", "curly"]);
 		expect([...HEADWEAR_IDS]).toEqual(["none", "helmet", "laurel", "pilos"]);
-		expect([...AVATAR_IDS]).toEqual(["head", "eyes", "body", "pill"]);
+		expect([...AVATAR_IDS]).toEqual(["pill", "head", "eyes", "body"]);
 		// settings.rs keeps the same lists and the same default hair colour.
 		const rust = readFileSync(new URL("../../src-tauri/src/settings.rs", import.meta.url), "utf8");
 		const list = (name: string) => JSON.parse(`[${new RegExp(`pub const ${name}: \\[&str; \\d+\\] = \\[([^\\]]*)\\]`).exec(rust)?.[1]?.replace(/,\s*$/, "") ?? ""}]`);
