@@ -36,8 +36,16 @@ pub const MOODS: &[&str] = &[
 ];
 
 /// The Hermes config key Odysseus keeps `HINT` in: text Hermes adds to the system prompt of
-/// ACP sessions only (`agent/system_prompt.py`, `_resolve_platform_hint`).
-pub const HINT_KEY: &str = "platform_hints.acp.append";
+/// sessions on one platform (`agent/system_prompt.py`, `_resolve_platform_hint`). ACP chats run
+/// on Hermes's `local` platform (their sessions' `source` is `local`), not on `acp`: a hint kept
+/// under `acp` never reaches the model.
+pub const HINT_KEY: &str = "platform_hints.local.append";
+
+/// What the marker in the Hermes home holds once `hint` is written under `HINT_KEY`: both, so a
+/// new key or a new hint writes again.
+pub fn marker_text(hint: &str) -> String {
+    format!("{HINT_KEY}\n{hint}")
+}
 
 /// What the model is told. One line: it goes through `hermes config set`.
 pub fn hint() -> String {
@@ -269,6 +277,15 @@ mod tests {
         // `hermes config set` parses a value starting with [ or { as YAML.
         assert!(h.starts_with(|c: char| c.is_ascii_alphabetic()));
         assert!(h.contains("sleepy"));
+    }
+
+    #[test]
+    fn the_hint_goes_to_the_local_platform_and_the_marker_names_the_key() {
+        // ACP chats are Hermes `local` sessions; `acp` hints never reach the model.
+        assert_eq!(HINT_KEY, "platform_hints.local.append");
+        let old_marker = hint();
+        assert_ne!(marker_text(&hint()), old_marker);
+        assert!(marker_text(&hint()).starts_with("platform_hints.local.append\n"));
     }
 
     #[test]

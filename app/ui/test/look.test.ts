@@ -235,6 +235,10 @@ describe("fallback rules", () => {
 		for (const text of ["Sorry, that didn't work.", "I apologize for the mix-up.", "My mistake! Fixed."]) expect(fallbackLook("do it", text)).toBe("sorry");
 		expect(fallbackLook("do it", "Done. Sorry-free code.")).toBe("proud");
 	});
+	test("a user cross with the assistant gets sorry, never a smile", () => {
+		for (const text of ["im angry at you", "I'm so mad at you", "I hate you", "you're useless", "You are the worst", "honestly, you suck", "I'm disappointed in you"]) expect(fallbackLook(text, "Fair enough. Tell me what I did.")).toBe("sorry");
+		for (const text of ["I'm angry at my landlord", "you are great", "what do you hate most?"]) expect(fallbackLook(text, "Okay.")).not.toBe("sorry");
+	});
 	test("a sad user is met with sympathy", () => {
 		for (const text of ["I'm so sad today", "i am feeling really down", "had a rough day", "I failed my exam", "my dog passed away"]) expect(fallbackLook(text, "ok")).toBe("sympathetic");
 		for (const text of ["what's the weather", "the sad song lyrics", "I'm fine"]) expect(fallbackLook(text, "ok")).toBeNull();

@@ -352,6 +352,9 @@ const USER_WORDS: [RegExp, MoodLook][] = [
 	[/\brm -rf\b|\bforce[- ]push\b|\bdrop (table|database)\b|\bdelete (everything|all (my|the) \w+)\b|\bin production\b/i, "nervous"],
 ];
 
+/** The user is cross with the assistant itself: "I'm angry at you", "you're useless", "I hate you". */
+const UPSET_WITH_YOU = /\b(angry|mad|upset|annoyed|furious|frustrated|cross|disappointed|fed up)\s+(at|with|in)\s+(you|u)\b|\bhate\s+(you|u)\b|\byou(['’]re|\s+are)\s+(so\s+|really\s+|totally\s+)?(useless|stupid|terrible|awful|annoying|the worst|dumb|hopeless)\b|\byou\s+suck\b/i;
+
 /**
  * Fallback rules for a reply without a mood tag, from what was said. Conservative: only clear
  * openings of the reply and clear words of the user count, else null (the usual happy). An
@@ -360,6 +363,7 @@ const USER_WORDS: [RegExp, MoodLook][] = [
  */
 export function fallbackLook(userText: string, replyText: string): MoodLook | null {
 	if (REPLY_OPENINGS[0][0].test(replyText)) return "sorry";
+	if (UPSET_WITH_YOU.test(userText)) return "sorry";
 	if (/\b(i['’]?m|i am|feeling|feel)\s+(so |really |very |pretty )?(sad|down|upset|depressed|lonely|anxious|stressed|exhausted|hopeless)\b|\b(bad|rough|awful|terrible) day\b|\bi (failed|got fired|lost my)\b|\bpassed away\b/i.test(userText)) return "sympathetic";
 	for (const [pattern, look] of REPLY_OPENINGS) if (pattern.test(replyText)) return look;
 	for (const [pattern, look] of USER_WORDS) if (pattern.test(userText)) return look;

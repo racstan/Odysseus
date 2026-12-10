@@ -301,9 +301,9 @@ fn admin_ctx(app: &AppHandle) -> Result<admin::Ctx, String> {
     })
 }
 
-/// Asks Hermes's model for a mood tag (`mood`) through Hermes's own `platform_hints.acp.append`.
-/// A marker in the Hermes home holds the hint last written, so `hermes config set` runs only
-/// when the hint changed or the home is new. A refusal is logged and not retried until the hint changes. One at
+/// Asks Hermes's model for a mood tag (`mood`) through Hermes's own platform hint (`mood::HINT_KEY`).
+/// A marker in the Hermes home holds the key and hint last written, so `hermes config set` runs only
+/// when either changed or the home is new. A refusal is logged and not retried until the hint changes. One at
 /// a time; chats opened before it lands go without tags (the face's fallback rules).
 async fn set_mood_hint(ctx: admin::Ctx) {
     static RUNNING: AtomicBool = AtomicBool::new(false);
@@ -317,7 +317,8 @@ async fn set_mood_hint(ctx: admin::Ctx) {
 async fn set_mood_hint_now(ctx: &admin::Ctx) {
     let hint = mood::hint();
     let marker = ctx.home.join(".odysseus-mood-hint");
-    if std::fs::read_to_string(&marker).is_ok_and(|text| text == hint) {
+    let written = mood::marker_text(&hint);
+    if std::fs::read_to_string(&marker).is_ok_and(|text| text == written) {
         return;
     }
     // Never cut short, and written to the marker whether or not Hermes accepted it: a refusal is
@@ -325,7 +326,7 @@ async fn set_mood_hint_now(ctx: &admin::Ctx) {
     if let Err(reason) = admin::cli_patient(ctx, &["config", "set", mood::HINT_KEY, &hint]).await {
         crate::eventlog::record("mood_hint_refused", &json!(reason));
     }
-    let _ = std::fs::write(&marker, &hint);
+    let _ = std::fs::write(&marker, &written);
 }
 
 /// Backend settings an older Odysseus kept in `settings.json` move to Hermes once, then leave the
