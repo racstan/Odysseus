@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { appearanceOf, defaultAppearance, DEFAULT_THEME, GREEK_LOOK, HEAD_SIZE, HEAD_SIZE_AUTO, headSizeOf, isGreekLook } from "../src/lib/appearance.ts";
-import { beardPuffs, HEAD_VIEW, headGeometry, headHeightFor, headRoom, laurelWreath, topCurls } from "../src/lib/eyes/headArt.ts";
+import { beardPuffs, HEAD_VIEW, HELMET, headGeometry, headHeightFor, headRoom, laurelWreath, topCurls } from "../src/lib/eyes/headArt.ts";
 import { DEFAULT_LAYOUT, SIZES, shapesFor, sideFor, stageSize, stripFor } from "../src/main/stage.ts";
 
 describe("The human head", () => {
@@ -81,8 +81,10 @@ describe("The human head", () => {
 
 	test("its artwork stays inside the head's box", () => {
 		const inside = (x: number, y: number) => x >= HEAD_VIEW.x && x <= HEAD_VIEW.x + HEAD_VIEW.w && y >= HEAD_VIEW.y && y <= HEAD_VIEW.y + HEAD_VIEW.h;
-		for (const p of [...beardPuffs().puffs, ...topCurls()]) {
-			expect(inside(p.x - p.r, p.y - p.r) && inside(p.x + p.r, p.y + p.r)).toBe(true);
+		// With their outline (HumanHead draws it 1.1 units past each puff).
+		for (const p of [...beardPuffs().puffs, ...topCurls(), ...HELMET.crest]) {
+			const r = p.r + 1.1;
+			expect(inside(p.x - r, p.y - r) && inside(p.x + r, p.y + r), `${p.x},${p.y}`).toBe(true);
 		}
 		for (const d of laurelWreath().leaves) expect(d).not.toContain("NaN");
 	});
