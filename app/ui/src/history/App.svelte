@@ -3,6 +3,7 @@
 	// restore one as the current thread. The session list folds away, and the choice is remembered.
 	import type { HistoryEntry, TranscriptItem } from "../lib/protocol.ts";
 	import "../lib/theme.css";
+	import GreekKey from "../lib/GreekKey.svelte";
 	import { followSystemScheme } from "../lib/appearance.svelte.ts";
 	import { onHermes, onSettingsChanged, shell } from "../lib/shell.ts";
 	import TranscriptList from "../main/TranscriptList.svelte";
@@ -128,6 +129,7 @@
 				{#if selected.kind === "thread" && !selected.current}
 					<button type="button" class="primary" disabled={restoring} onclick={restore}>Restore as current</button>
 				{/if}
+				{#if greekKey}<GreekKey />{/if}
 			</header>
 			<div class="read">{#if reading}<p class="feedback" role="status">Loading conversation…</p>{:else}<TranscriptList {items} live={false} />{/if}</div>
 		{:else}

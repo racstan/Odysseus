@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { appearanceOf, defaultAppearance, HEADWEAR_IDS, THEME_IDS } from "../src/lib/appearance.ts";
 import { beardShapes, FACE_VIEW, HAIR_BOX, HAIR_VIEW, hairReach, headwearOverhang, headwearPaths, headwearShapes, lookReach, pathPoints } from "../src/lib/eyes/addons.ts";
 import { SIZES, shapesFor, sideFor, stageSize, stripFor } from "../src/main/stage.ts";
@@ -92,6 +93,16 @@ describe("Every Greek part is optional", () => {
 		expect(HEADWEAR_IDS).toContain("none");
 		expect(appearanceOf({ headwear: "none", beard: "none" })).toMatchObject({ headwear: "none", beard: "none" });
 		expect(THEME_IDS).toContain("midnight");
+	});
+});
+
+describe("The Greek-key band", () => {
+	test("is inline SVG, not a data: image the app's CSP (default-src 'self') would block", () => {
+		const css = readFileSync(new URL("../src/lib/theme.css", import.meta.url), "utf8");
+		expect(css).not.toContain("data:image");
+		for (const page of ["../src/settings/App.svelte", "../src/history/App.svelte"]) {
+			expect(readFileSync(new URL(page, import.meta.url), "utf8")).toContain("<GreekKey />");
+		}
 	});
 });
 
