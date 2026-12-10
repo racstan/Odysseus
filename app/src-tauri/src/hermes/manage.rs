@@ -89,6 +89,16 @@ impl Admin<'_> {
 
     /// Runs one command and gives its data.
     pub async fn run(&self, command: &Command) -> Result<Value, String> {
+        // Changes go one at a time; reads don't wait.
+        let _write = if command.changes_settings() {
+            Some(self.gateway.write_lock().await)
+        } else {
+            None
+        };
+        self.run_now(command).await
+    }
+
+    async fn run_now(&self, command: &Command) -> Result<Value, String> {
         match command {
             Command::HermesSettings => self.settings(false).await,
             Command::ModelsRefresh => self.settings(true).await,

@@ -225,9 +225,17 @@ enum Failure {
 pub struct Gateway {
     socket: Mutex<Option<Socket>>,
     next_id: AtomicU64,
+    /// Held for the whole of a Settings change, so two changes never interleave (a two-key
+    /// write, or a list read, edited and written back).
+    writes: Mutex<()>,
 }
 
 impl Gateway {
+    /// Waits until no other Settings change runs; the change runs while the guard lives.
+    pub async fn write_lock(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.writes.lock().await
+    }
+
     /// Drops the connection (the gateway is being restarted); the next call attaches again.
     pub async fn reset(&self) {
         *self.socket.lock().await = None;
