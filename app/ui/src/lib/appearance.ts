@@ -245,9 +245,9 @@ export const HEADWEAR_LABELS: Record<HeadwearId, string> = { none: "None", helme
 /** The pill has no pilos: these are its headwear choices. */
 export const PILL_HEADWEAR_IDS = ["none", "helmet", "laurel"] as const satisfies readonly HeadwearId[];
 
-/** The avatar style: a cute human head (the default), just its eyes, the head on a cute full
- * body, or the classic pill with glowing eyes. The first is what anything unknown reads as. */
-export const AVATAR_IDS = ["head", "eyes", "body", "pill"] as const;
+/** The avatar style: the classic pill with glowing eyes (the default), a cute human head, just its
+ * eyes, or the head on a cute full body. The first is what anything unknown reads as. */
+export const AVATAR_IDS = ["pill", "head", "eyes", "body"] as const;
 export type AvatarId = (typeof AVATAR_IDS)[number];
 /** The order Settings shows them in: smallest to biggest, then the classic pill. */
 export const AVATAR_ORDER = ["eyes", "head", "body", "pill"] as const satisfies readonly AvatarId[];
@@ -364,11 +364,11 @@ export interface Appearance {
 export const GREEK_BEARD_COLOUR = "#4A3324";
 
 /** The Greek look: the helmet and a short dark curly beard (and the Aegean theme, `DEFAULT_THEME`).
- * New installs start with it, and so do looks the user never changed (settings.rs migrates them). */
+ * "Use the Greek look" puts it on; new installs start on the plain classic pill. */
 export const GREEK_LOOK = { avatar: "head", headwear: "helmet", beard: "curly", beardColour: GREEK_BEARD_COLOUR } as const satisfies Partial<Appearance>;
 
 export function defaultAppearance(): Appearance {
-	return { ...GREEK_LOOK, bodyBuild: "average", bodyOutfit: "chiton", headSize: null, headHair: true, headBeard: true, headMustache: true, headBrows: true, headBlush: true, hair: "none", hairColour: DEFAULT_HAIR_COLOUR, mustache: "none", mustacheColour: null, lashes: "none", lashColour: null, brows: "none", browColour: null, mouth: DEFAULT_MOUTH, nose: DEFAULT_NOSE, skin: null, crestSway: true, finishGlint: true, greekKey: true };
+	return { avatar: "pill", headwear: "none", beard: "none", beardColour: null, bodyBuild: "average", bodyOutfit: "chiton", headSize: null, headHair: true, headBeard: true, headMustache: true, headBrows: true, headBlush: true, hair: "none", hairColour: DEFAULT_HAIR_COLOUR, mustache: "none", mustacheColour: null, lashes: "none", lashColour: null, brows: "none", browColour: null, mouth: DEFAULT_MOUTH, nose: DEFAULT_NOSE, skin: null, crestSway: true, finishGlint: true, greekKey: true };
 }
 
 /** True when the face already wears the Greek look on the Aegean theme ("Use the Greek look" has nothing to do). */

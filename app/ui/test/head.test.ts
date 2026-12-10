@@ -4,20 +4,20 @@ import { beardPuffs, HEAD_VIEW, HELMET, headGeometry, headHeightFor, headRoom, l
 import { DEFAULT_LAYOUT, SIZES, shapesFor, sideFor, stageSize, stripFor } from "../src/main/stage.ts";
 
 describe("The human head", () => {
-	test("is the default avatar, with every part on and its size following the bar", () => {
+	test("has every part on and its size following the bar; the Greek look puts it on", () => {
 		const a = defaultAppearance();
-		expect(a.avatar).toBe("head");
+		expect(a.avatar).toBe("pill");
 		expect(a.headSize).toBeNull();
 		expect([a.headHair, a.headBeard, a.headMustache, a.headBrows, a.headBlush]).toEqual([true, true, true, true, true]);
-		expect(isGreekLook(DEFAULT_THEME, a)).toBe(true);
-		expect(isGreekLook(DEFAULT_THEME, { ...a, avatar: "pill" })).toBe(false);
+		expect(isGreekLook(DEFAULT_THEME, { ...a, ...GREEK_LOOK })).toBe(true);
+		expect(isGreekLook(DEFAULT_THEME, { ...a, ...GREEK_LOOK, avatar: "pill" })).toBe(false);
 		expect(GREEK_LOOK.avatar).toBe("head");
 	});
 
 	test("reads its settings leniently, and each part switches off on its own", () => {
-		expect(appearanceOf({}).avatar).toBe("head");
-		expect(appearanceOf({ avatar: "pill" }).avatar).toBe("pill");
-		expect(appearanceOf({ avatar: "robot" }).avatar).toBe("head");
+		expect(appearanceOf({}).avatar).toBe("pill");
+		expect(appearanceOf({ avatar: "head" }).avatar).toBe("head");
+		expect(appearanceOf({ avatar: "robot" }).avatar).toBe("pill");
 		const off = appearanceOf({ headBeard: false, headHair: "no" });
 		expect(off.headBeard).toBe(false);
 		expect(off.headHair).toBe(true);
