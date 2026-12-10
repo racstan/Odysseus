@@ -12,6 +12,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- After you approve a file edit, the reply no longer shows an extra row named "tool". Odysseus now skips the status updates of every kind of Hermes prompt.
+- History keeps the open conversation up to date: it no longer offers "Restore as current" for the chat that already is current, and the preview shows new messages once a reply ends.
+
 - Settings > Model: when the current chat runs a different model from the one new chats use, a "Use <model> in this chat" button moves it over.
 
 - A chat opened before any model was set no longer runs the provider's first model (kimi-k3 on OpenCode Go) instead of the one Settings shows: Odysseus switches it to Hermes's default model when it opens.

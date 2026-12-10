@@ -11,6 +11,14 @@ use crate::capture::NowLine;
 
 /// Tool calls with this id prefix belong to permission cards, not to the tool list.
 pub const PERM_CHECK_PREFIX: &str = "perm-check-";
+/// Every id prefix Hermes gives a prompt's tool call (a command check, an edit approval, a
+/// clarifying question, a model confirmation). Their status updates are not tools.
+const PROMPT_PREFIXES: [&str; 4] = [PERM_CHECK_PREFIX, "edit-approval-", "clarify-", "model-confirm-"];
+
+/// Whether a tool call id belongs to a prompt card rather than to a tool.
+fn is_prompt_call(call_id: &str) -> bool {
+    PROMPT_PREFIXES.iter().any(|prefix| call_id.starts_with(prefix))
+}
 const STEER_OPEN: &str = "[OUT-OF-BAND USER MESSAGE";
 const STEER_CLOSE: &str = "[/OUT-OF-BAND USER MESSAGE]";
 const NOW_OPEN: &str = "\n\n[Now: ";
@@ -575,7 +583,7 @@ impl SessionView {
         let Some(call_id) = update.get("toolCallId").and_then(Value::as_str) else {
             return;
         };
-        if call_id.starts_with(PERM_CHECK_PREFIX) || self.tools.contains_key(call_id) {
+        if is_prompt_call(call_id) || self.tools.contains_key(call_id) {
             if self.tools.contains_key(call_id) {
                 self.on_tool_update(update, sink, now, events);
             }
@@ -627,7 +635,7 @@ impl SessionView {
         let Some(call_id) = update.get("toolCallId").and_then(Value::as_str) else {
             return;
         };
-        if call_id.starts_with(PERM_CHECK_PREFIX) {
+        if is_prompt_call(call_id) {
             return;
         }
         let Some(&index) = self.tools.get(call_id) else {
@@ -975,6 +983,22 @@ mod tests {
             2,
         );
         assert!(start.is_empty() && end.is_empty() && view.items.is_empty());
+    }
+
+    #[test]
+    fn a_finished_prompt_of_any_kind_is_not_a_tool() {
+        // Hermes ends an edit approval (and the other prompts) with a bare status update for an
+        // id the transcript never saw; it once showed as a row named "tool".
+        let mut view = SessionView::new("s1");
+        for id in ["edit-approval-3", "clarify-p1", "model-confirm-ab12"] {
+            let end = view.apply(
+                &json!({ "sessionUpdate": "tool_call_update", "toolCallId": id, "status": "completed" }),
+                &reply(),
+                1,
+            );
+            assert!(end.is_empty(), "{id}");
+        }
+        assert!(view.items.is_empty());
     }
 
     #[test]

@@ -36,14 +36,21 @@
 			entries = [];
 		}
 		loading = false;
-		if (!selected || !entries.some((e) => e.id === selected?.id)) await open(entries[0] ?? null);
+		const fresh = selected ? entries.find((e) => e.id === selected?.id) : undefined;
+		if (!fresh) return open(entries[0] ?? null);
+		// Keep the open conversation in step with the list: whether it is current, and its
+		// messages once it has moved on (a reply ended, it was restored and written to).
+		const moved = fresh.updatedAt !== selected?.updatedAt;
+		selected = fresh;
+		if (moved) await open(fresh, true);
 	}
 
-	async function open(entry: HistoryEntry | null) {
+	/** Show `entry`; `quiet` re-reads the one already open without the loading line. */
+	async function open(entry: HistoryEntry | null, quiet = false) {
 		selected = entry;
 		if (entry) error = "";
 		const version = ++readVersion;
-		reading = true;
+		if (!quiet) reading = true;
 		try {
 			const result = entry ? await shell.call<TranscriptItem[]>({ type: "history_read", sessionId: entry.id }) : [];
 			if (version === readVersion) items = result;
