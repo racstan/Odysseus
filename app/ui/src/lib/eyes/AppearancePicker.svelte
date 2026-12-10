@@ -5,6 +5,13 @@
 	// preview is a still pill (nothing loops here); buttons under it show it with a few moods.
 	import {
 		type Appearance,
+		AVATAR_IDS,
+		AVATAR_LABELS,
+		HEAD_PART_LABELS,
+		HEAD_PARTS,
+		HEAD_SIZE,
+		HEAD_SIZE_AUTO,
+		PILL_HEADWEAR_IDS,
 		BEARD_IDS,
 		BEARD_LABELS,
 		BROW_IDS,
@@ -49,6 +56,8 @@
 	import Hair from "./Hair.svelte";
 	import Headwear from "./Headwear.svelte";
 	import Switch from "../Switch.svelte";
+	import HumanHead from "./HumanHead.svelte";
+	import { headGeometry, headHeightFor } from "./headArt.ts";
 	import type { EyeState } from "./look.ts";
 
 	let {
@@ -85,6 +94,9 @@
 		{ state: "thinking", label: "Thinking" },
 	];
 	let mood = $state<EyeState>("idle");
+	const head = $derived(appearance.avatar === "head");
+	const headPx = $derived(headHeightFor(appearance.headSize, eyes.size, HEAD_SIZE_AUTO));
+	const geo = $derived(headGeometry(headPx));
 	const greek = $derived(isGreekLook(theme, appearance));
 	/** "Use the Greek look": the helmet, a short dark curly beard and the Aegean theme; the rest stays. */
 	function useGreekLook() {
@@ -132,13 +144,23 @@
 
 <div class="appearance">
 	<!-- The chosen theme on the preview only: the Settings page itself follows the OS scheme. -->
-	<div class="preview" style={themeStyle(theme, true)} style:padding-top="{hairAbove(d.pillW)}px" style:padding-bottom="{Math.max(beardBelow(d.pillW), lookReach(appearance.hair, appearance.headwear, d.pillW).down - d.pillH)}px">
+	<div class="preview" style={themeStyle(theme, true)} style:padding-top="{head ? 12 : hairAbove(d.pillW)}px" style:padding-bottom="{head ? 12 : Math.max(beardBelow(d.pillW), lookReach(appearance.hair, appearance.headwear, d.pillW).down - d.pillH)}px">
+		{#if head}
+			<div class="head-preview" role="img" aria-label="Preview of the head with the chosen parts">
+				<HumanHead {geo} headwear={appearance.headwear} hair={appearance.headHair} beard={appearance.headBeard} mustache={appearance.headMustache} blush={appearance.headBlush} skin={appearance.skin} mouth={appearance.mouth} expression={mood}>
+					{#snippet eyeLayer()}
+						<Eyes human expression={mood} {tint} eyeSize={geo.eyeSize} spacing={geo.spacing} {theme} face={false} lashes="none" brows={appearance.headBrows ? "thick" : "none"} browColour="#3A2618" mouth="none" nose="none" mustache="none" skin={null} />
+					{/snippet}
+				</HumanHead>
+			</div>
+		{:else}
 		<div class="pill" role="img" aria-label="Preview of Odysseus with the chosen hair, eyes and face" style:width="{d.pillW}px" style:height="{d.pillH}px">
 			<Eyes expression={mood} {tint} eyeSize={d.eye} spacing={d.spacing} {theme} lashes={appearance.lashes} brows={appearance.brows} lashColour={appearance.lashColour} browColour={appearance.browColour} mouth={appearance.mouth} nose={appearance.nose} mustache={appearance.mustache} skin={appearance.skin} />
 			<Hair kind={appearance.hair} pillW={d.pillW} colour={inks.hair} />
 			<Headwear kind={appearance.headwear} pillW={d.pillW} />
 			<FaceParts mustache={appearance.mustache} beard={appearance.beard} pillW={d.pillW} pillH={d.pillH} mustacheColour={inks.mustache} beardColour={inks.beard} />
 		</div>
+		{/if}
 		<div class="sample" aria-hidden="true">
 			<span class="bubble">Hello, this is how replies look.</span>
 		</div>
@@ -149,6 +171,28 @@
 			<button type="button" role="radio" aria-checked={mood === t.state} class="chipbtn text small" class:on={mood === t.state} onclick={() => (mood = t.state)}>{t.label}</button>
 		{/each}
 	</div>
+
+	{@render styles("Avatar", AVATAR_IDS, AVATAR_LABELS, appearance.avatar, (avatar) => onchange({ avatar }))}
+	{#if head}
+		<div class="block">
+			<span class="title" id="head-size-label">Head size</span>
+			<div class="size-row">
+				<input type="range" aria-labelledby="head-size-label" min={HEAD_SIZE.min} max={HEAD_SIZE.max} step="2" value={headPx} oninput={(e) => onchange({ headSize: Number(e.currentTarget.value) })} />
+				<span class="sub">{headPx} px</span>
+				<button type="button" class="chipbtn text small" class:on={appearance.headSize === null} aria-pressed={appearance.headSize === null} onclick={() => onchange({ headSize: null })}>Match the bar</button>
+			</div>
+			<p class="note">Any size you like: the head keeps its proportions, and the window makes room for all of it.</p>
+		</div>
+		<div class="block">
+			<span class="title">Parts</span>
+			{#each HEAD_PARTS as part (part)}
+				<div class="touch">
+					<span class="sub">{HEAD_PART_LABELS[part]}</span>
+					<Switch label={HEAD_PART_LABELS[part]} checked={appearance[part]} onchange={(on) => onchange({ [part]: on })} />
+				</div>
+			{/each}
+		</div>
+	{/if}
 
 	<div class="block greek">
 		<button type="button" class="btn" disabled={greek} onclick={useGreekLook}>Use the Greek look</button>
@@ -187,11 +231,11 @@
 				Custom
 			</label>
 		</div>
-		<p class="note">A face in this tone fills the pill behind the eyes. Classic is Odysseus' dark face. The theme never changes the face, only the bar and bubbles.</p>
+		<p class="note">{head ? "The head's skin. Classic gives the head a warm tan." : "A face in this tone fills the pill behind the eyes. Classic is Odysseus' dark face."} The theme never changes the face, only the bar and bubbles.</p>
 	</div>
 
 	<!-- Every part on one page, in the order they sit on the face, top to bottom. -->
-		{@render styles("Headwear", HEADWEAR_IDS, HEADWEAR_LABELS, appearance.headwear, (headwear) => onchange({ headwear }))}
+		{@render styles("Headwear", head ? HEADWEAR_IDS : PILL_HEADWEAR_IDS, HEADWEAR_LABELS, appearance.headwear, (headwear) => onchange({ headwear }))}
 		{#snippet touch(title: string, desc: string, checked: boolean, set: (on: boolean) => void)}
 			<div class="touch">
 				<div><span class="sub">{title}</span><span class="note">{desc}</span></div>
@@ -204,6 +248,7 @@
 			{@render touch("Glint when a task finishes", "A gold glint runs across the headwear once.", appearance.finishGlint, (finishGlint) => onchange({ finishGlint }))}
 			{@render touch("Greek-key border", "A thin meander band under the Settings and History headers.", appearance.greekKey, (greekKey) => onchange({ greekKey }))}
 		</div>
+		{#if !head}
 		{@render styles("Hair", HAIR_IDS, HAIR_LABELS, appearance.hair, (hair) => onchange({ hair }))}
 		{@render colours("Hair", appearance.hairColour, appearance.hairColour, (hex) => onchange({ hairColour: hex ?? appearance.hairColour }), null)}
 		{@render styles("Eyebrows", BROW_IDS, BROW_LABELS, appearance.brows, (brows) => onchange({ brows }))}
@@ -213,6 +258,7 @@
 		{@render styles("Eyelashes", LASH_IDS, LASH_LABELS, appearance.lashes, (lashes) => onchange({ lashes }))}
 		{#if appearance.lashes !== "none"}
 			{@render colours("Eyelash", appearance.lashColour, inks.lashes, (hex) => onchange({ lashColour: hex }), { label: "Auto", colour: autoInk })}
+		{/if}
 		{/if}
 		<div class="block">
 			<span class="title" id="colour-label">Eye colour</span>
@@ -232,11 +278,14 @@
 					Custom
 				</label>
 			</div>
-			<p class="note">Listening, thinking, error and the other state colours stay as they are; this sets the resting colour.</p>
+			<p class="note">{head ? "On the head the eyes stay dark; the colour only tints the iris a little." : "Listening, thinking, error and the other state colours stay as they are; this sets the resting colour."}</p>
 		</div>
+		{#if !head}
 		{@render styles("Nose", NOSE_IDS, NOSE_LABELS, appearance.nose, (nose) => onchange({ nose }))}
+		{/if}
 		{@render styles("Mouth", MOUTH_IDS, MOUTH_LABELS, appearance.mouth, (mouth) => onchange({ mouth }))}
-		<p class="note">The nose and mouth are drawn in the eye colour and change with every mood. Try one with the buttons under the preview.</p>
+		<p class="note">{head ? "The mouth is drawn in a soft lip colour and changes with every mood." : "The nose and mouth are drawn in the eye colour and change with every mood."} Try one with the buttons under the preview.</p>
+		{#if !head}
 		{@render styles("Mustache", MUSTACHE_IDS, MUSTACHE_LABELS, appearance.mustache, (mustache) => onchange({ mustache }))}
 		{#if appearance.mustache !== "none"}
 			{@render colours("Mustache", appearance.mustacheColour, inks.mustache, (hex) => onchange({ mustacheColour: hex }), { label: "Same as hair", colour: appearance.hairColour })}
@@ -245,9 +294,21 @@
 		{#if appearance.beard !== "none"}
 			{@render colours("Beard", appearance.beardColour, inks.beard, (hex) => onchange({ beardColour: hex }), { label: "Same as hair", colour: appearance.hairColour })}
 		{/if}
+		{/if}
 </div>
 
 <style>
+	.head-preview {
+		flex: none;
+	}
+	.size-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+	.size-row input {
+		flex: 1;
+	}
 	.appearance {
 		display: grid;
 		gap: 14px;

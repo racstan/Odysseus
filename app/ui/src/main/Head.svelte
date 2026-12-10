@@ -15,6 +15,8 @@
 	import Eyes from "../lib/eyes/Eyes.svelte";
 	import Dots from "../lib/eyes/Dots.svelte";
 	import Skin from "../lib/eyes/Skin.svelte";
+	import HumanHead from "../lib/eyes/HumanHead.svelte";
+	import { headGeometry } from "../lib/eyes/headArt.ts";
 	import { faceState } from "../lib/appearance.svelte.ts";
 	import { lookFor } from "../lib/eyes/look.ts";
 	import { GAZE_REST_MS, gazeToward, TickleDetector } from "../lib/eyes/gaze.ts";
@@ -26,7 +28,26 @@
 	/** `open`: the bar is showing. `height`: the bar's height, taller than the pill for a long message.
 	 * `width`: the open bar's width, wider while scrolled back through the conversation.
 	 * `regrow`: snap to `width` with no transition (the bar flipping sides, App.svelte). */
-	let { app, open, height, width, regrow = false }: { app: MainState; open: boolean; height: number; width: number; regrow?: boolean } = $props();
+	let {
+		app,
+		open,
+		height,
+		width,
+		regrow = false,
+		headPx = null,
+		finished = 0,
+	}: {
+		app: MainState;
+		open: boolean;
+		height: number;
+		width: number;
+		regrow?: boolean;
+		/** The human head's height in px (Avatar: Head), or `null` for the classic pill's eyes. */
+		headPx?: number | null;
+		/** Counts up when a task finishes well: the headwear glints. */
+		finished?: number;
+	} = $props();
+	const geo = $derived(headPx === null ? null : headGeometry(headPx));
 
 	let eyes: Eyes | undefined = $state();
 	let dots: Dots | undefined = $state();
@@ -223,6 +244,7 @@
 	class:arrived={app.arrived}
 	class:dragging={app.eyes.dragging}
 	class:folding={app.folding && !open}
+	class:human={geo !== null}
 	style:--lean-x="{lean.x}px"
 	style:--lean-y="{lean.y}px"
 	style:width="{open ? width : d.pillW}px"
@@ -236,9 +258,12 @@
 	style:--drop-tint={app.tint}
 >
 	<!-- The face (skin or the default dark face) under the dot field, so the dots show on it. -->
-	<div class="face-slot" aria-hidden="true">
-		<Skin tone={faceState.skin} eyeSize={d.eye} width={d.pillW} height={d.pillH} />
-	</div>
+	{#if !geo}
+		<div class="face-slot" aria-hidden="true">
+			<Skin tone={faceState.skin} eyeSize={d.eye} width={d.pillW} height={d.pillH} />
+		</div>
+	{/if}
+	{#if !geo || open}
 	<Dots
 		bind:this={dots}
 		width={open ? width : d.pillW}
@@ -255,6 +280,8 @@
 		hoverStrength={app.eyes.motion.hover.intensity}
 		pressure={app.eyes.pressure}
 	/>
+	{/if}
+	{#if !geo}
 	<button
 		bind:this={eyesButton}
 		class="eyes"
@@ -302,6 +329,7 @@
 			</span>
 		{/if}
 	</button>
+	{/if}
 
 	{#if open}
 		<div class="body" in:fade={{ duration: ms(180), delay: ms(60), easing: cubicOut }} out:fade={{ duration: ms(app.folding ? 240 : 110) }}>
@@ -326,6 +354,96 @@
 		</div>
 	{/if}
 </div>
+
+<!-- The human head sits over the pill's corner, outside the bar's clip, as big as it needs. -->
+{#if geo}
+	<div
+		class="human-anchor"
+		class:right={app.layout.alignRight}
+		class:above={app.layout.above}
+		style:width="{d.pillW}px"
+		style:height="{d.pillH}px"
+	>
+		<button
+			bind:this={eyesButton}
+			class="human-head"
+			class:travelling={app.travelling !== null}
+			type="button"
+			aria-label={open ? "Close Odysseus" : "Open Odysseus"}
+			style:width="{geo.width}px"
+			style:height="{geo.height}px"
+			style:left="{(d.pillW - geo.width) / 2}px"
+			style:top="{app.layout.above ? 0 : d.pillH - geo.height}px"
+			{onpointerdown}
+			onmousedown={(event) => event.preventDefault()}
+			onpointerenter={() => {
+				wakeEyes();
+				app.eyes.hoverEnter();
+			}}
+			{onpointermove}
+			onpointerleave={() => {
+				tickle.reset();
+				app.eyes.hoverLeave();
+			}}
+			{onpointerup}
+			{oncontextmenu}
+			onclick={(event) => {
+				if (event.detail === 0) void (open ? app.hide() : app.summon());
+			}}
+		>
+			<HumanHead
+				{geo}
+				headwear={faceState.headwear}
+				hair={faceState.headHair}
+				beard={faceState.headBeard}
+				mustache={faceState.headMustache}
+				blush={faceState.headBlush}
+				skin={faceState.skin}
+				mouth={faceState.mouth}
+				expression={app.eyes.state}
+				animate={app.eyes.animate}
+				reduceMotion={app.eyes.reduceMotion}
+				working={app.busy && faceState.crestSway}
+				shimmer={faceState.finishGlint ? finished : 0}
+			>
+				{#snippet eyeLayer()}
+					<Eyes
+						bind:this={eyes}
+						human
+						expression={app.eyes.state}
+						tint={app.tint}
+						lid={app.lid}
+						eyeSize={geo.eyeSize}
+						spacing={geo.spacing}
+						animate={app.eyes.animate}
+						working={app.eyes.working}
+						reduceMotion={app.eyes.reduceMotion}
+						{follow}
+						gaze={app.eyes.gaze}
+						motion={app.eyes.motion}
+						microScale={app.eyes.microScale}
+						hoverStill={app.eyes.hoverStill}
+						onsaccade={(from, to) => app.eyes.saccaded(from, to)}
+						pressure={app.eyes.pressure}
+						face={false}
+						lashes="none"
+						brows={faceState.headBrows ? "thick" : "none"}
+						browColour="#3A2618"
+						mouth="none"
+						nose="none"
+						mustache="none"
+						skin={null}
+					/>
+				{/snippet}
+			</HumanHead>
+			{#if app.updateReady && !open}
+				<span class="badges">
+					<span class="dot update" title="Odysseus {app.updateReady} installs when you quit or restart"></span>
+				</span>
+			{/if}
+		</button>
+	</div>
+{/if}
 
 <style>
 	.head {
@@ -398,6 +516,50 @@
 		width: var(--pill-w);
 		height: var(--pill-h);
 		pointer-events: none;
+	}
+	/* The head draws its own face: the pill behind it is see-through until the bar opens. */
+	.head.human:not(.open) {
+		background: none;
+		box-shadow: none;
+	}
+	.human-anchor {
+		position: absolute;
+		top: var(--strip, 0);
+		left: 0;
+		z-index: 2;
+		pointer-events: none;
+	}
+	.human-anchor.right {
+		left: auto;
+		right: 0;
+	}
+	.human-anchor.above {
+		top: auto;
+		bottom: var(--strip, 0);
+	}
+	.human-head {
+		position: absolute;
+		padding: 0;
+		border: 0;
+		border-radius: 40%;
+		background: none;
+		cursor: pointer;
+		user-select: none;
+		touch-action: none;
+		pointer-events: auto;
+		transition: scale 260ms cubic-bezier(0.3, 1.6, 0.5, 1);
+	}
+	.human-head:active {
+		scale: 0.95;
+		transition-duration: 80ms;
+	}
+	.human-head.travelling {
+		scale: 1.06 0.95;
+		transition-duration: 160ms;
+	}
+	.human-head .badges {
+		top: 8%;
+		right: 12%;
 	}
 	.eyes:focus-visible {
 		outline-offset: -3px;

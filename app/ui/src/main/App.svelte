@@ -14,7 +14,8 @@
 	import Hair from "../lib/eyes/Hair.svelte";
 	import Headwear from "../lib/eyes/Headwear.svelte";
 	import { beardBelow, lookReach } from "../lib/eyes/addons.ts";
-	import { partColours } from "../lib/appearance.ts";
+	import { headHeightFor, headRoom } from "../lib/eyes/headArt.ts";
+	import { HEAD_SIZE_AUTO, partColours } from "../lib/appearance.ts";
 	import { faceState } from "../lib/appearance.svelte.ts";
 	import Meta from "./Meta.svelte";
 	import HotkeyHints from "./HotkeyHints.svelte";
@@ -34,8 +35,13 @@
 	// sides and bottom: while it is on, the window keeps room for it, drawn or not, so showing
 	// and hiding it never moves the window.
 	// Headwear (a helmet or laurel) sits over the hair and needs the same kind of room.
-	const wearsHair = $derived(faceState.hair !== "none" || faceState.headwear !== "none");
-	const hairRoom: HairRoom = $derived(wearsHair ? lookReach(faceState.hair, faceState.headwear, d.pillW) : NO_HAIR);
+	// The human head (Avatar: Head) has the same kind of room: the whole head, hair, beard and
+	// headwear, rising away from the bubble. The pill's own hair and beard are not drawn then.
+	const headPx = $derived(faceState.avatar === "head" ? headHeightFor(faceState.headSize, app.settings?.eyes.size, HEAD_SIZE_AUTO) : null);
+	const wearsHair = $derived(headPx === null && (faceState.hair !== "none" || faceState.headwear !== "none"));
+	const hairRoom: HairRoom = $derived(
+		headPx !== null ? headRoom(headPx, d.pillW, d.pillH, app.layout.above) : wearsHair ? lookReach(faceState.hair, faceState.headwear, d.pillW) : NO_HAIR,
+	);
 	const strip = $derived(stripFor(app.layout, hairRoom, d.pillH));
 	const side = $derived(sideFor(hairRoom));
 	const stage = $derived(stageSize(d, strip, side));
@@ -53,7 +59,8 @@
 	// beside the attachments.
 	const attached = $derived(app.selectionChip !== null || app.imageChip !== null);
 	const floatMeta = $derived(barOpen && !app.showsStatus && app.crowded);
-	const inStrip = $derived(floatMeta && (app.layout.room ?? true));
+	// The head stands in the strip, so the meter floats beside the attachments instead.
+	const inStrip = $derived(floatMeta && (app.layout.room ?? true) && headPx === null);
 	const metaInRow = $derived(floatMeta && !inStrip);
 	const showChips = $derived(barOpen && !app.showsStatus && (attached || metaInRow));
 	let stripW = $state(0);
@@ -65,9 +72,9 @@
 	// falls onto it; not where the strip's pills or a bubble above the pill would be.
 	const showHair = $derived(wearsHair && !inStrip && !(above && showBubble));
 	// How far the hair falls over the open bar past the eyes' box: the message box keeps clear of it.
-	const hairIn = $derived(showHair && barOpen ? (app.layout.alignRight ? hairRoom.left : hairRoom.right) : 0);
+	const hairIn = $derived((showHair || headPx !== null) && barOpen ? (app.layout.alignRight ? hairRoom.left : hairRoom.right) : 0);
 	// The mustache and beard sit on the pill's end while the head is pill-high.
-	const showFace = $derived((faceState.mustache !== "none" || faceState.beard !== "none") && headH <= d.pillH);
+	const showFace = $derived(headPx === null && (faceState.mustache !== "none" || faceState.beard !== "none") && headH <= d.pillH);
 	const colours = $derived(partColours(faceState));
 	// Scrolled back through the conversation over the reply bubble: the bar and bubble widen to
 	// read it, and narrow again back at the end.
@@ -136,7 +143,7 @@
 			// The hints are as wide as the bar at most.
 			bubbleW: showBubble ? barW : d.barW,
 			stripW: inStrip ? Math.ceil(stripW) : 0,
-			hair: showHair ? hairRoom : NO_HAIR,
+			hair: showHair || headPx !== null ? hairRoom : NO_HAIR,
 			hairRoom,
 			beardH: showFace && faceState.beard !== "none" ? beardBelow(d.pillW) : 0,
 			key: `${app.settings?.eyes.size}:${app.layout.alignRight}:${app.layout.above}:${strip}:${side}`,
@@ -215,7 +222,7 @@
 		style:--bar-w="{d.barW}px"
 		style:--hair-in="{hairIn}px"
 	>
-		<Head {app} open={barOpen} height={headH} width={regrow ? d.pillW : barW} {regrow} />
+		<Head {app} open={barOpen} height={headH} width={regrow ? d.pillW : barW} {regrow} {headPx} {finished} />
 		{#if showHair}
 			<div class="hair-anchor" style:width="{d.pillW}px" style:height="{d.pillH}px">
 				<Hair kind={faceState.hair} pillW={d.pillW} colour={colours.hair} open={barOpen} />

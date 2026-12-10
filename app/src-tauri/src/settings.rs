@@ -83,10 +83,14 @@ pub const DEFAULT_THEME: &str = "aegean";
 /// The theme every look had before the Greek look.
 const OLD_DEFAULT_THEME: &str = "midnight";
 /// The default look the settings are on: 1 is the Greek look (the helmet, a short dark curly
-/// beard, the Aegean theme). Files without it are older.
-pub const LOOK_VERSION: u32 = 1;
-/// Worn over the hair; anything else reads as "none".
-pub const HEADWEARS: [&str; 3] = ["none", "helmet", "laurel"];
+/// beard, the Aegean theme) on the pill; 2 puts it on the cute human head. Files without it are older.
+pub const LOOK_VERSION: u32 = 2;
+/// Worn over the hair; anything else reads as "none". The pilos (a felt cap) is the head's only.
+pub const HEADWEARS: [&str; 4] = ["none", "helmet", "laurel", "pilos"];
+/// The avatar: the cute human head, or the classic pill; anything else reads as the head.
+pub const AVATARS: [&str; 2] = ["head", "pill"];
+/// The head's height in px; anything outside reads as `None` (follow the bar's size).
+pub const HEAD_SIZE: std::ops::RangeInclusive<u16> = 64..=240;
 /// The Greek look's parts.
 pub const GREEK_HEADWEAR: &str = "helmet";
 pub const GREEK_BEARD: &str = "curly";
@@ -156,6 +160,22 @@ pub struct Eyes {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Appearance {
+    /// One of `AVATARS`.
+    pub avatar: String,
+    /// The head's height in px (`HEAD_SIZE`), or `None` to follow the bar's size.
+    #[serde(deserialize_with = "lenient_head_size")]
+    pub head_size: Option<u16>,
+    /// The head's own parts, each on unless switched off.
+    #[serde(deserialize_with = "lenient_bool_on")]
+    pub head_hair: bool,
+    #[serde(deserialize_with = "lenient_bool_on")]
+    pub head_beard: bool,
+    #[serde(deserialize_with = "lenient_bool_on")]
+    pub head_mustache: bool,
+    #[serde(deserialize_with = "lenient_bool_on")]
+    pub head_brows: bool,
+    #[serde(deserialize_with = "lenient_bool_on")]
+    pub head_blush: bool,
     /// One of `HEADWEARS`.
     pub headwear: String,
     /// One of `HAIRS`.
@@ -192,9 +212,10 @@ pub struct Appearance {
 }
 
 impl Default for Appearance {
-    /// The Greek look: the helmet and a short dark curly beard, every other part off.
+    /// The Greek look on the head: the helmet and a short dark curly beard, every other part off.
     fn default() -> Self {
         Self {
+            avatar: AVATARS[0].into(),
             beard: GREEK_BEARD.into(),
             beard_colour: Some(GREEK_BEARD_COLOUR.into()),
             headwear: GREEK_HEADWEAR.into(),
@@ -207,6 +228,13 @@ impl Appearance {
     /// Every part off but the mouth: the look before the Greek look.
     fn plain() -> Self {
         Self {
+            avatar: "pill".into(),
+            head_size: None,
+            head_hair: true,
+            head_beard: true,
+            head_mustache: true,
+            head_brows: true,
+            head_blush: true,
             headwear: HEADWEARS[0].into(),
             hair: HAIRS[0].into(),
             hair_colour: DEFAULT_HAIR_COLOUR.into(),
@@ -228,10 +256,18 @@ impl Appearance {
         }
     }
 
-    /// The same parts and colours as `other`, the headwear left out (older files have none).
+    /// The same parts and colours as `other`, the headwear and the head's settings left out
+    /// (older files have none).
     fn same_parts(&self, other: &Self) -> bool {
         let mut a = self.clone();
         a.headwear = other.headwear.clone();
+        a.avatar = other.avatar.clone();
+        a.head_size = other.head_size;
+        a.head_hair = other.head_hair;
+        a.head_beard = other.head_beard;
+        a.head_mustache = other.head_mustache;
+        a.head_brows = other.head_brows;
+        a.head_blush = other.head_blush;
         a.extra = other.extra.clone();
         a == *other
     }
@@ -250,6 +286,8 @@ impl Appearance {
                 .filter(|c| is_hex_colour(c))
                 .map(|c| c.to_uppercase());
         }
+        style(&mut self.avatar, &AVATARS);
+        self.head_size = self.head_size.filter(|h| HEAD_SIZE.contains(h));
         style(&mut self.headwear, &HEADWEARS);
         style(&mut self.hair, &HAIRS);
         style(&mut self.mustache, &MUSTACHES);
@@ -558,6 +596,14 @@ pub fn save(data_dir: &Path, settings: &Settings) -> std::io::Result<()> {
     fs::rename(&tmp, path(data_dir))
 }
 
+/// The head's height as written by hand: a whole number in `HEAD_SIZE`, anything else `None`.
+fn lenient_head_size<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u16>, D::Error> {
+    Ok(Value::deserialize(d)?
+        .as_u64()
+        .and_then(|n| u16::try_from(n).ok())
+        .filter(|n| HEAD_SIZE.contains(n)))
+}
+
 /// True when a change affects hotkey registration.
 pub fn hotkeys_changed(old: &Settings, new: &Settings) -> bool {
     old.hotkeys != new.hotkeys || old.leader_key != new.leader_key
@@ -565,10 +611,20 @@ pub fn hotkeys_changed(old: &Settings, new: &Settings) -> bool {
 
 impl Settings {
     /// Once, for a file from before the Greek look: a look the user never changed (the old
-    /// theme and every part as it started) takes the Greek look; any other look is kept as it
-    /// is, with no headwear. Then the file is marked as through it, so this never runs again.
+    /// theme and every part as it started) takes the Greek look on the head; any other look is
+    /// kept as it is, on the pill, with no headwear. A file from the pill's Greek look (version 1)
+    /// moves to the head only if that look was never changed. Then the file is marked as through
+    /// it, so this never runs again.
     fn adopt_greek_look(&mut self) {
         if self.look_version >= LOOK_VERSION {
+            return;
+        }
+        if self.look_version == 1 {
+            let untouched = self.eyes.theme == DEFAULT_THEME
+                && self.appearance.same_parts(&Appearance::default())
+                && self.appearance.headwear == GREEK_HEADWEAR;
+            self.appearance.avatar = if untouched { AVATARS[0] } else { "pill" }.into();
+            self.look_version = LOOK_VERSION;
             return;
         }
         // A file with no eyes or appearance section reads them as today's defaults: untouched too.
@@ -585,6 +641,7 @@ impl Settings {
             };
         } else {
             self.appearance.headwear = HEADWEARS[0].into();
+            self.appearance.avatar = "pill".into();
         }
         self.look_version = LOOK_VERSION;
     }
@@ -772,6 +829,8 @@ mod tests {
         assert_eq!(
             value["appearance"],
             json!({
+                "avatar": "head", "headSize": null,
+                "headHair": true, "headBeard": true, "headMustache": true, "headBrows": true, "headBlush": true,
                 "headwear": "helmet",
                 "hair": "none", "hairColour": "#5B3B2C",
                 "mustache": "none", "mustacheColour": null,
@@ -895,6 +954,76 @@ mod tests {
         assert_eq!(back["appearance"]["crestSway"], json!(false));
     }
 
+    /// A file saved on the pill's Greek look (version 1).
+    fn v1_file(theme: &str, appearance: Value) -> Settings {
+        let mut s: Settings = serde_json::from_value(json!({
+            "version": 1, "lookVersion": 1,
+            "eyes": { "theme": theme, "size": "medium" },
+            "appearance": appearance
+        }))
+        .unwrap();
+        s.normalize();
+        s
+    }
+
+    #[test]
+    fn the_pills_greek_look_moves_to_the_head_only_if_never_changed() {
+        let greek = json!({ "headwear": "helmet", "beard": "curly", "beardColour": "#4A3324", "sparkle": 1 });
+        let s = v1_file("aegean", greek.clone());
+        assert_eq!(s.appearance.avatar, "head");
+        assert_eq!(s.appearance.headwear, "helmet");
+        assert_eq!(s.appearance.extra.get("sparkle"), Some(&json!(1)));
+        assert_eq!(s.look_version, LOOK_VERSION);
+        // Any change keeps the pill: another theme, headwear, part or colour.
+        let mut laurel = greek.clone();
+        laurel["headwear"] = json!("laurel");
+        let mut tuft = greek.clone();
+        tuft["hair"] = json!("tuft");
+        let mut ginger = greek.clone();
+        ginger["beardColour"] = json!("#C0622D");
+        for (theme, a) in [
+            ("ocean", greek.clone()),
+            ("aegean", laurel),
+            ("aegean", tuft),
+            ("aegean", ginger),
+        ] {
+            let s = v1_file(theme, a.clone());
+            assert_eq!(s.appearance.avatar, "pill", "{theme} {a}");
+            assert_eq!(s.look_version, LOOK_VERSION);
+        }
+        // Through it once: choosing the pill afterwards is kept.
+        let mut back = v1_file("aegean", greek);
+        back.appearance.avatar = "pill".into();
+        let mut again: Settings =
+            serde_json::from_str(&serde_json::to_string(&back).unwrap()).unwrap();
+        again.normalize();
+        assert_eq!(again.appearance.avatar, "pill");
+    }
+
+    #[test]
+    fn the_head_size_and_avatar_read_leniently() {
+        for (avatar, size, want_avatar, want_size) in [
+            (json!("pill"), json!(120), "pill", Some(120)),
+            (json!("robot"), json!(63), "head", None),
+            (json!("Pill"), json!(241), "head", None),
+            (json!("head"), json!("big"), "head", None),
+            (json!("head"), json!(240), "head", Some(240)),
+        ] {
+            let mut s: Settings = serde_json::from_value(json!({
+                "lookVersion": LOOK_VERSION,
+                "appearance": { "avatar": avatar, "headSize": size, "headBeard": "no", "headBrows": 0 }
+            }))
+            .unwrap();
+            s.normalize();
+            assert_eq!(s.appearance.avatar, want_avatar);
+            assert_eq!(s.appearance.head_size, want_size);
+        }
+        let s: Settings =
+            serde_json::from_value(json!({ "appearance": { "headBeard": "no", "headBrows": 0 } }))
+                .unwrap();
+        assert!(!s.appearance.head_beard && s.appearance.head_brows && s.appearance.head_hair);
+    }
+
     #[test]
     fn a_saved_look_is_kept_with_no_headwear() {
         for (theme, hair, beard) in [
@@ -908,6 +1037,7 @@ mod tests {
             assert_eq!(s.appearance.beard, beard);
             assert_eq!(s.appearance.beard_colour, None);
             assert_eq!(s.appearance.headwear, "none", "{theme} {hair} {beard}");
+            assert_eq!(s.appearance.avatar, "pill", "{theme} {hair} {beard}");
             assert_eq!(s.look_version, LOOK_VERSION);
         }
         // A new install starts on the Greek look and is marked as through it.
