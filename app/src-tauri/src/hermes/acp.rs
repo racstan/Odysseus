@@ -542,6 +542,11 @@ impl Link {
         self.lock().thread_model.clone()
     }
 
+    /// The thinking levels Hermes offers for the current thread (empty until it said).
+    pub fn thinking_levels(&self) -> Vec<String> {
+        self.lock().thinking_levels.clone()
+    }
+
     fn on_config_options(&self, options: &Value) {
         let gateway_knows = {
             let mut st = self.lock();
@@ -746,21 +751,10 @@ impl Link {
             )
             .await
             .map_err(|e| e.message())?;
-        match result.get("configOptions") {
-            Some(options) if translate::thinking_from_options(options).is_some() => {
-                self.on_config_options(options);
-            }
-            _ => {
-                let levels = {
-                    let mut st = self.lock();
-                    st.thinking_level = Some(level.to_string());
-                    st.thinking_levels.clone()
-                };
-                self.emit(&Event::ThinkingChanged {
-                    level: level.to_string(),
-                    levels,
-                });
-            }
+        // Only a level Hermes confirmed is shown; without options in the answer, the next
+        // config update says it.
+        if let Some(options) = result.get("configOptions") {
+            self.on_config_options(options);
         }
         Ok(Value::Null)
     }

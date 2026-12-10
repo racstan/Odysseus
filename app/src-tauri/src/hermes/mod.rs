@@ -151,12 +151,15 @@ pub fn emit(app: &AppHandle, event: &Event) {
 }
 
 /// Whether `event` starts or ends the time Hermes uses the computer: it starts with a
-/// `computer_use` tool call and ends with the reply (done, stopped or failed) or when Hermes
-/// stops running.
+/// `computer_use` tool call and ends with the reply or action (done, stopped or failed) or when
+/// Hermes stops running. An error that is no turn's own (a Settings change that failed) ends
+/// nothing.
 fn capture_change(event: &Event) -> Option<bool> {
     match event {
         Event::ToolStart { name, .. } if name == "computer_use" => Some(true),
-        Event::ReplyEnd { .. } | Event::Error { .. } => Some(false),
+        Event::ReplyEnd { .. } | Event::ActionEnd { .. } | Event::Error { id: Some(_), .. } => {
+            Some(false)
+        }
         Event::Status(state) if !matches!(state, HermesState::Ready { .. }) => Some(false),
         _ => None,
     }
@@ -548,10 +551,14 @@ async fn admin_command(app: &AppHandle, command: &Command) -> Result<Value, Stri
     };
     // Settings shows which model the current thread uses, which only the link knows.
     let result = match (command, result) {
-        (Command::HermesSettings | Command::ModelsRefresh, Ok(settings)) => Ok(with_thread_model(
-            settings,
-            hermes.link().and_then(|l| l.thread_model()),
-        )),
+        (Command::HermesSettings | Command::ModelsRefresh, Ok(settings)) => {
+            let link = hermes.link();
+            Ok(with_thread_state(
+                settings,
+                link.as_ref().and_then(|l| l.thread_model()),
+                link.map(|l| l.thinking_levels()).unwrap_or_default(),
+            ))
+        }
         (_, result) => result,
     };
     if command.changes_settings() {
@@ -573,9 +580,18 @@ async fn admin_command(app: &AppHandle, command: &Command) -> Result<Value, Stri
 }
 
 /// The Settings answer with `threadModel` set when the thread's model is known.
-fn with_thread_model(mut settings: Value, model: Option<String>) -> Value {
-    if let (Some(object), Some(model)) = (settings.as_object_mut(), model) {
+fn with_thread_state(mut settings: Value, model: Option<String>, levels: Vec<String>) -> Value {
+    let Some(object) = settings.as_object_mut() else {
+        return settings;
+    };
+    if let Some(model) = model {
         object.insert("threadModel".into(), Value::String(model));
+    }
+    // Hermes's own list of levels (its thread offers them); "default" is the thread's, not one
+    // a default can be set to.
+    let levels: Vec<String> = levels.into_iter().filter(|l| l != "default").collect();
+    if !levels.is_empty() {
+        object.insert("thinkingLevels".into(), json!(levels));
     }
     settings
 }
@@ -584,6 +600,7 @@ fn with_thread_model(mut settings: Value, model: Option<String>) -> Value {
 fn homes(app: &AppHandle) -> (std::path::PathBuf, Option<std::path::PathBuf>) {
     let mine = home_dir(&app.state::<Store>());
     let user = home::user_home_dir(
+        std::env::var_os("HERMES_HOME").as_deref(),
         app.path().local_data_dir().ok().as_deref(),
         app.path().home_dir().ok().as_deref(),
     );
@@ -717,6 +734,21 @@ mod tests {
             aborted: true,
         };
         assert_eq!(capture_change(&end), Some(false));
+        let error = |id: Option<&str>| Event::Error {
+            id: id.map(str::to_string),
+            error_kind: ErrorKind::Hermes,
+            message: "x".into(),
+        };
+        assert_eq!(capture_change(&error(Some("p"))), Some(false));
+        // A Settings failure is not the turn's: Hermes may still be using the computer.
+        assert_eq!(capture_change(&error(None)), None);
+        let action = Event::ActionEnd {
+            id: "a".into(),
+            text: String::new(),
+            output: protocol::ActionOutput::Show,
+            aborted: false,
+        };
+        assert_eq!(capture_change(&action), Some(false));
         let ready = Event::Status(HermesState::Ready {
             version: "1".into(),
         });

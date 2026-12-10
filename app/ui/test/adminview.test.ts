@@ -1,6 +1,6 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import type { AddonHit, ProviderInfo, TaskInfo } from "../src/lib/protocol.ts";
-import { APPROVAL_CHOICES, driverNeedsInstall, driverText, errorText, hitLabel, modelChoices, nextRunText, pageText, progressTail, providerOptions, taskLine, modelName, threadModelNote } from "../src/lib/adminview.ts";
+import { APPROVAL_CHOICES, driverNeedsInstall, driverText, errorText, hitLabel, modelChoices, nextRunText, pageText, progressTail, providerOptions, taskLine, modelName, threadModelNote, thinkingChoices, THINKING_CHOICES } from "../src/lib/adminview.ts";
 
 const provider = (slug: string, authenticated: boolean, models: string[] = []): ProviderInfo => ({ slug, name: slug.toUpperCase(), authenticated, current: false, models });
 
@@ -77,4 +77,14 @@ test("the thread's model shows without its provider, and Settings notes when it 
 	expect(threadModelNote("opencode-go:glm-5.4", "opencode-go", "glm-5.4")).toBeNull();
 	expect(threadModelNote(undefined, "opencode-go", "glm-5.4")).toBeNull();
 	expect(threadModelNote("nous:kimi-k3", "nous", "")).toBeNull();
+});
+
+describe("thinkingChoices", () => {
+	test("offers Hermes's own levels when it gave them", () => {
+		expect(thinkingChoices(["none", "low", "high"])).toEqual(["none", "low", "high"]);
+	});
+	test("falls back to the copy when Hermes said nothing", () => {
+		expect(thinkingChoices(undefined)).toEqual(THINKING_CHOICES);
+		expect(thinkingChoices([])).toEqual(THINKING_CHOICES);
+	});
 });

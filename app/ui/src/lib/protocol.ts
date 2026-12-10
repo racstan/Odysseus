@@ -159,6 +159,8 @@ export interface HermesSettings {
 	thinking: ThinkingLevel;
 	/** The model the current thread uses (`provider:model`), when Hermes names one. */
 	threadModel?: string;
+	/** The thinking levels Hermes offers (from the current thread), when it said. */
+	thinkingLevels?: string[];
 }
 
 /** A scheduled task (Hermes's cron job). */

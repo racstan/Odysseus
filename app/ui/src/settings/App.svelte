@@ -16,7 +16,7 @@
 	import { defaultSettings } from "../lib/defaults.ts";
 	import type { Settings } from "../lib/settings.ts";
 	import { admin } from "../lib/admin.ts";
-	import { ADDON_TABS, APPROVAL_CHOICES, THINKING_CHOICES, threadModelNote, approvalHint, driverNeedsInstall, driverText, errorText, hitLabel, modelChoices, pageText, progressTail, providerOptions, taskLine } from "../lib/adminview.ts";
+	import { ADDON_TABS, APPROVAL_CHOICES, thinkingChoices, threadModelNote, approvalHint, driverNeedsInstall, driverText, errorText, hitLabel, modelChoices, pageText, progressTail, providerOptions, taskLine } from "../lib/adminview.ts";
 	import { type AltGrReport, type HotkeysStatus, onHermes, onHermesChanged, onHotkeysStatus, onSettingsChanged, onUi, onUpdateStatus, shell, type UpdateStatus } from "../lib/shell.ts";
 
 	const OUTPUTS: { value: ActionSpec["output"]; label: string }[] = [
@@ -680,7 +680,7 @@
 								<span class="title">Thinking</span>
 								<span class="desc">How hard Hermes thinks before it answers: new threads start here, and the current one follows when it is idle.</span>
 							</div>
-							<Select label="Thinking" options={THINKING_CHOICES.map((level) => ({ value: level, label: level }))} value={hs.thinking} disabled={working > 0} onchange={(level) => change(() => admin.setThinkingDefault(level), loadModel)} />
+							<Select label="Thinking" options={thinkingChoices(hs.thinkingLevels).map((level) => ({ value: level, label: level }))} value={hs.thinking} disabled={working > 0} onchange={(level) => change(() => admin.setThinkingDefault(level), loadModel)} />
 						</div>
 						<div class="row">
 							<div class="label">
