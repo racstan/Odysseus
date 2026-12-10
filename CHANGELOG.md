@@ -19,6 +19,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - The face never showed the model's mood: the mood instruction was kept under Hermes's `acp` platform, but chats run on its `local` platform, so the model never saw it. It now goes under `local` (new chats get it). When you're cross with Odysseus ("I'm angry at you"), the face looks sorry instead of smiling.
+- A mood tag the model writes without `mood:` (like `[sympathetic]`) no longer shows at the start of the reply; the face takes the mood from it.
 - After you approve a file edit, the reply no longer shows an extra row named "tool". Odysseus now skips the status updates of every kind of Hermes prompt.
 - History keeps the open conversation up to date: it no longer offers "Restore as current" for the chat that already is current, and the preview shows new messages once a reply ends.
 
