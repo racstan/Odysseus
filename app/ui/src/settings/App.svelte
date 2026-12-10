@@ -10,6 +10,7 @@
 	import Switch from "../lib/Switch.svelte";
 	import { duplicates, effectiveBinding, storedBinding } from "../lib/hotkey.ts";
 	import "../lib/theme.css";
+	import GreekKey from "../lib/GreekKey.svelte";
 	import { applyFaceTheme, followSystemScheme } from "../lib/appearance.svelte.ts";
 	import { appearanceOf } from "../lib/appearance.ts";
 	import AppearancePicker from "../lib/eyes/AppearancePicker.svelte";
@@ -500,6 +501,7 @@
 				{/if}
 				<h2>{current.name}</h2>
 				<p>{current.desc}</p>
+				{#if settings?.appearance.greekKey !== false}<GreekKey />{/if}
 			</header>
 			{#if saveError}
 				<p class="message bad" role="alert">{saveError}</p>
