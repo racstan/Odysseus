@@ -12,6 +12,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Settings > Model: when the current chat runs a different model from the one new chats use, a "Use <model> in this chat" button moves it over.
+
+- A chat opened before any model was set no longer runs the provider's first model (kimi-k3 on OpenCode Go) instead of the one Settings shows: Odysseus switches it to Hermes's default model when it opens.
+
 - The bar shows the model Hermes really runs for a chat with no model of its own. It used to name the first model in Hermes's catalog. When Hermes doesn't know the model yet, the bar shows none.
 - "Hermes learned" notices that arrive just after a chat switch are no longer lost, and the label is taken off in every language.
 - A reply goes on when Hermes's connection restarts while it answers. It used to say "Hermes stopped while answering".

@@ -359,6 +359,8 @@
 	}
 
 	const applyModel = () => change(() => admin.setModel(draftProvider, draftModel.trim()), loadModel);
+	/** The current chat keeps the model it started with; this moves it to the one new chats use. */
+	const useInThisChat = () => hs && change(() => admin.setModel(hs!.model.provider, hs!.model.model), loadModel);
 	async function signIn() {
 		if (await run(() => admin.signIn(draftProvider))) signInSent = true;
 	}
@@ -669,6 +671,9 @@
 								{#if threadNote}<span class="desc">{threadNote}</span>{/if}
 							</div>
 							<div class="inline end">
+								{#if threadNote && !modelDirty && hs}
+									<button type="button" class="btn" disabled={working > 0} onclick={useInThisChat}>Use {hs.model.model} in this chat</button>
+								{/if}
 								{#if modelDirty}
 									<button type="button" class="btn" disabled={working > 0 || !draftProviderInfo?.authenticated || !draftModel.trim()} onclick={applyModel}>Use this model</button>
 								{/if}

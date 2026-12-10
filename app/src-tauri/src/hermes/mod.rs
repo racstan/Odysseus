@@ -236,6 +236,9 @@ fn on_watch(app: &AppHandle, watch: admin::Watch) {
         admin::Watch::Model { thread, model } => {
             if let Some(link) = hermes.link() {
                 link.on_gateway_model(&thread, &model);
+                if model.is_empty() {
+                    tauri::async_runtime::spawn(adopt_default_model(app.clone(), link, thread));
+                }
             }
         }
         admin::Watch::Running { thread, running } => {
@@ -244,6 +247,24 @@ fn on_watch(app: &AppHandle, watch: admin::Watch) {
         admin::Watch::TurnDone { thread, text } => {
             on_gateway_turn(&hermes, &thread, false, text.as_deref())
         }
+    }
+}
+
+/// The gateway runs `thread` with no model of its own: a thread opened before any model was set.
+/// Hermes would fall back to the provider's first catalog model, not the one Settings shows, so
+/// the thread is switched to Hermes's default model (ACP's model switch, which Hermes keeps).
+async fn adopt_default_model(app: AppHandle, link: Arc<Link>, thread: String) {
+    let Ok(ctx) = admin_ctx(&app) else { return };
+    let hermes = app.state::<Hermes>();
+    let admin = manage::Admin {
+        gateway: &hermes.gateway,
+        ctx: &ctx,
+    };
+    let Some(choice) = admin.configured_model().await else {
+        return;
+    };
+    if link.is_current(&thread) {
+        link.set_model(&choice.provider, &choice.model).await;
     }
 }
 

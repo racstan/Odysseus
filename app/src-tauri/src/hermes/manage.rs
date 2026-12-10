@@ -9,7 +9,7 @@ use std::path::Path;
 use serde_json::{json, Value};
 
 use super::admin::{self, cli, cli_status, cli_stream, Ctx, Gateway, LONG, QUICK};
-use super::protocol::{AddonKind, Command, ComputerUseDriver, ComputerUseInfo, HermesSettings};
+use super::protocol::{AddonKind, Command, ComputerUseDriver, ComputerUseInfo, HermesSettings, ModelChoice};
 use super::rows;
 
 /// What an admin command needs: Hermes's two doors.
@@ -64,6 +64,14 @@ impl Admin<'_> {
     /// `hermes config get <key> --json`; none when it is not set.
     async fn config_json(&self, key: &str) -> Option<String> {
         cli(self.ctx, &["config", "get", key, "--json"]).await.ok()
+    }
+
+    /// Hermes's default model (`model.provider`, `model.default`), the one Settings shows when
+    /// the gateway names none. None unless both are set.
+    pub async fn configured_model(&self) -> Option<ModelChoice> {
+        let config = rows::parse_json(&self.config_json("model").await?)?;
+        let choice = rows::model_choice(&Value::Null, Some(&config));
+        (!choice.provider.is_empty() && !choice.model.is_empty()).then_some(choice)
     }
 
     async fn config_list(&self, key: &str) -> Vec<String> {

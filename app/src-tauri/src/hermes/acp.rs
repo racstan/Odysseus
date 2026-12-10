@@ -542,6 +542,11 @@ impl Link {
         self.lock().thread_model.clone()
     }
 
+    /// Whether `thread` is the current thread.
+    pub fn is_current(&self, thread: &str) -> bool {
+        self.lock().view.session_id() == thread
+    }
+
     /// The thinking levels Hermes offers for the current thread (empty until it said).
     pub fn thinking_levels(&self) -> Vec<String> {
         self.lock().thinking_levels.clone()
