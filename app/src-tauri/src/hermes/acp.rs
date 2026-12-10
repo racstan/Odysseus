@@ -1185,6 +1185,7 @@ impl Link {
 fn failure(error: &RpcError, streamed: &str) -> (ErrorKind, String) {
     match error {
         RpcError::Closed => (ErrorKind::Hermes, STOPPED.into()),
+        RpcError::Timeout => (ErrorKind::Hermes, "Hermes took too long to answer.".into()),
         RpcError::Remote { .. } => {
             let detail = error.message();
             let kind = translate::classify_error(streamed, &detail);

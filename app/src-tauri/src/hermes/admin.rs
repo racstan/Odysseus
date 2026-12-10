@@ -356,12 +356,29 @@ fn answer(frame: &Value) -> Result<Value, Failure> {
     Ok(frame.get("result").cloned().unwrap_or(Value::Null))
 }
 
+/// How often, and how far apart, a refused gateway restart is tried.
+const RESTART_TRIES: u32 = 3;
+const RESTART_WAIT: Duration = Duration::from_secs(10);
+
 /// `hermes gateway restart --detach`: Hermes starts its gateway again (or starts one if none ran)
-/// so that plugins and settings are read afresh. No `-y`: Hermes refuses while work is running.
-/// A refusal is not an error here.
-pub async fn restart_gateway(gateway: &Gateway, ctx: &Ctx) {
-    gateway.reset().await;
-    let _ = cli(ctx, &["gateway", "restart", "--detach"]).await;
+/// so that plugins and settings are read afresh. No `-y`: Hermes refuses while work is running,
+/// so a refusal is tried again a few times; `Err` with Hermes's last words when it never agreed.
+pub async fn restart_gateway(gateway: &Gateway, ctx: &Ctx) -> Result<(), String> {
+    let mut last = String::new();
+    for attempt in 0..RESTART_TRIES {
+        if attempt > 0 {
+            tokio::time::sleep(RESTART_WAIT).await;
+        }
+        gateway.reset().await;
+        match cli_status(ctx, &["gateway", "restart", "--detach"]).await {
+            Ok((true, _)) => return Ok(()),
+            Ok((false, said)) => {
+                last = failure_text("Hermes refused to restart its gateway", &said)
+            }
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
 }
 
 /// What the thread watcher tells the shell.

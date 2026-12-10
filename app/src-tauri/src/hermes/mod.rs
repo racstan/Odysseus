@@ -38,6 +38,9 @@ use rpc::Rpc;
 /// The webview event that carries `protocol::Event`s.
 pub const HERMES_EVENT: &str = "hermes";
 const NOT_CONNECTED: &str = "Hermes is not connected yet";
+/// What the user is told when Hermes keeps refusing to restart its gateway after a change.
+const GATEWAY_REFUSED: &str =
+    "Hermes couldn't restart its gateway, so some changed settings apply after its next restart.";
 const FIRST_BACKOFF: Duration = Duration::from_secs(1);
 const MAX_BACKOFF: Duration = Duration::from_secs(60);
 /// A run this long counts as healthy: the next failure starts the backoff over.
@@ -396,7 +399,19 @@ async fn run_once(app: &AppHandle) -> Outcome {
     if let Ok(ctx) = admin_ctx(app) {
         migrate_legacy(app, &ctx).await;
         if hermes.reload_gateway.swap(false, Ordering::SeqCst) {
-            admin::restart_gateway(&hermes.gateway, &ctx).await;
+            if let Err(reason) = admin::restart_gateway(&hermes.gateway, &ctx).await {
+                // Tried again at the next start of hermes-acp.
+                hermes.reload_gateway.store(true, Ordering::SeqCst);
+                crate::eventlog::record("gateway_restart_refused", &json!(reason));
+                emit(
+                    app,
+                    &Event::Error {
+                        id: None,
+                        error_kind: ErrorKind::Hermes,
+                        message: GATEWAY_REFUSED.into(),
+                    },
+                );
+            }
         }
     }
     let cwd = app.path().home_dir().unwrap_or_else(|_| home.clone());

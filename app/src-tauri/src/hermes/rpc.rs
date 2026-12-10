@@ -27,6 +27,8 @@ pub enum RpcError {
     },
     /// The process ended before answering.
     Closed,
+    /// No answer within the call's time (`timeout_for`).
+    Timeout,
 }
 
 impl RpcError {
@@ -43,6 +45,7 @@ impl RpcError {
                 }
             }
             RpcError::Closed => "Hermes stopped".into(),
+            RpcError::Timeout => "Hermes took too long to answer".into(),
         }
     }
 }
@@ -75,6 +78,40 @@ pub struct Rpc {
     closed: watch::Sender<bool>,
     kill: Mutex<Option<oneshot::Sender<()>>>,
     stderr_tail: Mutex<VecDeque<String>>,
+}
+
+/// How long an ACP call may wait for its answer. No limit for `initialize` (a new Hermes home's
+/// first one builds Python and takes minutes) and `session/prompt` (a reply, or a steer, takes as
+/// long as it takes); opening a thread can mount a long one; the rest are quick.
+fn timeout_for(method: &str) -> Option<Duration> {
+    match method {
+        "initialize" | "session/prompt" => None,
+        "session/new" | "session/resume" | "session/load" => Some(Duration::from_secs(120)),
+        _ => Some(Duration::from_secs(30)),
+    }
+}
+
+/// Waits for call `id`'s answer on `rx`, at most `wait`. A call that times out gives up its
+/// pending slot, so a late answer is dropped.
+async fn await_answer(
+    pending: &Pending,
+    id: u64,
+    rx: oneshot::Receiver<Result<Value, RpcError>>,
+    wait: Option<Duration>,
+) -> Result<Value, RpcError> {
+    let Some(wait) = wait else {
+        return rx.await.unwrap_or(Err(RpcError::Closed));
+    };
+    match tokio::time::timeout(wait, rx).await {
+        Ok(answer) => answer.unwrap_or(Err(RpcError::Closed)),
+        Err(_) => {
+            pending
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&id);
+            Err(RpcError::Timeout)
+        }
+    }
 }
 
 fn is_secret_word(word: &str) -> bool {
@@ -296,8 +333,7 @@ impl Rpc {
         }
     }
 
-    /// Calls a method and waits for its answer. There is no timeout: a new Hermes home's first
-    /// `initialize` takes minutes.
+    /// Calls a method and waits for its answer, as long as `timeout_for` allows.
     pub async fn call(&self, method: &str, params: Value) -> Result<Value, RpcError> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
@@ -310,7 +346,7 @@ impl Rpc {
         } else {
             self.send(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }));
         }
-        rx.await.unwrap_or(Err(RpcError::Closed))
+        await_answer(&self.pending, id, rx, timeout_for(method)).await
     }
 
     pub fn notify(&self, method: &str, params: Value) {
@@ -384,5 +420,39 @@ mod tests {
         };
         assert_eq!(e.message(), "Internal error: admitted_turn_failed");
         assert_eq!(RpcError::Closed.message(), "Hermes stopped");
+    }
+
+    #[test]
+    fn only_initialize_and_prompts_wait_without_limit() {
+        assert_eq!(timeout_for("initialize"), None);
+        assert_eq!(timeout_for("session/prompt"), None);
+        assert_eq!(
+            timeout_for("session/resume"),
+            Some(Duration::from_secs(120))
+        );
+        assert_eq!(timeout_for("session/list"), Some(Duration::from_secs(30)));
+        assert_eq!(
+            timeout_for("session/set_config_option"),
+            Some(Duration::from_secs(30))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_timed_out_call_gives_up_its_slot() {
+        let pending: Pending = Mutex::new(HashMap::new());
+        let (tx, rx) = oneshot::channel();
+        pending.lock().unwrap().insert(7, tx);
+        let answer = await_answer(&pending, 7, rx, Some(Duration::from_millis(20))).await;
+        assert!(matches!(answer, Err(RpcError::Timeout)));
+        assert!(pending.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn an_answer_in_time_is_returned() {
+        let pending: Pending = Mutex::new(HashMap::new());
+        let (tx, rx) = oneshot::channel();
+        tx.send(Ok(json!(1))).unwrap();
+        let answer = await_answer(&pending, 7, rx, Some(Duration::from_secs(30))).await;
+        assert_eq!(answer.ok(), Some(json!(1)));
     }
 }
