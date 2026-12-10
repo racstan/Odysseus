@@ -16,7 +16,8 @@
 	import Dots from "../lib/eyes/Dots.svelte";
 	import Skin from "../lib/eyes/Skin.svelte";
 	import HumanHead from "../lib/eyes/HumanHead.svelte";
-	import { headGeometry } from "../lib/eyes/headArt.ts";
+	import FullBody from "../lib/eyes/FullBody.svelte";
+	import { type Figure, poseFor } from "../lib/eyes/bodyArt.ts";
 	import { faceState } from "../lib/appearance.svelte.ts";
 	import { lookFor } from "../lib/eyes/look.ts";
 	import { GAZE_REST_MS, gazeToward, TickleDetector } from "../lib/eyes/gaze.ts";
@@ -34,7 +35,7 @@
 		height,
 		width,
 		regrow = false,
-		headPx = null,
+		figure = null,
 		finished = 0,
 	}: {
 		app: MainState;
@@ -42,12 +43,35 @@
 		height: number;
 		width: number;
 		regrow?: boolean;
-		/** The human head's height in px (Avatar: Head), or `null` for the classic pill's eyes. */
-		headPx?: number | null;
+		/** The figure over the pill's corner (Avatar style: Head, Eyes only or Full body), or
+		 * `null` for the classic pill's eyes. */
+		figure?: Figure | null;
 		/** Counts up when a task finishes well: the headwear glints. */
 		finished?: number;
 	} = $props();
-	const geo = $derived(headPx === null ? null : headGeometry(headPx));
+	const geo = $derived(figure);
+
+	// The full body waves hello when Odysseus appears and each time he is summoned.
+	const GREET_MS = 1800;
+	let greeting = $state(true);
+	let wasOpen = untrack(() => open);
+	$effect(() => {
+		const t = setTimeout(() => (greeting = false), GREET_MS);
+		return () => clearTimeout(t);
+	});
+	$effect(() => {
+		const now = open;
+		const opened = now && !wasOpen;
+		wasOpen = now;
+		if (!opened) return;
+		greeting = true;
+		const t = setTimeout(() => (greeting = false), GREET_MS);
+		return () => {
+			clearTimeout(t);
+			greeting = false;
+		};
+	});
+	const pose = $derived(poseFor(app.eyes.state, greeting && app.eyes.animate));
 
 	let eyes: Eyes | undefined = $state();
 	let dots: Dots | undefined = $state();
@@ -355,7 +379,39 @@
 	{/if}
 </div>
 
-<!-- The human head sits over the pill's corner, outside the bar's clip, as big as it needs. -->
+<!-- The human eyes and brows, for the head, the full body's head, or on their own. -->
+{#snippet humanEyes()}
+	<Eyes
+		bind:this={eyes}
+		human
+		expression={app.eyes.state}
+		tint={app.tint}
+		lid={app.lid}
+		eyeSize={geo?.eyeSize ?? 0}
+		spacing={geo?.spacing ?? 0}
+		animate={app.eyes.animate}
+		working={app.eyes.working}
+		reduceMotion={app.eyes.reduceMotion}
+		{follow}
+		gaze={app.eyes.gaze}
+		motion={app.eyes.motion}
+		microScale={app.eyes.microScale}
+		hoverStill={app.eyes.hoverStill}
+		onsaccade={(from, to) => app.eyes.saccaded(from, to)}
+		pressure={app.eyes.pressure}
+		face={false}
+		lashes="none"
+		brows={faceState.headBrows ? "thick" : "none"}
+		browColour="#3A2618"
+		mouth="none"
+		nose="none"
+		mustache="none"
+		skin={null}
+	/>
+{/snippet}
+
+<!-- The figure (the human head, the eyes alone, or the full body) sits over the pill's corner,
+     outside the bar's clip, as big as it needs. -->
 {#if geo}
 	<div
 		class="human-anchor"
@@ -391,51 +447,46 @@
 				if (event.detail === 0) void (open ? app.hide() : app.summon());
 			}}
 		>
-			<HumanHead
-				{geo}
-				headwear={faceState.headwear}
-				hair={faceState.headHair}
-				beard={faceState.headBeard}
-				mustache={faceState.headMustache}
-				blush={faceState.headBlush}
-				skin={faceState.skin}
-				mouth={faceState.mouth}
-				expression={app.eyes.state}
-				animate={app.eyes.animate}
-				reduceMotion={app.eyes.reduceMotion}
-				working={app.busy && faceState.crestSway}
-				shimmer={faceState.finishGlint ? finished : 0}
-			>
-				{#snippet eyeLayer()}
-					<Eyes
-						bind:this={eyes}
-						human
-						expression={app.eyes.state}
-						tint={app.tint}
-						lid={app.lid}
-						eyeSize={geo.eyeSize}
-						spacing={geo.spacing}
-						animate={app.eyes.animate}
-						working={app.eyes.working}
-						reduceMotion={app.eyes.reduceMotion}
-						{follow}
-						gaze={app.eyes.gaze}
-						motion={app.eyes.motion}
-						microScale={app.eyes.microScale}
-						hoverStill={app.eyes.hoverStill}
-						onsaccade={(from, to) => app.eyes.saccaded(from, to)}
-						pressure={app.eyes.pressure}
-						face={false}
-						lashes="none"
-						brows={faceState.headBrows ? "thick" : "none"}
-						browColour="#3A2618"
-						mouth="none"
-						nose="none"
-						mustache="none"
-						skin={null}
-					/>
-				{/snippet}
-			</HumanHead>
+			{#if geo.kind === "body" && geo.body}
+				<FullBody
+					geo={geo.body}
+					build={faceState.bodyBuild}
+					outfit={faceState.bodyOutfit}
+					{pose}
+					headwear={faceState.headwear}
+					hair={faceState.headHair}
+					beard={faceState.headBeard}
+					mustache={faceState.headMustache}
+					blush={faceState.headBlush}
+					skin={faceState.skin}
+					mouth={faceState.mouth}
+					expression={app.eyes.state}
+					animate={app.eyes.animate}
+					reduceMotion={app.eyes.reduceMotion}
+					working={app.busy && faceState.crestSway}
+					shimmer={faceState.finishGlint ? finished : 0}
+					eyeLayer={humanEyes}
+				/>
+			{:else if geo.kind === "head" && geo.head}
+				<HumanHead
+					geo={geo.head}
+					headwear={faceState.headwear}
+					hair={faceState.headHair}
+					beard={faceState.headBeard}
+					mustache={faceState.headMustache}
+					blush={faceState.headBlush}
+					skin={faceState.skin}
+					mouth={faceState.mouth}
+					expression={app.eyes.state}
+					animate={app.eyes.animate}
+					reduceMotion={app.eyes.reduceMotion}
+					working={app.busy && faceState.crestSway}
+					shimmer={faceState.finishGlint ? finished : 0}
+					eyeLayer={humanEyes}
+				/>
+			{:else}
+				<div class="eyes-only" style:left="{geo.eyes.x}px" style:top="{geo.eyes.y}px">{@render humanEyes()}</div>
+			{/if}
 			{#if app.updateReady && !open}
 				<span class="badges">
 					<span class="dot update" title="Odysseus {app.updateReady} installs when you quit or restart"></span>
@@ -556,6 +607,11 @@
 	.human-head.travelling {
 		scale: 1.06 0.95;
 		transition-duration: 160ms;
+	}
+	/* On their own, over any desktop: a soft light halo keeps the dark brows and outline readable. */
+	.eyes-only {
+		position: absolute;
+		filter: drop-shadow(0 0 1.5px rgb(255 255 255 / 0.6)) drop-shadow(0 1px 2px rgb(0 0 0 / 0.25));
 	}
 	.human-head .badges {
 		top: 8%;

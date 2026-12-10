@@ -245,10 +245,22 @@ export const HEADWEAR_LABELS: Record<HeadwearId, string> = { none: "None", helme
 /** The pill has no pilos: these are its headwear choices. */
 export const PILL_HEADWEAR_IDS = ["none", "helmet", "laurel"] as const satisfies readonly HeadwearId[];
 
-/** The avatar: a cute human head (the default), or the classic pill with glowing eyes. */
-export const AVATAR_IDS = ["head", "pill"] as const;
+/** The avatar style: a cute human head (the default), just its eyes, the head on a cute full
+ * body, or the classic pill with glowing eyes. The first is what anything unknown reads as. */
+export const AVATAR_IDS = ["head", "eyes", "body", "pill"] as const;
 export type AvatarId = (typeof AVATAR_IDS)[number];
-export const AVATAR_LABELS: Record<AvatarId, string> = { head: "Head", pill: "Classic pill" };
+/** The order Settings shows them in: smallest to biggest, then the classic pill. */
+export const AVATAR_ORDER = ["eyes", "head", "body", "pill"] as const satisfies readonly AvatarId[];
+export const AVATAR_LABELS: Record<AvatarId, string> = { eyes: "Eyes only", head: "Head", body: "Full body", pill: "Classic pill" };
+/** The full body's build (Avatar style: Full body); average unless chosen. */
+export const BUILD_IDS = ["average", "slim", "sturdy"] as const;
+export type BuildId = (typeof BUILD_IDS)[number];
+export const BUILD_ORDER = ["slim", "average", "sturdy"] as const satisfies readonly BuildId[];
+export const BUILD_LABELS: Record<BuildId, string> = { slim: "Slim", average: "Average", sturdy: "Sturdy" };
+/** The full body's outfit: a tunic and red cape, a traveller's cloak, or bronze armour. */
+export const OUTFIT_IDS = ["chiton", "traveller", "armour"] as const;
+export type OutfitId = (typeof OUTFIT_IDS)[number];
+export const OUTFIT_LABELS: Record<OutfitId, string> = { chiton: "Tunic and cape", traveller: "Traveller's cloak", armour: "Bronze armour" };
 /** The head's height, px: any whole number in this range; `null` follows the bar's size. */
 export const HEAD_SIZE = { min: 64, max: 240 } as const;
 /** The head's height for each bar size, when `headSize` is `null`. */
@@ -285,6 +297,8 @@ export const mustacheOf = oneOf(MUSTACHE_IDS);
 export const beardOf = oneOf(BEARD_IDS);
 export const headwearOf = oneOf(HEADWEAR_IDS);
 export const avatarOf = oneOf(AVATAR_IDS);
+export const buildOf = oneOf(BUILD_IDS);
+export const outfitOf = oneOf(OUTFIT_IDS);
 /** A head height in px, or `null` (follow the bar's size) for anything that isn't a whole number in range. */
 export const headSizeOf = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) && v >= HEAD_SIZE.min && v <= HEAD_SIZE.max ? v : null);
 /** A missing or unknown mouth or nose reads as the default (the mouth is on by default). */
@@ -308,8 +322,11 @@ export const HAIR_COLOURS = [
 /** Settings > Appearance: every part's style and colour. `null` colours: the mustache and beard
  * follow the hair, the lashes and brows take the automatic colour for the face (skin). */
 export interface Appearance {
-	/** The cute head, or the classic pill. */
+	/** The avatar style: the cute head, its eyes only, the full body, or the classic pill. */
 	avatar: AvatarId;
+	/** The full body's build and outfit. */
+	bodyBuild: BuildId;
+	bodyOutfit: OutfitId;
 	/** The head's height in px, or `null` to follow the bar's size (`HEAD_SIZE_AUTO`). */
 	headSize: number | null;
 	/** The head's own parts (`HEAD_PARTS`), each on unless switched off. */
@@ -351,7 +368,7 @@ export const GREEK_BEARD_COLOUR = "#4A3324";
 export const GREEK_LOOK = { avatar: "head", headwear: "helmet", beard: "curly", beardColour: GREEK_BEARD_COLOUR } as const satisfies Partial<Appearance>;
 
 export function defaultAppearance(): Appearance {
-	return { ...GREEK_LOOK, headSize: null, headHair: true, headBeard: true, headMustache: true, headBrows: true, headBlush: true, hair: "none", hairColour: DEFAULT_HAIR_COLOUR, mustache: "none", mustacheColour: null, lashes: "none", lashColour: null, brows: "none", browColour: null, mouth: DEFAULT_MOUTH, nose: DEFAULT_NOSE, skin: null, crestSway: true, finishGlint: true, greekKey: true };
+	return { ...GREEK_LOOK, bodyBuild: "average", bodyOutfit: "chiton", headSize: null, headHair: true, headBeard: true, headMustache: true, headBrows: true, headBlush: true, hair: "none", hairColour: DEFAULT_HAIR_COLOUR, mustache: "none", mustacheColour: null, lashes: "none", lashColour: null, brows: "none", browColour: null, mouth: DEFAULT_MOUTH, nose: DEFAULT_NOSE, skin: null, crestSway: true, finishGlint: true, greekKey: true };
 }
 
 /** True when the face already wears the Greek look on the Aegean theme ("Use the Greek look" has nothing to do). */
@@ -370,6 +387,8 @@ export function appearanceOf(raw: Partial<Record<keyof Appearance, unknown>> | u
 	const str = (v: unknown) => (typeof v === "string" ? v : null);
 	return {
 		avatar: avatarOf(str(a.avatar)),
+		bodyBuild: buildOf(str(a.bodyBuild)),
+		bodyOutfit: outfitOf(str(a.bodyOutfit)),
 		headSize: headSizeOf(a.headSize),
 		headHair: a.headHair !== false,
 		headBeard: a.headBeard !== false,
