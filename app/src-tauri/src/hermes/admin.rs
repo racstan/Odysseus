@@ -105,7 +105,10 @@ pub async fn cli_patient(ctx: &Ctx, args: &[&str]) -> Result<String, String> {
         return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
     }
     let detail = String::from_utf8_lossy(&output.stderr);
-    let code = output.status.code().map_or("no exit code".into(), |c| format!("exit {c}"));
+    let code = output
+        .status
+        .code()
+        .map_or("no exit code".into(), |c| format!("exit {c}"));
     Err(failure_text(&format!("Hermes refused ({code})"), &detail))
 }
 

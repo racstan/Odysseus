@@ -1,4 +1,4 @@
-# Set up the Achilles repo
+# Set up the repo (then called Achilles)
 
 ## Tasks
 

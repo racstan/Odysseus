@@ -2,11 +2,12 @@
 
 ## Goals
 
-- [/] [Set up the Achilles repo](goals/repo-setup.md) ^repo-setup
+- [/] [Set up the repo (then called Achilles)](goals/repo-setup.md) ^repo-setup
   - outcome: Achilles repo on GitHub (racstan/Achilles), started from Winku f393a11 without its engine, renamed, with project files, glossary, ADR 0001, and building locally and in CI.
   - waiting on: hand tests
+  - updated from: Winku-main at 2026-12-10T07:43:50.709Z
   - added: 2026-12-09T09:29:14.483Z by AI
-  - updated: 2026-12-09T09:50:36.428Z by AI
+  - updated: 2026-12-10T07:43:50.709Z by AI
 - [/] [Every reply comes from Hermes](goals/hermes-backend.md) ^hermes-backend
   - outcome: Achilles works like Winku did (eyes, bar, bubble, wide, transcript, hotkeys, tray, attach, paste-back) but every reply, tool call and permission prompt comes from Hermes Agent over ACP.
   - waiting on: hand tests
@@ -22,13 +23,81 @@
   - waiting on: hand tests
   - added: 2026-12-09T13:25:43.989Z by AI
   - updated: 2026-12-09T14:00:11.124Z by AI
-- [ ] [Next version: voice through Hermes TTS](goals/voice-hermes-tts.md) ^voice-hermes-tts
-  - outcome: Not in this version (the Developer's decision, 2026-12-09): in the next version, Odysseus speaks replies through Hermes's own TTS; voice input only if Hermes offers speech-to-text.
-  - estimate: 6h
-  - updated from: Winku-main at 2026-12-09T13:23:11.900Z
-  - added: 2026-12-09T13:23:11.906Z by AI
 - [/] [Fixes from first real use](goals/first-use-fixes.md) ^first-use-fixes
   - outcome: The five bugs found when 1.0.0 was first used by hand are fixed or explained.
   - waiting on: hand tests
   - added: 2026-12-09T14:57:06.251Z by AI
   - updated: 2026-12-09T15:08:35.149Z by AI
+- [/] [Chats, model settings and learning notes](goals/chats-model-learning.md) ^chats-model-learning
+  - outcome: You can see and start chats, set the default thinking level, refresh the model list, see the chat's real model, and see what Hermes learned, all through Hermes.
+  - updated from: Winku-main at 2026-12-09T16:04:16.575Z
+  - waiting on: hand tests
+  - added: 2026-12-09T15:36:51.092Z by AI
+  - updated: 2026-12-09T16:04:16.575Z by AI
+- [/] [Fix the audit's bugs](goals/audit-bug-fixes.md) ^audit-bug-fixes
+  - outcome: The bugs and risks the audit found are fixed or recorded as Hermes limits, with tests, and the docs match the code.
+  - updated from: Winku-main at 2026-12-10T02:34:51.760Z
+  - waiting on: hand tests
+  - added: 2026-12-09T17:15:49.072Z by AI
+  - updated: 2026-12-10T02:34:51.761Z by AI
+- [/] [Show Hermes's limits and a kingly Greek look](goals/limits-and-greek-look.md) ^limits-and-greek-look
+  - outcome: You meet each Hermes limit explained where it happens and listed in Settings and the guide, and Odysseus looks like a Greek king by default: bronze helmet, beard, Aegean theme and helmet icons.
+  - updated from: Winku-main at 2026-12-10T05:44:29.538Z
+  - waiting on: hand tests
+  - added: 2026-12-10T02:44:17.765Z by AI
+  - updated: 2026-12-10T05:44:29.538Z by AI
+- [/] [Avatar styles: eyes, head or full-body king](goals/companion-figure.md) ^companion-figure
+  - outcome: Settings > Appearance offers an Avatar style (Eyes only, Head, Full body); the full-body Greek king changes pose with what Hermes is doing, and every part (helmet, beard, cloak and so on) can be switched off.
+  - waits on: limits-and-greek-look
+  - updated from: Winku-main at 2026-12-10T06:34:18.308Z
+  - waiting on: hand tests
+  - added: 2026-12-10T02:46:14.965Z by AI
+  - updated: 2026-12-10T06:34:18.309Z by AI
+- [/] [Get Hermes running again](goals/hermes-start-fix.md) ^hermes-start-fix
+  - outcome: Hermes starts normally in the installed Odysseus and answers a chat, with its dependencies inside Odysseus's own Hermes home and nothing left in Claude's sandbox folder.
+  - updated from: Winku-main at 2026-12-10T07:49:46.095Z
+  - waiting on: hand tests
+  - added: 2026-12-10T07:43:38.675Z by AI
+  - updated: 2026-12-10T07:49:46.095Z by AI
+- [/] [Plain pill as the default look](goals/plain-pill-default.md) ^plain-pill-default
+  - outcome: Odysseus starts on the plain classic pill instead of the Odysseus head, and your own settings move to it once.
+  - waits on: hermes-start-fix
+  - updated from: Winku-main at 2026-12-10T07:49:46.191Z
+  - waiting on: hand tests
+  - added: 2026-12-10T07:43:38.741Z by AI
+  - updated: 2026-12-10T07:49:46.191Z by AI
+- [/] [The face shows its emotions in chats](goals/face-moods.md) ^face-moods
+  - outcome: Hermes's model tags each reply with a hidden mood that the face shows; untagged replies use wider fallback guesses; the Appearance preview offers every emotion.
+  - waits on: plain-pill-default
+  - updated from: Winku-main at 2026-12-10T07:44:18.491Z
+  - claimed by: s-38701e (pid 14396) on homepc since 2026-12-10T07:56:51.311Z
+  - added: 2026-12-10T07:25:40.754Z by AI
+  - updated: 2026-12-10T07:44:18.491Z by AI
+- [ ] [A tidier input bar, and deleting chats](goals/bar-and-history-tidy.md) ^bar-and-history-tidy
+  - outcome: The input bar shows only what you need while typing (model and thinking level live in Settings), the plus button says "Please wait…" while it opens, and chats can be deleted from History if Hermes allows it.
+  - updated from: Winku-main at 2026-12-10T07:57:01.702Z
+  - added: 2026-12-10T07:56:57.999Z by AI
+  - updated: 2026-12-10T07:57:01.703Z by AI
+- [ ] [Livelier emotions: transitions and stacked moods](goals/emotion-motion.md) ^emotion-motion
+  - outcome: Emotions flow into each other with smooth transitions and small animations, and in fitting cases the face shows two at once (for example relieved and happy, or embarrassed and laughing).
+  - updated from: Winku-main at 2026-12-10T07:57:01.742Z
+  - added: 2026-12-10T07:56:58.044Z by AI
+  - updated: 2026-12-10T07:57:01.742Z by AI
+- [ ] [Rework the Appearance page, with presets](goals/appearance-rework.md) ^appearance-rework
+  - outcome: The Appearance page has a separate Presets section, where each preset (Odysseus among them) just fills in the ordinary settings. Switching the avatar style keeps your own choices, faces come in several shapes, and the Odysseus look has no beard or mustache.
+  - waits on: face-moods
+  - updated from: Winku-main at 2026-12-10T07:43:50.659Z
+  - added: 2026-12-10T07:23:38.554Z by AI
+  - updated: 2026-12-10T07:43:50.659Z by AI
+- [ ] [The figure moves, with varied working looks](goals/figure-motion.md) ^figure-motion
+  - outcome: The full body's arms, legs and body move naturally, and while Hermes works the figure shows one of several working and thinking animations, which the user can choose from, instead of one.
+  - waits on: appearance-rework
+  - updated from: Winku-main at 2026-12-10T07:23:38.615Z
+  - added: 2026-12-10T07:23:38.609Z by AI
+  - updated: 2026-12-10T07:23:38.615Z by AI
+- [ ] [Next version: voice through Hermes TTS](goals/voice-hermes-tts.md) ^voice-hermes-tts
+  - outcome: Not in this version (the Developer's decision, 2026-12-09): in the next version, Odysseus speaks replies through Hermes's own TTS; voice input only if Hermes offers speech-to-text.
+  - estimate: 6h
+  - updated from: Winku-main at 2026-12-10T07:43:50.582Z
+  - added: 2026-12-09T13:23:11.906Z by AI
+  - updated: 2026-12-10T07:43:50.583Z by AI
