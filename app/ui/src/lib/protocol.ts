@@ -314,6 +314,8 @@ export type Event =
 	/** One line Hermes printed while installing the computer-use driver. */
 	| { type: "install_progress"; line: string }
 	| { type: "reply_end"; id: string; text: string; aborted: boolean }
+	/** A reply that outlived a restart of hermes-acp goes on; `text` is what it said so far. */
+	| { type: "reply_resumed"; id: string; text: string }
 	/** ACP usage_update. */
 	| { type: "context"; tokens: number; contextWindow: number; percent: number }
 	/** Current thread was replaced. The UI reloads the transcript. */

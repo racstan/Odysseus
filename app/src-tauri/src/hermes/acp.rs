@@ -4,8 +4,9 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 
@@ -25,6 +26,9 @@ pub type EmitFn = Box<dyn Fn(&Event) + Send + Sync>;
 const HISTORY_MAX: usize = 200;
 /// Pages of the session list read when looking for one thread's stored title.
 const HISTORY_PAGES_MAX: usize = 20;
+/// How long a reply taken back after a `hermes-acp` restart waits for the gateway to say it
+/// still runs before it ends as failed.
+const ADOPT_WAIT: Duration = Duration::from_secs(30);
 
 pub fn now_ms() -> u64 {
     SystemTime::now()
@@ -39,7 +43,83 @@ struct Turn {
     session: String,
     /// Some: an action run in the thread, whose text is action_delta.
     output: Option<ActionOutput>,
+    /// Some: a turn this link didn't start (a reply that outlived the last `hermes-acp`); the
+    /// gateway's word ends it, not a prompt answer.
+    adopted: Option<Adopted>,
 }
+
+/// What a link knows of a turn it took back from an earlier `hermes-acp`.
+struct Adopted {
+    /// What had streamed before the restart.
+    seed: String,
+    /// The gateway said the turn still runs.
+    confirmed: bool,
+}
+
+/// A reply that was running when `hermes-acp` closed unexpectedly. Turns run in Hermes's gateway
+/// daemon, which outlives `hermes-acp`, so the next link takes it back (`Link::adopt`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Orphan {
+    pub id: String,
+    pub session: String,
+    output: Option<ActionOutput>,
+    /// What had streamed before the close.
+    text: String,
+    /// The gateway said the turn ended before a link took it back: its final text, empty when
+    /// it gave none.
+    pub done: Option<String>,
+    /// The gateway said the turn still runs.
+    pub running: bool,
+}
+
+impl Orphan {
+    fn from_turn(turn: Turn, streamed: &str) -> Orphan {
+        let seed = turn.adopted.map(|a| a.seed).unwrap_or_default();
+        Orphan {
+            id: turn.id,
+            session: turn.session,
+            output: turn.output,
+            text: seed + streamed,
+            done: None,
+            running: false,
+        }
+    }
+
+    /// The events that end it: done with `text` (what had streamed when that is empty), or
+    /// failed when `text` is None.
+    fn end_events(&self, text: Option<&str>) -> Vec<Event> {
+        let (text, aborted) = match text {
+            Some(t) if !t.trim().is_empty() => (t.to_string(), false),
+            Some(_) => (self.text.clone(), false),
+            None => (self.text.clone(), true),
+        };
+        let mut events = Vec::new();
+        if aborted {
+            events.push(Event::Error {
+                id: Some(self.id.clone()),
+                error_kind: ErrorKind::Hermes,
+                message: STOPPED.into(),
+            });
+        }
+        events.push(match self.output {
+            None => Event::ReplyEnd {
+                id: self.id.clone(),
+                text,
+                aborted,
+            },
+            Some(output) => Event::ActionEnd {
+                id: self.id.clone(),
+                text,
+                output,
+                aborted,
+            },
+        });
+        events
+    }
+}
+
+/// What a reply that `hermes-acp` took down with it says.
+const STOPPED: &str = "Hermes stopped while answering.";
 
 /// A replace/show action running in a session of its own.
 struct ActionRun {
@@ -66,6 +146,13 @@ struct State {
     thread_model: Option<String>,
     /// The thread's ACP config options, as Hermes last sent them (the model choices are in it).
     config_options: Value,
+    /// The model Hermes's gateway says the thread runs, once it said (empty: it doesn't know).
+    /// It wins over ACP's model option, which names the catalog's first model for a thread with
+    /// no model of its own.
+    gateway_model: Option<String>,
+    /// The current turn, set aside when `hermes-acp` closed under it (`finish_turn`), until the
+    /// shell takes it (`orphan_turn`).
+    orphan: Option<Orphan>,
 }
 
 pub enum Open {
@@ -79,6 +166,8 @@ pub struct Link {
     cwd: PathBuf,
     rpc: OnceLock<Arc<Rpc>>,
     state: Mutex<State>,
+    /// The link is being stopped on purpose (`stop_for_restart`): its close ends turns as stopped.
+    deliberate: AtomicBool,
 }
 
 fn blocks(text: &str, images: &[ImageAttachment]) -> Value {
@@ -136,7 +225,10 @@ impl Link {
                 thinking_levels: Vec::new(),
                 thread_model: None,
                 config_options: Value::Null,
+                gateway_model: None,
+                orphan: None,
             }),
+            deliberate: AtomicBool::new(false),
         });
         let weak = Arc::downgrade(&link);
         let handler: Handler = Box::new(move |incoming| match weak.upgrade() {
@@ -259,6 +351,8 @@ impl Link {
                         st.thinking_levels = levels.clone();
                         !same
                     }
+                    // Once the gateway named the model, ACP's guess doesn't replace it.
+                    Event::ModelChanged { .. } if st.gateway_model.is_some() => false,
                     Event::ModelChanged { model } => {
                         let model = (!model.is_empty()).then(|| model.clone());
                         let same = st.thread_model == model;
@@ -371,7 +465,14 @@ impl Link {
         let old_session = self.lock().view.session_id().to_string();
         let (previous, result) = match &how {
             Open::Resume(id) => {
-                let previous = std::mem::replace(&mut self.lock().view, SessionView::new(id));
+                // The old turn goes with the old view: the resume's replayed history must not
+                // stream into it.
+                let previous = {
+                    let mut st = self.lock();
+                    st.turn = None;
+                    st.gateway_model = None;
+                    std::mem::replace(&mut st.view, SessionView::new(id))
+                };
                 let params = json!({ "sessionId": id, "cwd": self.cwd_text(), "mcpServers": [] });
                 (
                     Some(previous),
@@ -409,6 +510,7 @@ impl Link {
                 st.view = SessionView::new(&session_id);
             }
             st.turn = None;
+            st.gateway_model = None;
             st.view.title.clone()
         };
         // session/resume doesn't repeat the title; Hermes's session list has it.
@@ -441,12 +543,17 @@ impl Link {
     }
 
     fn on_config_options(&self, options: &Value) {
-        {
+        let gateway_knows = {
             let mut st = self.lock();
             st.config_options = options.clone();
-            st.thread_model = translate::model_from_options(options);
+            if st.gateway_model.is_none() {
+                st.thread_model = translate::model_from_options(options);
+            }
+            st.gateway_model.is_some()
+        };
+        if !gateway_knows {
+            self.emit(&translate::model_event(options));
         }
-        self.emit(&translate::model_event(options));
         if let Some((level, levels)) = translate::thinking_from_options(options) {
             {
                 let mut st = self.lock();
@@ -463,6 +570,135 @@ impl Link {
         st.turn.is_none() && st.actions.is_empty() && st.perms.is_empty()
     }
 
+    // ── what Hermes's gateway says (the shell's thread watcher, `admin::watch_thread`) ──
+
+    /// The gateway named the model `thread` runs (`provider:model`; empty when it doesn't know
+    /// yet). For the current thread it is what the bar and Settings show from now on.
+    pub fn on_gateway_model(&self, thread: &str, model: &str) {
+        let shown = (!model.is_empty()).then(|| model.to_string());
+        {
+            let mut st = self.lock();
+            if st.view.session_id() != thread {
+                return;
+            }
+            st.gateway_model = Some(model.to_string());
+            if st.thread_model == shown {
+                return;
+            }
+            st.thread_model = shown;
+        }
+        self.emit(&Event::ModelChanged {
+            model: model.to_string(),
+        });
+    }
+
+    /// About to be stopped on purpose (a restart): the running reply and actions are cancelled,
+    /// and the close that follows ends them as stopped, not failed or set aside.
+    pub fn stop_for_restart(&self) {
+        self.deliberate.store(true, Ordering::SeqCst);
+        self.cancel();
+    }
+
+    /// The reply that was running when `hermes-acp` closed unexpectedly, for the next link to
+    /// take back; none after a deliberate stop.
+    pub fn orphan_turn(&self) -> Option<Orphan> {
+        if self.deliberate.load(Ordering::SeqCst) {
+            return None;
+        }
+        let mut st = self.lock();
+        if let Some(orphan) = st.orphan.take() {
+            return Some(orphan);
+        }
+        let turn = st.turn.take()?;
+        Some(Orphan::from_turn(turn, st.view.turn_text()))
+    }
+
+    /// Takes back a reply that outlived the last `hermes-acp`. In the current thread, ACP's
+    /// updates stream into the same reply again and the gateway's word ends it (`on_gateway_turn`);
+    /// if the gateway doesn't say it still runs within `ADOPT_WAIT`, it ends as failed. A reply
+    /// of another thread ends as failed at once.
+    pub fn adopt(self: &Arc<Self>, orphan: Orphan) {
+        if self.lock().view.session_id() != orphan.session {
+            self.emit_all(orphan.end_events(None));
+            return;
+        }
+        if let Some(text) = &orphan.done {
+            self.emit_all(orphan.end_events(Some(text)));
+            return;
+        }
+        {
+            let mut st = self.lock();
+            st.turn = Some(Turn {
+                id: orphan.id.clone(),
+                session: orphan.session.clone(),
+                output: orphan.output,
+                adopted: Some(Adopted {
+                    seed: orphan.text.clone(),
+                    confirmed: orphan.running,
+                }),
+            });
+            st.view.begin_turn();
+        }
+        if orphan.output.is_none() {
+            self.emit(&Event::ReplyResumed {
+                id: orphan.id.clone(),
+                text: orphan.text.clone(),
+            });
+        }
+        if !orphan.running {
+            let link = Arc::downgrade(self);
+            let id = orphan.id;
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(ADOPT_WAIT).await;
+                if let Some(link) = link.upgrade() {
+                    link.end_adopted(
+                        |t| t.id == id && t.adopted.as_ref().is_some_and(|a| !a.confirmed),
+                        None,
+                    );
+                }
+            });
+        }
+    }
+
+    /// The gateway says whether a turn runs in `thread`: a taken-back reply there is confirmed,
+    /// or ended. `text`: the turn's final text, when the gateway said it ended with one.
+    /// False when no taken-back reply is running there.
+    pub fn on_gateway_turn(&self, thread: &str, running: bool, text: Option<&str>) -> bool {
+        let adopted_here = |t: &Turn| t.session == thread && t.adopted.is_some();
+        if running {
+            let mut st = self.lock();
+            return match st.turn.as_mut().filter(|t| adopted_here(t)) {
+                Some(turn) => {
+                    if let Some(adopted) = turn.adopted.as_mut() {
+                        adopted.confirmed = true;
+                    }
+                    true
+                }
+                None => false,
+            };
+        }
+        self.end_adopted(adopted_here, Some(text.unwrap_or("")))
+    }
+
+    /// Ends the taken-back reply when `which` matches it: done with `text` (what streamed when
+    /// empty), or failed when `text` is None. False when there was none.
+    fn end_adopted(&self, which: impl Fn(&Turn) -> bool, text: Option<&str>) -> bool {
+        let orphan = {
+            let mut st = self.lock();
+            if !st.turn.as_ref().is_some_and(&which) {
+                return false;
+            }
+            let turn = st.turn.take().expect("checked");
+            let orphan = Orphan::from_turn(turn, st.view.turn_text());
+            if text.is_none() {
+                st.view.mark_aborted();
+            }
+            orphan
+        };
+        self.emit_all(orphan.end_events(text));
+        true
+    }
+
     /// Switches the current thread to `provider`'s `model` when Hermes offers it among the
     /// thread's model choices (ids look like `provider:model`); quietly does nothing otherwise.
     pub async fn set_model(&self, provider: &str, model: &str) {
@@ -477,6 +713,8 @@ impl Link {
         if !self.is_idle() {
             return;
         }
+        // A model picked here: ACP's answer says it, until the gateway reports again.
+        self.lock().gateway_model = None;
         let answer = self
             .rpc()
             .call(
@@ -756,6 +994,7 @@ impl Link {
                 id: id.to_string(),
                 session: session.clone(),
                 output,
+                adopted: None,
             });
             st.view.begin_turn();
             st.view.push_user(shown, images, false, now_ms());
@@ -780,6 +1019,18 @@ impl Link {
 
     fn finish_turn(&self, id: &str, session: &str, result: Result<Value, RpcError>) {
         self.close_perms(session);
+        let deliberate = self.deliberate.load(Ordering::SeqCst);
+        if matches!(result, Err(RpcError::Closed)) && !deliberate {
+            // `hermes-acp` went away but the gateway runs the turn on: set it aside for the
+            // next link (`orphan_turn`), unless the shell already took it.
+            let mut st = self.lock();
+            if st.turn.as_ref().is_some_and(|t| t.id == id) {
+                let turn = st.turn.take().expect("checked");
+                let orphan = Orphan::from_turn(turn, st.view.turn_text());
+                st.orphan = Some(orphan);
+            }
+            return;
+        }
         let at = now_ms();
         let mut events = Vec::new();
         {
@@ -815,6 +1066,13 @@ impl Link {
                         st.view.mark_aborted();
                     }
                     events.push(end(text, aborted));
+                }
+                // Stopped on purpose (a restart): ended as stopped, no error.
+                Err(RpcError::Closed) => {
+                    if current {
+                        st.view.mark_aborted();
+                    }
+                    events.push(end(text, true));
                 }
                 Err(error) => {
                     let (kind, message) = failure(&error, &text);
@@ -926,7 +1184,7 @@ impl Link {
 /// What to tell the user about a failed turn: its kind and one line.
 fn failure(error: &RpcError, streamed: &str) -> (ErrorKind, String) {
     match error {
-        RpcError::Closed => (ErrorKind::Hermes, "Hermes stopped while answering.".into()),
+        RpcError::Closed => (ErrorKind::Hermes, STOPPED.into()),
         RpcError::Remote { .. } => {
             let detail = error.message();
             let kind = translate::classify_error(streamed, &detail);
@@ -962,6 +1220,66 @@ mod tests {
         );
         assert_eq!(parse_time(Some(&json!("nonsense"))), 0);
         assert_eq!(parse_time(None), 0);
+    }
+
+    fn turn(adopted: Option<&str>, output: Option<ActionOutput>) -> Turn {
+        Turn {
+            id: "r1".into(),
+            session: "t1".into(),
+            output,
+            adopted: adopted.map(|seed| Adopted {
+                seed: seed.into(),
+                confirmed: false,
+            }),
+        }
+    }
+
+    #[test]
+    fn an_orphan_keeps_what_streamed_across_restarts() {
+        let orphan = Orphan::from_turn(turn(None, None), "Hello");
+        assert_eq!((orphan.id.as_str(), orphan.session.as_str()), ("r1", "t1"));
+        assert_eq!(orphan.text, "Hello");
+        // Taken back once, closed under again: what streamed both times.
+        let again = Orphan::from_turn(turn(Some("Hello"), None), ", world");
+        assert_eq!(again.text, "Hello, world");
+        assert_eq!((again.done.clone(), again.running), (None, false));
+    }
+
+    #[test]
+    fn an_orphan_ends_with_the_gateways_text_or_fails() {
+        let orphan = Orphan::from_turn(turn(None, None), "Partial");
+        let end = |text: &str, aborted: bool| Event::ReplyEnd {
+            id: "r1".into(),
+            text: text.into(),
+            aborted,
+        };
+        assert_eq!(
+            orphan.end_events(Some("Whole answer")),
+            [end("Whole answer", false)]
+        );
+        // Ended with no text from the gateway: what streamed.
+        assert_eq!(orphan.end_events(Some("")), [end("Partial", false)]);
+        assert_eq!(
+            orphan.end_events(None),
+            [
+                Event::Error {
+                    id: Some("r1".into()),
+                    error_kind: ErrorKind::Hermes,
+                    message: STOPPED.into(),
+                },
+                end("Partial", true)
+            ]
+        );
+        let action = Orphan::from_turn(turn(None, Some(ActionOutput::Show)), "x");
+        assert_eq!(
+            action.end_events(Some("y")),
+            [Event::ActionEnd {
+                id: "r1".into(),
+                text: "y".into(),
+                output: ActionOutput::Show,
+                aborted: false,
+            }]
+        );
     }
 
     #[test]
