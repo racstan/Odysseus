@@ -1,5 +1,5 @@
-//! The mood tag. Hermes's model is asked, through Hermes's own `platform_hints.acp.append`
-//! setting (`HINT`), to begin each reply with `[mood:<name>]`; the face shows that mood. The tag
+//! The mood tag. Hermes's model is asked, through Hermes's own platform hint setting
+//! (`HINT_KEY`), to begin each reply with `[mood:<name>]`; the face shows that mood. The tag
 //! is taken out of the text here, while it streams, so it never shows.
 
 /// The moods the face draws (`Mood` in `ui/src/lib/protocol.ts`).
@@ -51,14 +51,13 @@ pub fn marker_text(hint: &str) -> String {
 pub fn hint() -> String {
     format!(
         "You are shown to the user as an animated face. Begin every reply with one hidden mood \
-         tag, [mood:NAME], where NAME is one of: {}. Pick the one that fits the feeling of your \
+         tag written exactly as [mood:NAME] (for example [mood:sad]), where NAME is one of: {}. Pick the one that fits the feeling of your \
          reply (neutral when none fits). The app removes the tag before the user sees the reply, \
          so never mention or explain it.",
         MOODS.join(", ")
     )
 }
 
-const PREFIX: &[u8] = b"[mood:";
 const MAX_NAME: usize = 24;
 
 enum Scan {
@@ -70,30 +69,36 @@ enum Scan {
     Tag { mood: String, end: usize },
 }
 
+/// A tag is `[mood:NAME]`, or a bare `[NAME]` when NAME is one of `MOODS`: models sometimes drop
+/// the `mood:` and write `[sympathetic]`, which must not show either.
 fn scan(text: &str) -> Scan {
     let t = text.trim_start();
     let lead = text.len() - t.len();
-    let bytes = t.as_bytes();
-    let n = bytes.len().min(PREFIX.len());
-    if !bytes[..n].eq_ignore_ascii_case(&PREFIX[..n]) {
-        return Scan::No;
-    }
-    if bytes.len() < PREFIX.len() {
+    if t.is_empty() {
         return Scan::Partial;
     }
-    let rest = &t[PREFIX.len()..];
-    for (i, c) in rest.char_indices() {
+    let Some(body) = t.strip_prefix('[') else {
+        return Scan::No;
+    };
+    let mut prefixed = false;
+    let mut start = 0;
+    for (i, c) in body.char_indices() {
         if c == ']' {
-            let name = rest[..i].trim().to_ascii_lowercase();
-            if name.is_empty() {
+            let name = body[start..i].trim().to_ascii_lowercase();
+            if name.is_empty() || (!prefixed && !MOODS.contains(&name.as_str())) {
                 return Scan::No;
             }
             return Scan::Tag {
                 mood: name,
-                end: lead + PREFIX.len() + i + 1,
+                end: lead + 1 + i + 1,
             };
         }
-        if i >= MAX_NAME || !(c.is_ascii_alphabetic() || matches!(c, '-' | '_' | ' ')) {
+        if c == ':' && !prefixed && body[..i].trim().eq_ignore_ascii_case("mood") {
+            prefixed = true;
+            start = i + 1;
+            continue;
+        }
+        if i - start >= MAX_NAME || !(c.is_ascii_alphabetic() || matches!(c, '-' | '_' | ' ')) {
             return Scan::No;
         }
     }
@@ -257,6 +262,20 @@ mod tests {
     #[test]
     fn unknown_names_still_come_off_for_the_ui_to_judge() {
         assert_eq!(strip("[mood:smug] ok"), (Some("smug".into()), "ok".into()));
+    }
+
+    #[test]
+    fn a_bare_known_mood_is_a_tag_but_other_brackets_stay() {
+        assert_eq!(
+            strip("[sympathetic] I hear you."),
+            (Some("sympathetic".into()), "I hear you.".into())
+        );
+        assert_eq!(
+            stream(&["[Sym", "pathetic]", " I hear you."]),
+            (Some("sympathetic".into()), "I hear you.".into())
+        );
+        assert_eq!(strip("[note] keep"), (None, "[note] keep".into()));
+        assert_eq!(strip("[smug] keep"), (None, "[smug] keep".into()));
     }
 
     #[test]
