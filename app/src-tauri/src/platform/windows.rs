@@ -1502,8 +1502,9 @@ pub fn set_window_region(window: WindowHandle, rects: &[RoundRect]) {
 mod front_window_probe {
     use super::*;
 
-    /// Hand check: `cargo test front_window_probe -- --ignored --nocapture` prints, for each
-    /// monitor holding a titled window, the front window there.
+    /// Hand check, in `app/src-tauri`:
+    /// `cargo test --lib platform::windows::front_window_probe -- --ignored --nocapture`
+    /// prints, for each monitor holding a titled window, the front window there.
     #[test]
     #[ignore]
     fn print_front_window_per_monitor() {

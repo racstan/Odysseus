@@ -602,9 +602,25 @@ impl Attachments {
 /// reconnects when the socket is lost and runs until the sender of `thread` is dropped.
 pub async fn watch_thread(
     ctx: impl Fn() -> Result<Ctx, String>,
+    thread: tokio::sync::watch::Receiver<Option<String>>,
+    on_watch: impl FnMut(Watch),
+) {
+    let open = || async {
+        let ctx = ctx()?;
+        connect(&ctx).await
+    };
+    watch_with(open, thread, on_watch).await;
+}
+
+/// `watch_thread` with the gateway socket opened by `open` (a test opens one to a stand-in).
+async fn watch_with<Open, Opening>(
+    open: Open,
     mut thread: tokio::sync::watch::Receiver<Option<String>>,
     mut on_watch: impl FnMut(Watch),
-) {
+) where
+    Open: Fn() -> Opening,
+    Opening: std::future::Future<Output = Result<Socket, String>>,
+{
     let mut failures = 0u32;
     loop {
         // Nothing to follow until there is a thread.
@@ -613,11 +629,7 @@ pub async fn watch_thread(
                 return;
             }
         }
-        let attempt = async {
-            let ctx = ctx()?;
-            connect(&ctx).await
-        };
-        let mut socket = match attempt.await {
+        let mut socket = match open().await {
             Ok(socket) => socket,
             Err(_) => {
                 failures += 1;
@@ -963,6 +975,143 @@ mod tests {
         held.release_current(now + Duration::from_secs(5));
         assert_eq!(held.lingering.len(), 1);
         assert_eq!(held.lingering[0].0.subscription_id, "sub-3");
+    }
+
+    /// A stand-in for Hermes's gateway on 127.0.0.1. It answers `session.resume` for `tN` as
+    /// gateway session `gN` (a turn runs in t1 only), records every method asked, and sends the
+    /// frames the test pushes.
+    async fn fake_gateway() -> (
+        String,
+        tokio::sync::mpsc::UnboundedSender<Value>,
+        std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    ) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let (push, mut pushed) = tokio::sync::mpsc::unbounded_channel::<Value>();
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = asked.clone();
+        tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+            loop {
+                tokio::select! {
+                    frame = ws.next() => {
+                        let Some(Ok(Message::Text(text))) = frame else { return };
+                        let request: Value = serde_json::from_str(text.as_str()).unwrap();
+                        let method = request["method"].as_str().unwrap_or("").to_string();
+                        let thread = request["params"]["session_id"].as_str().unwrap_or("").to_string();
+                        log.lock().unwrap().push(format!("{method} {thread}"));
+                        let result = if method == "session.resume" {
+                            json!({ "session_id": thread.replace('t', "g"),
+                                "subscription_id": format!("sub-{thread}"), "running": thread == "t1",
+                                "info": { "model": "kimi-k3", "provider": "moonshot" } })
+                        } else {
+                            json!({})
+                        };
+                        let reply = json!({ "jsonrpc": "2.0", "id": request["id"], "result": result });
+                        if ws.send(Message::text(reply.to_string())).await.is_err() {
+                            return;
+                        }
+                    }
+                    Some(frame) = pushed.recv() => {
+                        if ws.send(Message::text(frame.to_string())).await.is_err() {
+                            return;
+                        }
+                    }
+                }
+            }
+        });
+        (url, push, asked)
+    }
+
+    async fn next(seen: &mut tokio::sync::mpsc::UnboundedReceiver<Watch>) -> Watch {
+        tokio::time::timeout(Duration::from_secs(5), seen.recv())
+            .await
+            .expect("the watcher reports in time")
+            .expect("the watcher runs")
+    }
+
+    #[tokio::test]
+    async fn the_watcher_follows_the_thread_through_a_gateway() {
+        let (url, push, asked) = fake_gateway().await;
+        let (thread, followed) = tokio::sync::watch::channel(Some("t1".to_string()));
+        let (seen_tx, mut seen) = tokio::sync::mpsc::unbounded_channel();
+        let open = move || {
+            let url = url.clone();
+            async move {
+                tokio_tungstenite::connect_async(url)
+                    .await
+                    .map(|(socket, _)| socket)
+                    .map_err(|e| e.to_string())
+            }
+        };
+        let watcher = tokio::spawn(watch_with(open, followed, move |w| {
+            let _ = seen_tx.send(w);
+        }));
+        let model = |t: &str| Watch::Model {
+            thread: t.into(),
+            model: "moonshot:kimi-k3".into(),
+        };
+        let learned = |text: &str| Watch::Learned(text.into());
+        // Attached: the gateway's model and that a turn runs.
+        assert_eq!(next(&mut seen).await, model("t1"));
+        assert_eq!(
+            next(&mut seen).await,
+            Watch::Running {
+                thread: "t1".into(),
+                running: true
+            }
+        );
+        // Events carry the id Hermes resolved, g1.
+        push.send(event(
+            "review.summary",
+            "g1",
+            json!({ "text": "\u{1F4BE} Self-improvement review: Memory updated" }),
+        ))
+        .unwrap();
+        assert_eq!(next(&mut seen).await, learned("Memory updated"));
+        push.send(event("message.complete", "g1", json!({ "text": "Done." })))
+            .unwrap();
+        assert_eq!(
+            next(&mut seen).await,
+            Watch::TurnDone {
+                thread: "t1".into(),
+                text: Some("Done.".into())
+            }
+        );
+        // A switch: t2 is followed, and t1 still is for a while.
+        thread.send(Some("t2".into())).unwrap();
+        assert_eq!(next(&mut seen).await, model("t2"));
+        assert_eq!(
+            next(&mut seen).await,
+            Watch::Running {
+                thread: "t2".into(),
+                running: false
+            }
+        );
+        push.send(event(
+            "review.summary",
+            "g1",
+            json!({ "text": "Skill saved" }),
+        ))
+        .unwrap();
+        assert_eq!(next(&mut seen).await, learned("Skill saved"));
+        // The left thread's model no longer matters: only the next summary comes through.
+        push.send(event("session.info", "g1", json!({ "model": "other" })))
+            .unwrap();
+        push.send(event("review.summary", "g2", json!({ "text": "Noted" })))
+            .unwrap();
+        assert_eq!(next(&mut seen).await, learned("Noted"));
+        assert_eq!(
+            *asked.lock().unwrap(),
+            ["session.resume t1", "session.resume t2"],
+            "t1 is not detached at once"
+        );
+        drop(thread);
+        tokio::time::timeout(Duration::from_secs(5), watcher)
+            .await
+            .expect("the watcher ends with its thread sender")
+            .unwrap();
     }
 
     #[test]

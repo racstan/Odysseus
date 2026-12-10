@@ -10,6 +10,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Renamed the product from Achilles to Odysseus: repository racstan/Odysseus, app identifier `com.racstan.odysseus`, data folder `%APPDATA%\odysseus` and Hermes home `%APPDATA%\odysseus\hermes`.
 
+### Fixed
+
+- The bar shows the model Hermes really runs for a chat with no model of its own. It used to name the first model in Hermes's catalog. When Hermes doesn't know the model yet, the bar shows none.
+- "Hermes learned" notices that arrive just after a chat switch are no longer lost, and the label is taken off in every language.
+- A reply goes on when Hermes's connection restarts while it answers. It used to say "Hermes stopped while answering".
+- If Hermes refuses to restart its gateway after a Settings change, Odysseus tries again and tells you. Settings changes no longer interleave, and Hermes calls that hang now time out.
+- The thinking chip shows only a level Hermes confirmed. Settings offers Hermes's own thinking levels. Copying credentials finds your Hermes home through `HERMES_HOME`. A Settings error no longer shows Odysseus' windows in Hermes's screenshots.
+
 ### Added
 
 - The bar has New chat and History buttons (New chat names its hotkey in the tooltip).
