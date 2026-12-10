@@ -17,6 +17,7 @@
 	import type { Settings } from "../lib/settings.ts";
 	import { admin } from "../lib/admin.ts";
 	import { ADDON_TABS, APPROVAL_CHOICES, thinkingChoices, threadModelNote, approvalHint, driverNeedsInstall, driverText, errorText, hitLabel, modelChoices, pageText, progressTail, providerOptions, taskLine } from "../lib/adminview.ts";
+	import { HERMES_LIMITS, THINKING_COPY } from "../lib/limits.ts";
 	import { type AltGrReport, type HotkeysStatus, onHermes, onHermesChanged, onHotkeysStatus, onSettingsChanged, onUi, onUpdateStatus, shell, type UpdateStatus } from "../lib/shell.ts";
 
 	const OUTPUTS: { value: ActionSpec["output"]; label: string }[] = [
@@ -493,7 +494,7 @@
 	<main bind:this={content}>
 		{#if settings}
 			{@const current = pages.find((p) => p.id === page) ?? pages[0]}
-			<header>
+			<header class:greek-key={settings?.appearance.greekKey !== false}>
 				{#if navCollapsed}
 					<button type="button" class="fold open" aria-label="Show the section list" title="Show the section list" onclick={toggleNav}>&rsaquo;</button>
 				{/if}
@@ -684,6 +685,7 @@
 							<div class="label">
 								<span class="title">Thinking</span>
 								<span class="desc">How hard Hermes thinks before it answers: new threads start here, and the current one follows when it is idle.</span>
+								{#if !hs.thinkingLevels?.length}<span class="desc limit">{THINKING_COPY}</span>{/if}
 							</div>
 							<Select label="Thinking" options={thinkingChoices(hs.thinkingLevels).map((level) => ({ value: level, label: level }))} value={hs.thinking} disabled={working > 0} onchange={(level) => change(() => admin.setThinkingDefault(level), loadModel)} />
 						</div>
@@ -878,6 +880,18 @@
 					</div>
 				</div>
 				<p class="note">Odysseus keeps its own Hermes home, apart from any Hermes you set up yourself. Its model, keys, memory and threads live there.</p>
+				<h3>What Hermes can't do yet</h3>
+				<div class="group">
+					{#each HERMES_LIMITS as limit (limit.title)}
+						<div class="row">
+							<div class="label">
+								<span class="title">{limit.title}</span>
+								<span class="desc">{limit.detail}</span>
+							</div>
+						</div>
+					{/each}
+				</div>
+				<p class="note">Odysseus shows what Hermes does and builds nothing Hermes lacks, so these come when Hermes adds them.</p>
 			{:else if page === "app"}
 				<div class="group">
 					<div class="row">
@@ -1008,6 +1022,11 @@
 	header .fold.open {
 		float: left;
 		margin: 0 10px 0 0;
+	}
+	/* A Hermes limit, next to the control it touches (lib/limits.ts). */
+	.desc.limit {
+		margin-top: 3px;
+		font-style: italic;
 	}
 	.note {
 		margin: 12px 2px 0;

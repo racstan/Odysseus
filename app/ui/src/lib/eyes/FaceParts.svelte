@@ -42,7 +42,7 @@
 		{#each parts as p (p.id)}
 			<g opacity={p.art.soft ? 0.42 : 1}>
 				{#each p.art.fills as d}
-					<path {d} fill="url(#{uid}-{p.id})" stroke={p.art.soft ? "none" : p.ink.edge} stroke-width="0.5" stroke-linejoin="round" />
+					<path {d} fill="url(#{uid}-{p.id})" stroke={p.art.soft || p.art.outline === false ? "none" : p.ink.edge} stroke-width="0.5" stroke-linejoin="round" />
 				{/each}
 				{#each p.art.strands as d}
 					<path {d} fill="none" stroke={p.ink.strand} stroke-width="0.7" stroke-linecap="round" opacity="0.7" />

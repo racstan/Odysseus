@@ -3,13 +3,14 @@
 import type { ThinkingLevel } from "./protocol.ts";
 import { TINTS } from "./eyes/look.ts";
 
-export const THEME_IDS = ["midnight", "graphite", "snow", "ocean", "rose", "forest"] as const;
+export const THEME_IDS = ["midnight", "graphite", "snow", "ocean", "rose", "forest", "aegean"] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
 export const EYE_COLOUR_IDS = ["level", "cyan", "lime", "amber", "pink", "violet", "white", "custom"] as const;
 export type EyeColourId = (typeof EYE_COLOUR_IDS)[number];
 
-export const DEFAULT_THEME: ThemeId = "midnight";
+/** New installs (and looks never changed) start on Aegean; Midnight stays the theme with no variables of its own. */
+export const DEFAULT_THEME: ThemeId = "aegean";
 export const DEFAULT_CUSTOM_COLOUR = "#5EF6F0";
 
 /** The few colours a theme is made of; the rest of its variables are derived from these. */
@@ -38,6 +39,8 @@ export const THEMES: Record<ThemeId, ThemeSpec> = {
 	snow: { label: "Snow", light: true, hi: "#fbfcfe", lo: "#e4e9f1", panel: "#f3f5f9", raised: "#ffffff", text: "#1a1d24", muted: "#475062", faint: "#566074", accent: "#0b6e78", onAccent: "#ffffff", error: "#b3261e", rim: "rgb(20 30 50 / 0.18)" },
 	ocean: { label: "Ocean", light: false, hi: "#17304a", lo: "#07131f", panel: "#0a1826", raised: "#12293c", text: "#eaf4fb", muted: "#a9c0d1", faint: "#95aec2", accent: "#6fd3ff", onAccent: "#04131c", error: "#ff9188", rim: "rgb(111 211 255 / 0.28)" },
 	rose: { label: "Rose", light: false, hi: "#32192a", lo: "#14090f", panel: "#1a0e15", raised: "#2a1822", text: "#fbeff3", muted: "#d0b1bd", faint: "#bd9caa", accent: "#ff9ec0", onAccent: "#1a0610", error: "#ff9a8f", rim: "rgb(255 158 192 / 0.28)" },
+	// The Greek look's default: sea-blue panels, a bronze rim and gold accents.
+	aegean: { label: "Aegean", light: false, hi: "#1D4A6C", lo: "#0A2236", panel: "#0D2A41", raised: "#163B57", text: "#F5EFDF", muted: "#C9C8BC", faint: "#AEB6B5", accent: "#E5B85A", onAccent: "#1E1404", error: "#FF9A8F", rim: "rgb(205 150 76 / 0.6)" },
 	forest: { label: "Forest", light: false, hi: "#183024", lo: "#08130c", panel: "#0c1810", raised: "#162b1e", text: "#eef6ee", muted: "#b1c6b4", faint: "#9cb2a0", accent: "#8fe6a0", onAccent: "#04140a", error: "#ff9a8f", rim: "rgb(143 230 160 / 0.28)" },
 };
 
@@ -232,8 +235,12 @@ export const HAIR_IDS = ["none", "tuft", "bangs", "bun", "curly", "spiky", "swep
 export type HairId = (typeof HAIR_IDS)[number];
 export const MUSTACHE_IDS = ["none", "classic", "handlebar", "pencil", "walrus"] as const;
 export type MustacheId = (typeof MUSTACHE_IDS)[number];
-export const BEARD_IDS = ["none", "stubble", "goatee", "chinstrap", "full"] as const;
+export const BEARD_IDS = ["none", "stubble", "goatee", "chinstrap", "full", "curly"] as const;
 export type BeardId = (typeof BEARD_IDS)[number];
+/** Worn over the hair: a bronze Greek war helmet with a red crest, a laurel wreath, or nothing. */
+export const HEADWEAR_IDS = ["none", "helmet", "laurel"] as const;
+export type HeadwearId = (typeof HEADWEAR_IDS)[number];
+export const HEADWEAR_LABELS: Record<HeadwearId, string> = { none: "None", helmet: "Greek helmet", laurel: "Laurel wreath" };
 export const MOUTH_IDS = ["none", "line", "cartoon", "cat", "dot"] as const;
 export type MouthId = (typeof MOUTH_IDS)[number];
 export const NOSE_IDS = ["none", "button", "cat", "curve"] as const;
@@ -245,7 +252,7 @@ export const LASH_LABELS: Record<LashId, string> = { none: "None", feminine: "Fe
 export const BROW_LABELS: Record<BrowId, string> = { none: "None", soft: "Soft", natural: "Natural", thick: "Thick", arched: "Arched" };
 export const HAIR_LABELS: Record<HairId, string> = { none: "None", tuft: "Tuft", bangs: "Bangs", bun: "Bun", curly: "Curly", spiky: "Spiky", swept: "Swept", sidebangs: "Side bangs", bob: "Bob", long: "Long", waves: "Waves", ponytail: "Ponytail", pigtails: "Pigtails" };
 export const MUSTACHE_LABELS: Record<MustacheId, string> = { none: "None", classic: "Classic", handlebar: "Handlebar", pencil: "Pencil", walrus: "Walrus" };
-export const BEARD_LABELS: Record<BeardId, string> = { none: "None", stubble: "Stubble", goatee: "Goatee", chinstrap: "Chinstrap", full: "Full" };
+export const BEARD_LABELS: Record<BeardId, string> = { none: "None", stubble: "Stubble", goatee: "Goatee", chinstrap: "Chinstrap", full: "Full", curly: "Short curly" };
 export const MOUTH_LABELS: Record<MouthId, string> = { none: "None", line: "Line", cartoon: "Cartoon", cat: "Cat", dot: "Dot" };
 export const NOSE_LABELS: Record<NoseId, string> = { none: "None", button: "Button", cat: "Cat", curve: "Curve" };
 
@@ -258,6 +265,7 @@ export const browsOf = oneOf(BROW_IDS);
 export const hairOf = oneOf(HAIR_IDS);
 export const mustacheOf = oneOf(MUSTACHE_IDS);
 export const beardOf = oneOf(BEARD_IDS);
+export const headwearOf = oneOf(HEADWEAR_IDS);
 /** A missing or unknown mouth or nose reads as the default (the mouth is on by default). */
 export const mouthOf = (id: string | undefined | null): MouthId => ((MOUTH_IDS as readonly string[]).includes(id ?? "") ? (id as MouthId) : DEFAULT_MOUTH);
 export const noseOf = (id: string | undefined | null): NoseId => ((NOSE_IDS as readonly string[]).includes(id ?? "") ? (id as NoseId) : DEFAULT_NOSE);
@@ -279,6 +287,8 @@ export const HAIR_COLOURS = [
 /** Settings > Appearance: every part's style and colour. `null` colours: the mustache and beard
  * follow the hair, the lashes and brows take the automatic colour for the face (skin). */
 export interface Appearance {
+	/** Worn over the hair. */
+	headwear: HeadwearId;
 	hair: HairId;
 	hairColour: string;
 	mustache: MustacheId;
@@ -294,10 +304,28 @@ export interface Appearance {
 	nose: NoseId;
 	/** A skin tone `#RRGGBB` for the face inside the pill, or `null` for the theme's own face (today's look). */
 	skin: string | null;
+	/** Greek touches, each on by default and each with its own switch: the helmet's crest sways
+	 * while Hermes works, the headwear glints once when a task finishes, and a Greek-key band runs
+	 * under the Settings and History headers. */
+	crestSway: boolean;
+	finishGlint: boolean;
+	greekKey: boolean;
 }
 
+/** The short dark curly beard of the Greek look. */
+export const GREEK_BEARD_COLOUR = "#4A3324";
+
+/** The Greek look: the helmet and a short dark curly beard (and the Aegean theme, `DEFAULT_THEME`).
+ * New installs start with it, and so do looks the user never changed (settings.rs migrates them). */
+export const GREEK_LOOK = { headwear: "helmet", beard: "curly", beardColour: GREEK_BEARD_COLOUR } as const satisfies Partial<Appearance>;
+
 export function defaultAppearance(): Appearance {
-	return { hair: "none", hairColour: DEFAULT_HAIR_COLOUR, mustache: "none", mustacheColour: null, beard: "none", beardColour: null, lashes: "none", lashColour: null, brows: "none", browColour: null, mouth: DEFAULT_MOUTH, nose: DEFAULT_NOSE, skin: null };
+	return { ...GREEK_LOOK, hair: "none", hairColour: DEFAULT_HAIR_COLOUR, mustache: "none", mustacheColour: null, lashes: "none", lashColour: null, brows: "none", browColour: null, mouth: DEFAULT_MOUTH, nose: DEFAULT_NOSE, skin: null, crestSway: true, finishGlint: true, greekKey: true };
+}
+
+/** True when the face already wears the Greek look on the Aegean theme ("Use the Greek look" has nothing to do). */
+export function isGreekLook(theme: string, a: Appearance): boolean {
+	return theme === DEFAULT_THEME && a.headwear === GREEK_LOOK.headwear && a.beard === GREEK_LOOK.beard && a.beardColour === GREEK_LOOK.beardColour;
 }
 
 const partColour = (v: unknown): string | null => (isHexColour(v) ? v.toUpperCase() : null);
@@ -310,6 +338,7 @@ export function appearanceOf(raw: Partial<Record<keyof Appearance, unknown>> | u
 	const a = raw ?? {};
 	const str = (v: unknown) => (typeof v === "string" ? v : null);
 	return {
+		headwear: headwearOf(str(a.headwear)),
 		hair: hairOf(str(a.hair)),
 		hairColour: isHexColour(a.hairColour) ? a.hairColour.toUpperCase() : DEFAULT_HAIR_COLOUR,
 		mustache: mustacheOf(str(a.mustache)),
@@ -323,6 +352,10 @@ export function appearanceOf(raw: Partial<Record<keyof Appearance, unknown>> | u
 		mouth: mouthOf(str(a.mouth)),
 		nose: noseOf(str(a.nose)),
 		skin: partColour(a.skin),
+		// Missing or not a boolean: on, as by default.
+		crestSway: a.crestSway !== false,
+		finishGlint: a.finishGlint !== false,
+		greekKey: a.greekKey !== false,
 	};
 }
 

@@ -1,6 +1,6 @@
 // Default settings for the browser mock and "Reset to default" in Settings. The shell
 // (settings.rs) owns the real defaults; a Rust test checks the default actions match.
-import { defaultAppearance } from "./appearance.ts";
+import { DEFAULT_THEME, defaultAppearance } from "./appearance.ts";
 import type { Settings } from "./settings.ts";
 
 export function defaultSettings(): Settings {
@@ -50,8 +50,9 @@ export function defaultSettings(): Settings {
 		},
 		// Winku uses plain Ctrl+Alt; Odysseus adds Shift so both can run side by side.
 		leaderKey: "Ctrl+Alt+Shift",
-		eyes: { hidden: false, size: "small", positions: {}, theme: "midnight", eyeColour: "level", customColour: "#5EF6F0", autoCollapse: true, collapseSeconds: 30 },
+		eyes: { hidden: false, size: "small", positions: {}, theme: DEFAULT_THEME, eyeColour: "level", customColour: "#5EF6F0", autoCollapse: true, collapseSeconds: 30 },
 		appearance: defaultAppearance(),
+		lookVersion: 1,
 		updates: "auto",
 		launchAtLogin: true,
 	};

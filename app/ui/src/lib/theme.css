@@ -285,3 +285,22 @@ label,
 		background-position: 0 0;
 	}
 }
+
+/* A thin Greek-key (meander) band along the bottom of the Settings and History headers, in place
+ * of their plain rule: a 10 × 6 tile drawn with a 1-unit line, in bronze. */
+.greek-key.greek-key {
+	position: relative;
+	border-bottom: 0;
+}
+.greek-key::after {
+	content: "";
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: -3px;
+	height: 6px;
+	background: var(--key-ink, rgb(196 146 74 / 0.7));
+	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 5.5H10M8.5 5.5V0.5H2.5V3.5H5.5V2.5' fill='none' stroke='%23000' stroke-width='1'/%3E%3C/svg%3E") repeat-x left bottom / 10px 6px;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 5.5H10M8.5 5.5V0.5H2.5V3.5H5.5V2.5' fill='none' stroke='%23000' stroke-width='1'/%3E%3C/svg%3E") repeat-x left bottom / 10px 6px;
+	pointer-events: none;
+}

@@ -16,6 +16,7 @@ import { defaultMotion } from "../lib/eyes/motion.ts";
 import { applyAppearance } from "../lib/appearance.svelte.ts";
 import { restingTint } from "../lib/appearance.ts";
 import { fallbackLook, lidFor, saysThanks } from "../lib/eyes/look.ts";
+import { canStop, STOP_RESUMED } from "../lib/limits.ts";
 import type { Settings } from "../lib/settings.ts";
 import { type DroppedImage, newId, onCaret, onHermes, onPointerNear, onSettingsChanged, onUi, shell, type UiEvent, type WindowMode } from "../lib/shell.ts";
 import type { Layout } from "../lib/shell.ts";
@@ -49,6 +50,8 @@ export interface Reply extends ReasoningState {
 	steers?: string[];
 	error?: { kind: ErrorKind | "action"; message: string };
 	permissions?: PermissionAsk[];
+	/** Taken back after Hermes's connection restarted (`reply_resumed`): Hermes can't stop it. */
+	resumed?: boolean;
 }
 
 /** A prompt reply with no text or tools yet. */
@@ -337,9 +340,20 @@ export class MainState {
 		await this.hide();
 	}
 
-	/** Stops the work in hand, like Esc: the running reply is cancelled. */
+	/** Whether Stop works now: something runs and Hermes can cancel it (lib/limits.ts). */
+	get stoppable(): boolean {
+		return canStop(this.busy, this.reply);
+	}
+
+	/** Stops the work in hand, like Esc: the running reply is cancelled. A reply taken back after
+	 *  a reconnect can't be (a Hermes limit), and a toast says why. */
 	async stop() {
-		if (this.busy) await shell.send({ type: "cancel" }).catch(() => {});
+		if (!this.busy) return;
+		if (!this.stoppable) {
+			this.showToast(STOP_RESUMED);
+			return;
+		}
+		await shell.send({ type: "cancel" }).catch(() => {});
 	}
 
 	/** Odysseus' keys, pressed in the bar: true if the key was Odysseus'. */
@@ -713,7 +727,8 @@ export class MainState {
 					reply.done = false;
 					reply.aborted = false;
 					reply.error = undefined;
-				} else this.reply = emptyReply(message.id, { text: message.text });
+					reply.resumed = true;
+				} else this.reply = emptyReply(message.id, { text: message.text, resumed: true });
 				this.busy = true;
 				this.eyes.setActivity("thinking");
 				break;
