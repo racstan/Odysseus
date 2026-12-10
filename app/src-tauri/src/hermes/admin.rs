@@ -13,7 +13,7 @@
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
@@ -225,9 +225,17 @@ enum Failure {
 pub struct Gateway {
     socket: Mutex<Option<Socket>>,
     next_id: AtomicU64,
+    /// Held for the whole of a Settings change, so two changes never interleave (a two-key
+    /// write, or a list read, edited and written back).
+    writes: Mutex<()>,
 }
 
 impl Gateway {
+    /// Waits until no other Settings change runs; the change runs while the guard lives.
+    pub async fn write_lock(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.writes.lock().await
+    }
+
     /// Drops the connection (the gateway is being restarted); the next call attaches again.
     pub async fn reset(&self) {
         *self.socket.lock().await = None;
@@ -356,51 +364,157 @@ fn answer(frame: &Value) -> Result<Value, Failure> {
     Ok(frame.get("result").cloned().unwrap_or(Value::Null))
 }
 
+/// How often, and how far apart, a refused gateway restart is tried.
+const RESTART_TRIES: u32 = 3;
+const RESTART_WAIT: Duration = Duration::from_secs(10);
+
 /// `hermes gateway restart --detach`: Hermes starts its gateway again (or starts one if none ran)
-/// so that plugins and settings are read afresh. No `-y`: Hermes refuses while work is running.
-/// A refusal is not an error here.
-pub async fn restart_gateway(gateway: &Gateway, ctx: &Ctx) {
-    gateway.reset().await;
-    let _ = cli(ctx, &["gateway", "restart", "--detach"]).await;
+/// so that plugins and settings are read afresh. No `-y`: Hermes refuses while work is running,
+/// so a refusal is tried again a few times; `Err` with Hermes's last words when it never agreed.
+pub async fn restart_gateway(gateway: &Gateway, ctx: &Ctx) -> Result<(), String> {
+    let mut last = String::new();
+    for attempt in 0..RESTART_TRIES {
+        if attempt > 0 {
+            tokio::time::sleep(RESTART_WAIT).await;
+        }
+        gateway.reset().await;
+        match cli_status(ctx, &["gateway", "restart", "--detach"]).await {
+            Ok((true, _)) => return Ok(()),
+            Ok((false, said)) => {
+                last = failure_text("Hermes refused to restart its gateway", &said)
+            }
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
 }
 
-/// What a gateway frame says about a finished background review: the text of a `review.summary`
-/// event for `session_id` (Hermes's "Self-improvement review" line, its marker and label taken
-/// off), none for any other frame, another session, an answer (it has an `id`) or an empty text.
-pub fn review_text(frame: &Value, session_id: &str) -> Option<String> {
+/// What the thread watcher tells the shell.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Watch {
+    /// Hermes's background review saved something: its summary, marker and label taken off.
+    Learned(String),
+    /// The model the gateway runs `thread` with (`provider:model`, or the bare model when the
+    /// provider is unknown); empty while the gateway itself doesn't know (a thread with no model
+    /// before its first turn).
+    Model { thread: String, model: String },
+    /// Whether a turn runs in `thread` right now (a `session.resume` answer).
+    Running { thread: String, running: bool },
+    /// A turn in `thread` ended (`message.complete`): its final text, when Hermes gave one.
+    TurnDone {
+        thread: String,
+        text: Option<String>,
+    },
+}
+
+/// The text of a review summary, Hermes's marker and label taken off. Hermes words it
+/// `💾 <label>: <summary>` in every locale (`display.review.summary_callback`; Chinese uses a
+/// full-width colon), and Odysseus words it as "Hermes learned", so the label would say it twice.
+/// Text without the marker is kept whole.
+pub fn review_line(text: &str) -> Option<String> {
+    let text = text.trim();
+    let text = match text.strip_prefix(REVIEW_MARKER) {
+        Some(rest) => match rest.find([':', '：']) {
+            Some(at) => {
+                let colon = rest[at..].chars().next().map_or(1, char::len_utf8);
+                &rest[at + colon..]
+            }
+            None => rest,
+        },
+        None => text,
+    };
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.to_string())
+}
+
+/// The marker Hermes puts before a review summary.
+const REVIEW_MARKER: &str = "\u{1F4BE}";
+
+/// The model in a gateway `session.info` (or a resume answer's `info`): `provider:model`, the
+/// bare model when no provider is named, empty when the model is empty. None when it names no
+/// model at all (a partial info).
+fn info_model(info: &Value) -> Option<String> {
+    let model = match info.get("model")? {
+        Value::String(m) => m.trim(),
+        Value::Null => "",
+        _ => return None,
+    };
+    let provider = info
+        .get("provider")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or("");
+    Some(match (provider, model) {
+        (_, "") => String::new(),
+        ("", model) => model.to_string(),
+        (provider, model) => format!("{provider}:{model}"),
+    })
+}
+
+/// What a gateway frame says about a thread the watcher is attached to. Answers (they have an
+/// `id`), other sessions and other kinds say nothing. Review summaries count for every attached
+/// thread; model changes only for the current one.
+fn frame_watch(frame: &Value, attached: &Attachments) -> Option<Watch> {
     if frame.get("id").is_some() {
         return None;
     }
     let params = frame.get("params")?;
-    if params.get("type").and_then(Value::as_str) != Some("review.summary")
-        || params.get("session_id").and_then(Value::as_str) != Some(session_id)
-    {
-        return None;
-    }
-    let text = params.get("payload")?.get("text")?.as_str()?;
-    let text = text
-        .trim()
-        .trim_start_matches(|c: char| !c.is_alphanumeric())
-        .trim();
-    let text = match text.get(..SUMMARY_LABEL.len()) {
-        Some(head) if head.eq_ignore_ascii_case(SUMMARY_LABEL) => {
-            text[SUMMARY_LABEL.len()..].trim()
+    let session_id = params.get("session_id").and_then(Value::as_str)?;
+    let (thread, current) = attached.find(session_id)?;
+    let payload = params.get("payload");
+    match params.get("type").and_then(Value::as_str)? {
+        "review.summary" => review_line(payload?.get("text")?.as_str()?).map(Watch::Learned),
+        "session.info" if current => Some(Watch::Model {
+            thread: thread.to_string(),
+            model: info_model(payload?)?,
+        }),
+        "message.complete" => {
+            let payload = payload?;
+            // An interrupted turn its interrupter continues has not ended.
+            if payload.get("paused").and_then(Value::as_bool) == Some(true) {
+                return None;
+            }
+            Some(Watch::TurnDone {
+                thread: thread.to_string(),
+                text: payload
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .filter(|t| !t.trim().is_empty())
+                    .map(str::to_string),
+            })
         }
-        _ => text,
-    };
-    (!text.is_empty()).then(|| text.to_string())
+        _ => None,
+    }
 }
 
-/// How Hermes's English locale starts the line (`display.review.summary_callback`); Odysseus
-/// words it as "Hermes learned", so the label would say it twice.
-const SUMMARY_LABEL: &str = "Self-improvement review:";
-
-/// The `subscription_id` of a `session.resume` answer: what `session.detach` needs.
-fn subscription_id(result: &Value) -> Option<String> {
-    result
-        .get("subscription_id")
+/// What a `session.resume` answer for `thread` says: the attachment (the session id Hermes
+/// resolved, which events carry and may differ from the one asked after a compression, and the
+/// subscription `session.detach` needs), and what it tells about the thread.
+fn resume_answer(result: &Value, thread: &str) -> Option<(Attached, Vec<Watch>)> {
+    let subscription_id = result.get("subscription_id").and_then(Value::as_str)?;
+    let session_id = result
+        .get("session_id")
         .and_then(Value::as_str)
-        .map(str::to_string)
+        .unwrap_or(thread);
+    let mut watches = Vec::new();
+    if let Some(model) = result.get("info").and_then(info_model) {
+        watches.push(Watch::Model {
+            thread: thread.to_string(),
+            model,
+        });
+    }
+    if let Some(running) = result.get("running").and_then(Value::as_bool) {
+        watches.push(Watch::Running {
+            thread: thread.to_string(),
+            running,
+        });
+    }
+    let attached = Attached {
+        thread: thread.to_string(),
+        session_id: session_id.to_string(),
+        subscription_id: subscription_id.to_string(),
+    };
+    Some((attached, watches))
 }
 
 /// How long the viewer waits before it connects again after the socket was lost: 1 s, then 5 s,
@@ -413,24 +527,100 @@ fn reconnect_wait(failures: u32) -> Duration {
     })
 }
 
-/// The thread this viewer is attached to: its session id and the subscription Hermes gave.
+/// How long the watcher stays attached to a thread after the user left it: Hermes's background
+/// review runs after the turn and can finish after a switch.
+const LINGER: Duration = Duration::from_secs(60);
+
+/// One thread the watcher is attached to: the id Odysseus knows it by, the gateway session id
+/// Hermes resolved it to, and the subscription Hermes gave.
+#[derive(Clone, Debug, PartialEq)]
 struct Attached {
+    thread: String,
     session_id: String,
     subscription_id: String,
 }
 
-/// Follows Hermes's own review summaries for the current thread (`thread` carries its session
-/// id, none while there is no thread). Hermes publishes `review.summary` on the gateway's event
-/// stream for every viewer of a session, but `hermes-acp` does not forward it; so this attaches
-/// to the thread as one more viewer on a socket of its own (`session.resume`, the way Hermes's
-/// own command line does), never the shared `Gateway`, whose calls skip events. `on_text` gets
-/// each summary. It reconnects when the socket is lost and follows the thread as it changes;
-/// it runs until the sender of `thread` is dropped.
-pub async fn follow_reviews(
+/// The threads the watcher is attached to: the current one, and earlier ones kept for `LINGER`
+/// after a switch.
+#[derive(Debug, Default)]
+struct Attachments {
+    current: Option<Attached>,
+    lingering: Vec<(Attached, Instant)>,
+}
+
+impl Attachments {
+    /// The thread odysseus follows changed at `now`: the current one lingers until `now + LINGER`.
+    fn release_current(&mut self, now: Instant) {
+        if let Some(current) = self.current.take() {
+            self.lingering.retain(|(a, _)| a.thread != current.thread);
+            self.lingering.push((current, now + LINGER));
+        }
+    }
+
+    /// `thread` taken back from the lingering ones (it is current again), if it lingers.
+    fn take_lingering(&mut self, thread: &str) -> Option<Attached> {
+        let at = self
+            .lingering
+            .iter()
+            .position(|(a, _)| a.thread == thread)?;
+        Some(self.lingering.remove(at).0)
+    }
+
+    /// The lingering threads whose time is up at `now`, no longer held.
+    fn expired(&mut self, now: Instant) -> Vec<Attached> {
+        let (gone, kept) = std::mem::take(&mut self.lingering)
+            .into_iter()
+            .partition(|(_, until)| *until <= now);
+        self.lingering = kept;
+        gone.into_iter().map(|(a, _)| a).collect()
+    }
+
+    /// When the next lingering thread's time is up.
+    fn next_deadline(&self) -> Option<Instant> {
+        self.lingering.iter().map(|(_, until)| *until).min()
+    }
+
+    /// The thread a frame for gateway session `session_id` belongs to, and whether it is current.
+    fn find(&self, session_id: &str) -> Option<(&str, bool)> {
+        if let Some(a) = self.current.as_ref().filter(|a| a.session_id == session_id) {
+            return Some((&a.thread, true));
+        }
+        self.lingering
+            .iter()
+            .find(|(a, _)| a.session_id == session_id)
+            .map(|(a, _)| (a.thread.as_str(), false))
+    }
+}
+
+/// Watches the current thread through the gateway (`thread` carries its session id, none while
+/// there is no thread). Hermes publishes review summaries, `session.info` and the end of every
+/// turn on the gateway's event stream for every viewer of a session, but `hermes-acp` forwards
+/// none of them to a viewer that didn't start the turn; so this attaches to the thread as one
+/// more viewer on a socket of its own (`session.resume`, the way Hermes's own command line does),
+/// never the shared `Gateway`, whose calls skip events. It stays attached to a thread `LINGER`
+/// after a switch, so a late review summary still shows. `on_watch` gets what it learns. It
+/// reconnects when the socket is lost and runs until the sender of `thread` is dropped.
+pub async fn watch_thread(
     ctx: impl Fn() -> Result<Ctx, String>,
-    mut thread: tokio::sync::watch::Receiver<Option<String>>,
-    mut on_text: impl FnMut(String),
+    thread: tokio::sync::watch::Receiver<Option<String>>,
+    on_watch: impl FnMut(Watch),
 ) {
+    let open = || async {
+        let ctx = ctx()?;
+        connect(&ctx).await
+    };
+    watch_with(open, thread, on_watch).await;
+}
+
+/// `watch_thread` with the gateway socket opened by `open` (a test opens one to a stand-in).
+async fn watch_with<Open, Opening>(
+    open: Open,
+    mut thread: tokio::sync::watch::Receiver<Option<String>>,
+    mut on_watch: impl FnMut(Watch),
+) where
+    Open: Fn() -> Opening,
+    Opening: std::future::Future<Output = Result<Socket, String>>,
+{
     let mut failures = 0u32;
     loop {
         // Nothing to follow until there is a thread.
@@ -439,11 +629,7 @@ pub async fn follow_reviews(
                 return;
             }
         }
-        let attempt = async {
-            let ctx = ctx()?;
-            connect(&ctx).await
-        };
-        let mut socket = match attempt.await {
+        let mut socket = match open().await {
             Ok(socket) => socket,
             Err(_) => {
                 failures += 1;
@@ -452,62 +638,71 @@ pub async fn follow_reviews(
             }
         };
         failures = 0;
-        let mut attached: Option<Attached> = None;
-        // The session id a failed resume was for: not asked again until the thread changes.
+        let mut attached = Attachments::default();
+        // The thread a failed resume was for: not asked again until the thread changes.
         let mut refused: Option<String> = None;
         let mut next_id = 0u64;
-        loop {
+        'socket: loop {
+            let now = Instant::now();
+            for old in attached.expired(now) {
+                next_id += 1;
+                if detach(&mut socket, next_id, &old).await.is_err() {
+                    break 'socket;
+                }
+            }
             let wanted = thread.borrow_and_update().clone();
-            let held = attached.as_ref().map(|a| a.session_id.clone());
+            let held = attached.current.as_ref().map(|a| a.thread.clone());
             if refused.is_some() && refused != wanted {
                 refused = None;
             }
             if held != wanted && refused != wanted {
-                if let Some(old) = attached.take() {
+                attached.release_current(now);
+                if let Some(wanted) = wanted {
+                    let kept = attached.take_lingering(&wanted);
                     next_id += 1;
-                    let request = json!({ "jsonrpc": "2.0", "id": next_id, "method": "session.detach",
-                        "params": { "session_id": old.session_id, "subscription_id": old.subscription_id } });
-                    if socket
-                        .send(Message::text(request.to_string()))
-                        .await
-                        .is_err()
-                    {
-                        break;
-                    }
-                }
-                if let Some(session_id) = wanted {
-                    next_id += 1;
-                    match resume(&mut socket, next_id, &session_id, &mut on_text).await {
-                        Ok(Some(subscription_id)) => {
-                            attached = Some(Attached {
-                                session_id,
-                                subscription_id,
-                            });
-                        }
+                    let resumed =
+                        resume(&mut socket, next_id, &wanted, &attached, &mut on_watch).await;
+                    let fresh = match resumed {
+                        Ok(Some(fresh)) => Some(fresh),
                         // Hermes does not know the session by that id (not_found, or an alias
-                        // ACP keeps): no summaries for this thread; Odysseus builds no mapping.
-                        Ok(None) => refused = Some(session_id),
-                        Err(()) => break,
+                        // ACP keeps): nothing to watch for this thread; Odysseus builds no mapping.
+                        Ok(None) => {
+                            refused = Some(wanted);
+                            None
+                        }
+                        Err(()) => break 'socket,
+                    };
+                    // A second resume on this socket may give a new subscription: the old one goes.
+                    if let Some(old) = kept.filter(|k| {
+                        fresh
+                            .as_ref()
+                            .is_none_or(|f| f.subscription_id != k.subscription_id)
+                    }) {
+                        next_id += 1;
+                        if detach(&mut socket, next_id, &old).await.is_err() {
+                            break 'socket;
+                        }
                     }
+                    attached.current = fresh;
                 }
                 continue;
             }
+            let deadline = attached.next_deadline();
             tokio::select! {
                 changed = thread.changed() => {
                     if changed.is_err() {
                         return;
                     }
                 }
+                _ = sleep_until(deadline), if deadline.is_some() => {}
                 frame = socket.next() => match frame {
                     Some(Ok(Message::Text(text))) => {
                         let Ok(frame) = serde_json::from_str::<Value>(text.as_str()) else { continue };
-                        if let Some(a) = &attached {
-                            if let Some(line) = review_text(&frame, &a.session_id) {
-                                on_text(line);
-                            }
+                        if let Some(watch) = frame_watch(&frame, &attached) {
+                            on_watch(watch);
                         }
                     }
-                    Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
+                    Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break 'socket,
                     Some(Ok(_)) => {}
                 },
             }
@@ -517,17 +712,35 @@ pub async fn follow_reviews(
     }
 }
 
-/// `session.resume` for `session_id` on the viewer's socket, with no transcript asked for. The
-/// subscription Hermes gives; none when Hermes answered with an error. Events that arrive while
-/// waiting go to `on_text`. `Err` when the socket is lost.
+async fn sleep_until(deadline: Option<Instant>) {
+    if let Some(deadline) = deadline {
+        tokio::time::sleep_until(deadline.into()).await;
+    }
+}
+
+/// `session.detach` for one attachment; the answer is not waited for.
+async fn detach(socket: &mut Socket, id: u64, attached: &Attached) -> Result<(), ()> {
+    let request = json!({ "jsonrpc": "2.0", "id": id, "method": "session.detach",
+        "params": { "session_id": attached.session_id, "subscription_id": attached.subscription_id } });
+    socket
+        .send(Message::text(request.to_string()))
+        .await
+        .map_err(drop)
+}
+
+/// `session.resume` for `thread` on the watcher's socket, with no transcript asked for. The
+/// attachment Hermes gives; none when Hermes answered with an error. What the answer says, and
+/// events for the threads already attached that arrive while waiting, go to `on_watch`. `Err`
+/// when the socket is lost.
 async fn resume(
     socket: &mut Socket,
     id: u64,
-    session_id: &str,
-    on_text: &mut impl FnMut(String),
-) -> Result<Option<String>, ()> {
+    thread: &str,
+    attached: &Attachments,
+    on_watch: &mut impl FnMut(Watch),
+) -> Result<Option<Attached>, ()> {
     let request = json!({ "jsonrpc": "2.0", "id": id, "method": "session.resume",
-        "params": { "session_id": session_id, "omit_messages": true } });
+        "params": { "session_id": thread, "omit_messages": true } });
     socket
         .send(Message::text(request.to_string()))
         .await
@@ -540,10 +753,16 @@ async fn resume(
                         continue;
                     };
                     if frame.get("id").and_then(Value::as_u64) == Some(id) {
-                        return Ok(answer(&frame).ok().and_then(|r| subscription_id(&r)));
+                        let Some((fresh, watches)) =
+                            answer(&frame).ok().and_then(|r| resume_answer(&r, thread))
+                        else {
+                            return Ok(None);
+                        };
+                        watches.into_iter().for_each(&mut *on_watch);
+                        return Ok(Some(fresh));
                     }
-                    if let Some(line) = review_text(&frame, session_id) {
-                        on_text(line);
+                    if let Some(watch) = frame_watch(&frame, attached) {
+                        on_watch(watch);
                     }
                 }
                 Some(Ok(Message::Close(_))) | Some(Err(_)) | None => return Err(()),
@@ -558,52 +777,341 @@ async fn resume(
 mod tests {
     use super::*;
 
-    #[test]
-    fn review_summaries_are_read_from_event_frames() {
-        let frame = |kind: &str, session: &str, text: &str| {
-            json!({ "jsonrpc": "2.0", "method": "event", "params": {
-                "type": kind, "session_id": session, "payload": { "text": text } } })
-        };
-        assert_eq!(
-            review_text(
-                &frame(
-                    "review.summary",
-                    "s1",
-                    "\u{1F4BE} Self-improvement review: Memory updated"
-                ),
-                "s1"
-            ),
-            Some("Memory updated".into())
-        );
-        assert_eq!(
-            review_text(&frame("review.summary", "s1", "  Skill 'x' created "), "s1"),
-            Some("Skill 'x' created".into())
-        );
-        // Another session, another kind, no text, and an answer are not summaries.
-        assert_eq!(review_text(&frame("review.summary", "s2", "a"), "s1"), None);
-        assert_eq!(review_text(&frame("message.delta", "s1", "a"), "s1"), None);
-        assert_eq!(
-            review_text(&frame("review.summary", "s1", " \u{1F4BE} "), "s1"),
-            None
-        );
-        assert_eq!(review_text(&json!({ "id": 3, "result": {} }), "s1"), None);
-        assert_eq!(
-            review_text(
-                &json!({ "id": 3, "params": { "type": "review.summary", "session_id": "s1",
-                "payload": { "text": "a" } } }),
-                "s1"
-            ),
-            None
-        );
+    fn event(kind: &str, session: &str, payload: Value) -> Value {
+        json!({ "jsonrpc": "2.0", "method": "event", "params": {
+            "type": kind, "session_id": session, "payload": payload } })
+    }
+
+    fn attached(thread: &str, session: &str, sub: &str) -> Attached {
+        Attached {
+            thread: thread.into(),
+            session_id: session.into(),
+            subscription_id: sub.into(),
+        }
+    }
+
+    /// Attached to `t1` (gateway session `g1`) as the current thread.
+    fn current_t1() -> Attachments {
+        Attachments {
+            current: Some(attached("t1", "g1", "sub-1")),
+            lingering: Vec::new(),
+        }
     }
 
     #[test]
-    fn a_resume_answer_carries_the_subscription() {
+    fn review_lines_lose_the_marker_and_label_in_any_language() {
+        for (text, want) in [
+            (
+                "\u{1F4BE} Self-improvement review: Memory updated",
+                Some("Memory updated"),
+            ),
+            (
+                "\u{1F4BE} Revue d'auto-amélioration : Skill créé",
+                Some("Skill créé"),
+            ),
+            ("\u{1F4BE} 自我改进回顾：记住了", Some("记住了")),
+            ("\u{1F4BE} Selbstverbesserungs-Review: a: b", Some("a: b")),
+            ("  Skill 'x' created ", Some("Skill 'x' created")),
+            ("Note: kept whole", Some("Note: kept whole")),
+            (" \u{1F4BE} ", None),
+            ("\u{1F4BE} Self-improvement review:  ", None),
+        ] {
+            assert_eq!(review_line(text).as_deref(), want, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn frames_are_read_for_the_resolved_session_id() {
+        let held = current_t1();
+        let summary = |s: &str| {
+            event(
+                "review.summary",
+                s,
+                json!({ "text": "\u{1F4BE} Self-improvement review: Memory updated" }),
+            )
+        };
         assert_eq!(
-            subscription_id(&json!({ "subscription_id": "sub-1", "session_id": "s1" })),
-            Some("sub-1".into())
+            frame_watch(&summary("g1"), &held),
+            Some(Watch::Learned("Memory updated".into()))
         );
-        assert_eq!(subscription_id(&json!({})), None);
+        // The id Odysseus asked with is not what events carry once Hermes resolved it.
+        assert_eq!(frame_watch(&summary("t1"), &held), None);
+        assert_eq!(frame_watch(&summary("g2"), &held), None);
+        // Another kind, an empty text and an answer say nothing.
+        let delta = event("message.delta", "g1", json!({ "text": "a" }));
+        assert_eq!(frame_watch(&delta, &held), None);
+        let empty = event("review.summary", "g1", json!({ "text": " \u{1F4BE} " }));
+        assert_eq!(frame_watch(&empty, &held), None);
+        let answer = json!({ "id": 3, "params": { "type": "review.summary", "session_id": "g1",
+            "payload": { "text": "a" } } });
+        assert_eq!(frame_watch(&answer, &held), None);
+    }
+
+    #[test]
+    fn session_info_names_the_model_the_gateway_runs() {
+        let held = current_t1();
+        let info = |payload: Value| frame_watch(&event("session.info", "g1", payload), &held);
+        let model = |m: &str| {
+            Some(Watch::Model {
+                thread: "t1".into(),
+                model: m.into(),
+            })
+        };
+        assert_eq!(
+            info(json!({ "model": "kimi-k3", "provider": "moonshot" })),
+            model("moonshot:kimi-k3")
+        );
+        assert_eq!(info(json!({ "model": "kimi-k3" })), model("kimi-k3"));
+        // A thread with no model before its first turn: the gateway doesn't know either.
+        assert_eq!(info(json!({ "model": "", "lazy": true })), model(""));
+        assert_eq!(info(json!({ "model": null })), model(""));
+        assert_eq!(info(json!({ "title": "x" })), None);
+    }
+
+    #[test]
+    fn a_lingering_thread_still_gets_its_summary_but_not_its_model() {
+        let mut held = current_t1();
+        held.release_current(Instant::now());
+        let summary = event("review.summary", "g1", json!({ "text": "Skill saved" }));
+        assert_eq!(
+            frame_watch(&summary, &held),
+            Some(Watch::Learned("Skill saved".into()))
+        );
+        let info = event("session.info", "g1", json!({ "model": "m" }));
+        assert_eq!(frame_watch(&info, &held), None);
+    }
+
+    #[test]
+    fn a_finished_turn_is_reported_unless_it_only_paused() {
+        let held = current_t1();
+        let done = |payload: Value| frame_watch(&event("message.complete", "g1", payload), &held);
+        assert_eq!(
+            done(json!({ "text": "All done.", "status": "complete" })),
+            Some(Watch::TurnDone {
+                thread: "t1".into(),
+                text: Some("All done.".into())
+            })
+        );
+        assert_eq!(
+            done(json!({ "text": "", "status": "error" })),
+            Some(Watch::TurnDone {
+                thread: "t1".into(),
+                text: None
+            })
+        );
+        assert_eq!(done(json!({ "text": "x", "paused": true })), None);
+    }
+
+    #[test]
+    fn a_resume_answer_gives_the_attachment_model_and_running_state() {
+        let result = json!({ "session_id": "g1", "subscription_id": "sub-1", "running": true,
+            "info": { "model": "kimi-k3", "provider": "moonshot" } });
+        let (fresh, watches) = resume_answer(&result, "t1").expect("attached");
+        assert_eq!(fresh, attached("t1", "g1", "sub-1"));
+        assert_eq!(
+            watches,
+            [
+                Watch::Model {
+                    thread: "t1".into(),
+                    model: "moonshot:kimi-k3".into()
+                },
+                Watch::Running {
+                    thread: "t1".into(),
+                    running: true
+                }
+            ]
+        );
+        // No resolved id: the asked one. No subscription: not held.
+        let (fresh, watches) = resume_answer(&json!({ "subscription_id": "s" }), "t1").unwrap();
+        assert_eq!(fresh.session_id, "t1");
+        assert!(watches.is_empty());
+        assert!(resume_answer(&json!({ "session_id": "g1" }), "t1").is_none());
+    }
+
+    #[test]
+    fn a_left_thread_lingers_for_a_minute_then_is_detached() {
+        let start = Instant::now();
+        let mut held = current_t1();
+        held.release_current(start);
+        assert!(held.current.is_none());
+        assert_eq!(held.next_deadline(), Some(start + LINGER));
+        assert!(held
+            .expired(start + LINGER - Duration::from_secs(1))
+            .is_empty());
+        assert_eq!(
+            held.expired(start + LINGER),
+            [attached("t1", "g1", "sub-1")]
+        );
+        assert!(held.lingering.is_empty());
+        assert_eq!(held.next_deadline(), None);
+    }
+
+    #[test]
+    fn going_back_to_a_lingering_thread_takes_it_back() {
+        let now = Instant::now();
+        let mut held = current_t1();
+        held.release_current(now);
+        held.current = Some(attached_t2());
+        held.release_current(now);
+        assert_eq!(held.lingering.len(), 2);
+        assert_eq!(
+            held.take_lingering("t1"),
+            Some(attached("t1", "g1", "sub-1"))
+        );
+        assert_eq!(held.take_lingering("t1"), None);
+        assert_eq!(held.find("g2"), Some(("t2", false)));
+    }
+
+    fn attached_t2() -> Attached {
+        attached("t2", "g2", "sub-2")
+    }
+
+    #[test]
+    fn leaving_a_thread_twice_keeps_one_linger() {
+        let now = Instant::now();
+        let mut held = current_t1();
+        held.release_current(now);
+        held.current = Some(attached("t1", "g1", "sub-3"));
+        held.release_current(now + Duration::from_secs(5));
+        assert_eq!(held.lingering.len(), 1);
+        assert_eq!(held.lingering[0].0.subscription_id, "sub-3");
+    }
+
+    /// A stand-in for Hermes's gateway on 127.0.0.1. It answers `session.resume` for `tN` as
+    /// gateway session `gN` (a turn runs in t1 only), records every method asked, and sends the
+    /// frames the test pushes.
+    async fn fake_gateway() -> (
+        String,
+        tokio::sync::mpsc::UnboundedSender<Value>,
+        std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    ) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let (push, mut pushed) = tokio::sync::mpsc::unbounded_channel::<Value>();
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = asked.clone();
+        tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+            loop {
+                tokio::select! {
+                    frame = ws.next() => {
+                        let Some(Ok(Message::Text(text))) = frame else { return };
+                        let request: Value = serde_json::from_str(text.as_str()).unwrap();
+                        let method = request["method"].as_str().unwrap_or("").to_string();
+                        let thread = request["params"]["session_id"].as_str().unwrap_or("").to_string();
+                        log.lock().unwrap().push(format!("{method} {thread}"));
+                        let result = if method == "session.resume" {
+                            json!({ "session_id": thread.replace('t', "g"),
+                                "subscription_id": format!("sub-{thread}"), "running": thread == "t1",
+                                "info": { "model": "kimi-k3", "provider": "moonshot" } })
+                        } else {
+                            json!({})
+                        };
+                        let reply = json!({ "jsonrpc": "2.0", "id": request["id"], "result": result });
+                        if ws.send(Message::text(reply.to_string())).await.is_err() {
+                            return;
+                        }
+                    }
+                    Some(frame) = pushed.recv() => {
+                        if ws.send(Message::text(frame.to_string())).await.is_err() {
+                            return;
+                        }
+                    }
+                }
+            }
+        });
+        (url, push, asked)
+    }
+
+    async fn next(seen: &mut tokio::sync::mpsc::UnboundedReceiver<Watch>) -> Watch {
+        tokio::time::timeout(Duration::from_secs(5), seen.recv())
+            .await
+            .expect("the watcher reports in time")
+            .expect("the watcher runs")
+    }
+
+    #[tokio::test]
+    async fn the_watcher_follows_the_thread_through_a_gateway() {
+        let (url, push, asked) = fake_gateway().await;
+        let (thread, followed) = tokio::sync::watch::channel(Some("t1".to_string()));
+        let (seen_tx, mut seen) = tokio::sync::mpsc::unbounded_channel();
+        let open = move || {
+            let url = url.clone();
+            async move {
+                tokio_tungstenite::connect_async(url)
+                    .await
+                    .map(|(socket, _)| socket)
+                    .map_err(|e| e.to_string())
+            }
+        };
+        let watcher = tokio::spawn(watch_with(open, followed, move |w| {
+            let _ = seen_tx.send(w);
+        }));
+        let model = |t: &str| Watch::Model {
+            thread: t.into(),
+            model: "moonshot:kimi-k3".into(),
+        };
+        let learned = |text: &str| Watch::Learned(text.into());
+        // Attached: the gateway's model and that a turn runs.
+        assert_eq!(next(&mut seen).await, model("t1"));
+        assert_eq!(
+            next(&mut seen).await,
+            Watch::Running {
+                thread: "t1".into(),
+                running: true
+            }
+        );
+        // Events carry the id Hermes resolved, g1.
+        push.send(event(
+            "review.summary",
+            "g1",
+            json!({ "text": "\u{1F4BE} Self-improvement review: Memory updated" }),
+        ))
+        .unwrap();
+        assert_eq!(next(&mut seen).await, learned("Memory updated"));
+        push.send(event("message.complete", "g1", json!({ "text": "Done." })))
+            .unwrap();
+        assert_eq!(
+            next(&mut seen).await,
+            Watch::TurnDone {
+                thread: "t1".into(),
+                text: Some("Done.".into())
+            }
+        );
+        // A switch: t2 is followed, and t1 still is for a while.
+        thread.send(Some("t2".into())).unwrap();
+        assert_eq!(next(&mut seen).await, model("t2"));
+        assert_eq!(
+            next(&mut seen).await,
+            Watch::Running {
+                thread: "t2".into(),
+                running: false
+            }
+        );
+        push.send(event(
+            "review.summary",
+            "g1",
+            json!({ "text": "Skill saved" }),
+        ))
+        .unwrap();
+        assert_eq!(next(&mut seen).await, learned("Skill saved"));
+        // The left thread's model no longer matters: only the next summary comes through.
+        push.send(event("session.info", "g1", json!({ "model": "other" })))
+            .unwrap();
+        push.send(event("review.summary", "g2", json!({ "text": "Noted" })))
+            .unwrap();
+        assert_eq!(next(&mut seen).await, learned("Noted"));
+        assert_eq!(
+            *asked.lock().unwrap(),
+            ["session.resume t1", "session.resume t2"],
+            "t1 is not detached at once"
+        );
+        drop(thread);
+        tokio::time::timeout(Duration::from_secs(5), watcher)
+            .await
+            .expect("the watcher ends with its thread sender")
+            .unwrap();
     }
 
     #[test]

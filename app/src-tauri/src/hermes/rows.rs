@@ -174,7 +174,9 @@ pub fn approval_mode(output: &str) -> ApprovalMode {
     }
 }
 
-/// The thinking levels Hermes knows (`hermes_constants.VALID_REASONING_EFFORTS`, and "none").
+/// The thinking levels Hermes knows (`hermes_constants.VALID_REASONING_EFFORTS`, and "none"): a
+/// copy only for when Hermes can't say. Settings shows the levels the current thread offers
+/// (`thinkingLevels`); with no thread up, Hermes lists them nowhere Odysseus can read.
 pub const THINKING_LEVELS: [&str; 8] = [
     "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra",
 ];

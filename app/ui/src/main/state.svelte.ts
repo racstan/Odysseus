@@ -706,6 +706,17 @@ export class MainState {
 				void this.loadTranscript();
 				this.#armBubble();
 				break;
+			case "reply_resumed":
+				// Hermes's connection restarted while it answered; the answer runs on in Hermes.
+				if (reply?.id === message.id) {
+					reply.text = message.text;
+					reply.done = false;
+					reply.aborted = false;
+					reply.error = undefined;
+				} else this.reply = emptyReply(message.id, { text: message.text });
+				this.busy = true;
+				this.eyes.setActivity("thinking");
+				break;
 			case "action_delta":
 				if (reply?.id === message.id) reply.text += message.delta;
 				if (!this.#replaceActions.has(message.id)) this.eyes.setActivity("speaking");

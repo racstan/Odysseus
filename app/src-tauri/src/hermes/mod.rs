@@ -38,6 +38,9 @@ use rpc::Rpc;
 /// The webview event that carries `protocol::Event`s.
 pub const HERMES_EVENT: &str = "hermes";
 const NOT_CONNECTED: &str = "Hermes is not connected yet";
+/// What the user is told when Hermes keeps refusing to restart its gateway after a change.
+const GATEWAY_REFUSED: &str =
+    "Hermes couldn't restart its gateway, so some changed settings apply after its next restart.";
 const FIRST_BACKOFF: Duration = Duration::from_secs(1);
 const MAX_BACKOFF: Duration = Duration::from_secs(60);
 /// A run this long counts as healthy: the next failure starts the backoff over.
@@ -66,9 +69,12 @@ pub struct Hermes {
     installing: AtomicBool,
     /// Odysseus' windows are hidden from screen capture while Hermes uses the computer.
     capture_hidden: AtomicBool,
-    /// The current thread's session id, none while Hermes is not up: what the review-summary
-    /// viewer (`admin::follow_reviews`) follows.
+    /// The current thread's session id, none while Hermes is not up: what the thread watcher
+    /// (`admin::watch_thread`) follows.
     thread: tokio::sync::watch::Sender<Option<String>>,
+    /// A reply `hermes-acp` closed under while the gateway runs it on, until the next link takes
+    /// it back (`run_once`). The watcher notes meanwhile whether it still runs or ended.
+    orphan: Mutex<Option<acp::Orphan>>,
 }
 
 impl Hermes {
@@ -106,6 +112,19 @@ impl Hermes {
             .unwrap_or_else(|e| e.into_inner())
             .clone()
     }
+
+    fn orphan(&self) -> std::sync::MutexGuard<'_, Option<acp::Orphan>> {
+        self.orphan.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Restarts `hermes-acp` on purpose: what runs is cancelled first, so nothing is left running
+    /// in Hermes's gateway with no one watching it.
+    fn restart_now(&self) {
+        if let Some(link) = self.link() {
+            link.stop_for_restart();
+        }
+        self.restart.notify_one();
+    }
 }
 
 /// Tells every window, the log (ODYSSEUS_DEBUG) and the action paste-back about `event`.
@@ -132,12 +151,15 @@ pub fn emit(app: &AppHandle, event: &Event) {
 }
 
 /// Whether `event` starts or ends the time Hermes uses the computer: it starts with a
-/// `computer_use` tool call and ends with the reply (done, stopped or failed) or when Hermes
-/// stops running.
+/// `computer_use` tool call and ends with the reply or action (done, stopped or failed) or when
+/// Hermes stops running. An error that is no turn's own (a Settings change that failed) ends
+/// nothing.
 fn capture_change(event: &Event) -> Option<bool> {
     match event {
         Event::ToolStart { name, .. } if name == "computer_use" => Some(true),
-        Event::ReplyEnd { .. } | Event::Error { .. } => Some(false),
+        Event::ReplyEnd { .. } | Event::ActionEnd { .. } | Event::Error { id: Some(_), .. } => {
+            Some(false)
+        }
         Event::Status(state) if !matches!(state, HermesState::Ready { .. }) => Some(false),
         _ => None,
     }
@@ -168,7 +190,7 @@ fn emit_status(app: &AppHandle, state: HermesState) {
 pub fn start(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(reload_loop(app.clone()));
-    tauri::async_runtime::spawn(learned_loop(app.clone()));
+    tauri::async_runtime::spawn(watch_loop(app.clone()));
     tauri::async_runtime::spawn(supervise(app));
 }
 
@@ -189,20 +211,58 @@ async fn reload_loop(app: AppHandle) {
             tokio::time::sleep(RELOAD_POLL).await;
         }
         hermes.reload_gateway.store(true, Ordering::SeqCst);
-        hermes.restart.notify_one();
+        hermes.restart_now();
     }
 }
 
-/// Tells the windows what Hermes's background review saved, as it publishes it (`Event::Learned`).
-async fn learned_loop(app: AppHandle) {
+/// Follows the current thread through Hermes's gateway (`admin::watch_thread`): what its
+/// background review saved, the model it really runs, and whether a reply that outlived
+/// `hermes-acp` still runs.
+async fn watch_loop(app: AppHandle) {
     let thread = app.state::<Hermes>().thread.subscribe();
     let ctx_app = app.clone();
-    admin::follow_reviews(
+    admin::watch_thread(
         move || admin_ctx(&ctx_app),
         thread,
-        |text| emit(&app, &Event::Learned { text }),
+        |watch| on_watch(&app, watch),
     )
     .await;
+}
+
+fn on_watch(app: &AppHandle, watch: admin::Watch) {
+    let hermes = app.state::<Hermes>();
+    match watch {
+        admin::Watch::Learned(text) => emit(app, &Event::Learned { text }),
+        admin::Watch::Model { thread, model } => {
+            if let Some(link) = hermes.link() {
+                link.on_gateway_model(&thread, &model);
+            }
+        }
+        admin::Watch::Running { thread, running } => {
+            on_gateway_turn(&hermes, &thread, running, None)
+        }
+        admin::Watch::TurnDone { thread, text } => {
+            on_gateway_turn(&hermes, &thread, false, text.as_deref())
+        }
+    }
+}
+
+/// The gateway says whether a turn runs in `thread`: a reply set aside after `hermes-acp`
+/// closed notes it until a link takes it back; a reply a link took back is confirmed or ended.
+/// The orphan's lock is held throughout, so a link taking it back at the same time sees it.
+fn on_gateway_turn(hermes: &Hermes, thread: &str, running: bool, text: Option<&str>) {
+    let mut slot = hermes.orphan();
+    if let Some(orphan) = slot.as_mut().filter(|o| o.session == thread) {
+        if running {
+            orphan.running = true;
+        } else {
+            orphan.done = Some(text.unwrap_or("").to_string());
+        }
+        return;
+    }
+    if let Some(link) = hermes.link() {
+        link.on_gateway_turn(thread, running, text);
+    }
 }
 
 fn find_cli(app: &AppHandle) -> Option<std::path::PathBuf> {
@@ -342,7 +402,19 @@ async fn run_once(app: &AppHandle) -> Outcome {
     if let Ok(ctx) = admin_ctx(app) {
         migrate_legacy(app, &ctx).await;
         if hermes.reload_gateway.swap(false, Ordering::SeqCst) {
-            admin::restart_gateway(&hermes.gateway, &ctx).await;
+            if let Err(reason) = admin::restart_gateway(&hermes.gateway, &ctx).await {
+                // Tried again at the next start of hermes-acp.
+                hermes.reload_gateway.store(true, Ordering::SeqCst);
+                crate::eventlog::record("gateway_restart_refused", &json!(reason));
+                emit(
+                    app,
+                    &Event::Error {
+                        id: None,
+                        error_kind: ErrorKind::Hermes,
+                        message: GATEWAY_REFUSED.into(),
+                    },
+                );
+            }
         }
     }
     let cwd = app.path().home_dir().unwrap_or_else(|_| home.clone());
@@ -395,10 +467,20 @@ async fn run_once(app: &AppHandle) -> Outcome {
 
     hermes.set_link(Some(link.clone()));
     emit_status(app, HermesState::Ready { version });
+    // A reply the last `hermes-acp` closed under goes on, if Hermes still runs it.
+    {
+        let mut slot = hermes.orphan();
+        if let Some(orphan) = slot.take() {
+            link.adopt(orphan);
+        }
+    }
     let outcome = tokio::select! {
         _ = rpc.wait_closed() => Outcome::Failed(failure_message("Hermes stopped", &rpc)),
         _ = hermes.restart.notified() => Outcome::Restart,
     };
+    if let Some(orphan) = link.orphan_turn() {
+        *hermes.orphan() = Some(orphan);
+    }
     hermes.set_link(None);
     link.on_closed();
     rpc.shutdown(Duration::from_millis(500)).await;
@@ -414,7 +496,7 @@ pub async fn handle(app: &AppHandle, command: &Command) -> Result<Value, String>
     let hermes = app.state::<Hermes>();
     match command {
         Command::Restart => {
-            hermes.restart.notify_one();
+            hermes.restart_now();
             Ok(Value::Null)
         }
         Command::CredentialsOffer => {
@@ -425,7 +507,7 @@ pub async fn handle(app: &AppHandle, command: &Command) -> Result<Value, String>
             let (home, user) = homes(app);
             let user = user.ok_or("Couldn't find your own Hermes home")?;
             home::copy_credentials(&user, &home).map_err(|e| e.to_string())?;
-            hermes.restart.notify_one();
+            hermes.restart_now();
             Ok(Value::Null)
         }
         Command::Transcript | Command::HistoryList { .. } if hermes.link().is_none() => {
@@ -469,10 +551,14 @@ async fn admin_command(app: &AppHandle, command: &Command) -> Result<Value, Stri
     };
     // Settings shows which model the current thread uses, which only the link knows.
     let result = match (command, result) {
-        (Command::HermesSettings | Command::ModelsRefresh, Ok(settings)) => Ok(with_thread_model(
-            settings,
-            hermes.link().and_then(|l| l.thread_model()),
-        )),
+        (Command::HermesSettings | Command::ModelsRefresh, Ok(settings)) => {
+            let link = hermes.link();
+            Ok(with_thread_state(
+                settings,
+                link.as_ref().and_then(|l| l.thread_model()),
+                link.map(|l| l.thinking_levels()).unwrap_or_default(),
+            ))
+        }
         (_, result) => result,
     };
     if command.changes_settings() {
@@ -494,9 +580,18 @@ async fn admin_command(app: &AppHandle, command: &Command) -> Result<Value, Stri
 }
 
 /// The Settings answer with `threadModel` set when the thread's model is known.
-fn with_thread_model(mut settings: Value, model: Option<String>) -> Value {
-    if let (Some(object), Some(model)) = (settings.as_object_mut(), model) {
+fn with_thread_state(mut settings: Value, model: Option<String>, levels: Vec<String>) -> Value {
+    let Some(object) = settings.as_object_mut() else {
+        return settings;
+    };
+    if let Some(model) = model {
         object.insert("threadModel".into(), Value::String(model));
+    }
+    // Hermes's own list of levels (its thread offers them); "default" is the thread's, not one
+    // a default can be set to.
+    let levels: Vec<String> = levels.into_iter().filter(|l| l != "default").collect();
+    if !levels.is_empty() {
+        object.insert("thinkingLevels".into(), json!(levels));
     }
     settings
 }
@@ -505,6 +600,7 @@ fn with_thread_model(mut settings: Value, model: Option<String>) -> Value {
 fn homes(app: &AppHandle) -> (std::path::PathBuf, Option<std::path::PathBuf>) {
     let mine = home_dir(&app.state::<Store>());
     let user = home::user_home_dir(
+        std::env::var_os("HERMES_HOME").as_deref(),
         app.path().local_data_dir().ok().as_deref(),
         app.path().home_dir().ok().as_deref(),
     );
@@ -638,6 +734,21 @@ mod tests {
             aborted: true,
         };
         assert_eq!(capture_change(&end), Some(false));
+        let error = |id: Option<&str>| Event::Error {
+            id: id.map(str::to_string),
+            error_kind: ErrorKind::Hermes,
+            message: "x".into(),
+        };
+        assert_eq!(capture_change(&error(Some("p"))), Some(false));
+        // A Settings failure is not the turn's: Hermes may still be using the computer.
+        assert_eq!(capture_change(&error(None)), None);
+        let action = Event::ActionEnd {
+            id: "a".into(),
+            text: String::new(),
+            output: protocol::ActionOutput::Show,
+            aborted: false,
+        };
+        assert_eq!(capture_change(&action), Some(false));
         let ready = Event::Status(HermesState::Ready {
             version: "1".into(),
         });

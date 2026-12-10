@@ -141,6 +141,12 @@ pub enum Event {
         text: String,
         aborted: bool,
     },
+    /// A reply that outlived a restart of `hermes-acp` goes on: `text` is what it said so far,
+    /// and its deltas and end follow as usual.
+    ReplyResumed {
+        id: String,
+        text: String,
+    },
     Context {
         tokens: u64,
         context_window: u64,

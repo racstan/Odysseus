@@ -25,8 +25,13 @@ export function threadModelNote(threadModel: string | undefined, provider: strin
 	return `This chat uses ${modelName(threadModel)}; new chats use ${model}.`;
 }
 
-/** The thinking levels Hermes knows, lightest first. */
+/** The thinking levels Hermes knows, lightest first: a copy for when Hermes can't say (no thread up). */
 export const THINKING_CHOICES = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
+
+/** The thinking levels Settings offers: Hermes's own list when it gave one, else the copy. */
+export function thinkingChoices(offered: string[] | undefined): string[] {
+	return offered?.length ? offered : THINKING_CHOICES;
+}
 
 /** The kinds of add-on, as the tabs of Settings > Add-ons. */
 export const ADDON_TABS: { kind: AddonKind; label: string; empty: string; blurb: string }[] = [

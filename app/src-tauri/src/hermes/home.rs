@@ -40,9 +40,17 @@ pub fn home_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("hermes")
 }
 
-/// The user's own Hermes home on this machine: the native Windows install keeps it in
-/// `%LOCALAPPDATA%\hermes`, other systems in `~/.hermes`.
-pub fn user_home_dir(local_data_dir: Option<&Path>, home_dir: Option<&Path>) -> Option<PathBuf> {
+/// The user's own Hermes home on this machine: `HERMES_HOME` when the user set it (`env_home`,
+/// from Odysseus' own environment, which only Hermes's children get changed), else where the
+/// native Windows install keeps it, `%LOCALAPPDATA%\hermes`, or `~/.hermes` on other systems.
+pub fn user_home_dir(
+    env_home: Option<&std::ffi::OsStr>,
+    local_data_dir: Option<&Path>,
+    home_dir: Option<&Path>,
+) -> Option<PathBuf> {
+    if let Some(home) = env_home.filter(|h| !h.is_empty()) {
+        return Some(PathBuf::from(home));
+    }
     if cfg!(windows) {
         local_data_dir.map(|d| d.join("hermes"))
     } else {
@@ -359,11 +367,25 @@ mod tests {
     fn user_home_follows_the_platform() {
         let local = Path::new("L");
         let home = Path::new("H");
-        let found = user_home_dir(Some(local), Some(home)).unwrap();
+        let found = user_home_dir(None, Some(local), Some(home)).unwrap();
         if cfg!(windows) {
             assert_eq!(found, local.join("hermes"));
         } else {
             assert_eq!(found, home.join(".hermes"));
         }
+        let empty = std::ffi::OsStr::new("");
+        assert_eq!(
+            user_home_dir(Some(empty), Some(local), Some(home)),
+            Some(found)
+        );
+    }
+
+    #[test]
+    fn user_home_honors_hermes_home() {
+        let set = std::ffi::OsStr::new("D:\\hermes-home");
+        assert_eq!(
+            user_home_dir(Some(set), Some(Path::new("L")), Some(Path::new("H"))),
+            Some(PathBuf::from("D:\\hermes-home"))
+        );
     }
 }
