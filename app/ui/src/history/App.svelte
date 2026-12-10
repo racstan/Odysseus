@@ -277,21 +277,24 @@
 		flex-direction: column;
 		min-height: 0;
 	}
+	/* The title keeps a readable width; with Delete's confirm the buttons wrap under it. */
 	header {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 12px;
 		padding: 16px 18px 12px;
 		border-bottom: 1px solid var(--line);
 	}
 	h1 {
-		flex: 1;
+		flex: 1 1 10em;
+		min-width: 0;
 		margin: 0;
 		font-size: 15px;
 		font-weight: 600;
 		overflow: hidden;
 		text-overflow: ellipsis;
-		overflow-wrap: anywhere;
+		white-space: nowrap;
 	}
 	.placeholder { margin: auto; padding: 28px; color: var(--muted); text-align: center; }
 	.placeholder h1 { color: var(--text); }
