@@ -6,10 +6,6 @@
 export const STOP_RESUMED =
 	"Hermes can't stop this reply: it was picked up again after Hermes's connection restarted, and Hermes only stops replies it started on this connection. It ends on its own.";
 
-/** In the bar, where the model would be, before a new chat's first reply. */
-export const MODEL_PENDING = "Model shown after the first reply";
-export const MODEL_PENDING_HINT = "Hermes says which model a new chat uses only once it has answered once.";
-
 /** By the thinking select in Settings while no chat is open. */
 export const THINKING_COPY =
 	"No chat is open, so Hermes can't list its levels: these are Odysseus's copy of them, and your model may not take every one.";

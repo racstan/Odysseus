@@ -44,7 +44,7 @@ You don't need an action key to work on a selection. Select text, open Odysseus 
 
 ## History
 
-Right-click the eyes > History lists your past threads and the actions you ran. They are Hermes sessions. Read one, search them, or "Restore as current" to carry on a thread.
+Right-click the eyes > History lists your past threads and the actions you ran. They are Hermes sessions. Read one, search them, "Restore as current" to carry on a thread, or "Delete" to remove one for good (not the chat you are in: start a new chat first).
 
 ## Models, keys, memory and tools
 
@@ -67,7 +67,6 @@ Changes apply from the next reply: Odysseus waits until nothing is running, then
 Odysseus shows what Hermes does and builds nothing Hermes lacks, so these wait for Hermes. Settings > Hermes has the same list.
 
 - **Stop a reply picked up after a reconnect.** If Hermes's connection restarts while it answers, the reply carries on and shows again, but Stop is greyed (hover it to see why) until the reply ends.
-- **Name a new chat's model before it answers.** The bar says "Model shown after the first reply" until then.
 - **List thinking levels with no chat open.** Settings > Model > Thinking then offers Odysseus's own copy of Hermes's levels, and says so.
 - **Voice.** Talking and spoken replies come back in the next version, through Hermes's own speech (TTS).
 - **Winku features Hermes has no part for:** Visuals (charts and pages drawn into a reply), memory undo, clipboard history and hold-to-talk are left out until Hermes offers them.

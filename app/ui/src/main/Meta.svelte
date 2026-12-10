@@ -1,23 +1,18 @@
 <script lang="ts">
-	// New chat and History, the context meter and thinking level, with what else is pending: an update to install. In the bar until the message reaches them; then
+	// New chat and History and the context meter, with what else is pending: an update to install. In the bar until the message reaches them; then
 	// they float off it so the message has the whole bar: as pills of their own in the
 	// strip on the pill's far side ("pills"), or, when the pill is against that screen edge, as
 	// one pill beside the attachments ("merged").
-	import { fly } from "svelte/transition";
-	import { backOut, ms } from "../lib/motion.ts";
+	// The model and thinking level are set only in Settings > Model, so they take no room here.
 	import { effectiveBinding } from "../lib/hotkey.ts";
-	import { modelName } from "../lib/adminview.ts";
-	import { MODEL_PENDING, MODEL_PENDING_HINT, STOP_RESUMED } from "../lib/limits.ts";
+	import { STOP_RESUMED } from "../lib/limits.ts";
 	import { shell } from "../lib/shell.ts";
 	import type { MainState } from "./state.svelte.ts";
 
 	let { app, look = "bar" }: { app: MainState; look?: "bar" | "pills" | "merged" } = $props();
 
-	// The chip's tooltip names the real keys: the binding with the leader key applied.
-	const thinkingKey = $derived(app.settings?.hotkeys.cycleThinking ? effectiveBinding(app.settings.hotkeys.cycleThinking, app.settings.leaderKey) : "");
+	// The tooltip names the real keys: the binding with the leader key applied.
 	const clearKey = $derived(app.settings?.hotkeys.clear ? effectiveBinding(app.settings.hotkeys.clear, app.settings.leaderKey) : "");
-	// Only the model, after the provider's name; the whole id is in the tooltip.
-	const model = $derived(modelName(app.threadModel));
 	const ctx = $derived(app.contextPercent === null ? null : Math.round(app.contextPercent));
 </script>
 
@@ -39,8 +34,18 @@
 	{/if}
 	{#if !app.busy}
 		<!-- A new thread, and the history window where an old one is restored. -->
-		<button type="button" class="mono item level icon" title={clearKey ? `New chat (${clearKey})` : "New chat"} onmousedown={(event) => event.preventDefault()} aria-label="New chat" onclick={() => app.clear()}>
-			<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2v8M2 6h8" /></svg>
+		<!-- Hermes takes a few seconds to open a new chat: the button says so and waits. -->
+		<button
+			type="button"
+			class="mono item level icon"
+			class:waiting={app.clearing}
+			disabled={app.clearing}
+			title={app.clearing ? "Opening a new chat" : clearKey ? `New chat (${clearKey})` : "New chat"}
+			onmousedown={(event) => event.preventDefault()}
+			aria-label={app.clearing ? "Please wait" : "New chat"}
+			onclick={() => app.clear()}
+		>
+			{#if app.clearing}Please wait…{:else}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2v8M2 6h8" /></svg>{/if}
 		</button>
 		<button type="button" class="mono item level icon" title="Chat history" aria-label="History" onclick={() => shell.openWindow("history")}>
 			<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.25" /><path d="M6 3.6V6l1.7 1.1" /></svg>
@@ -51,21 +56,10 @@
 	{/if}
 	<!-- In the bar the word "ctx" gives its room to the message; the tooltip says what it is. -->
 	{#if ctx !== null}<span class="mono item" title="Context used">{ctx}%{look === "bar" ? "" : " ctx"}</span>{/if}
-	{#if model}<span class="mono item model" title="This chat's model: {app.threadModel}">{model}</span>
-	{:else if app.thinkingLevel !== null}<span class="item model pending" title={MODEL_PENDING_HINT}>{MODEL_PENDING}</span>{/if}
-	{#if app.thinkingLevel !== null}
-		<button type="button" class="mono item level" title={thinkingKey ? `Thinking level (${thinkingKey})` : "Thinking level"} onclick={() => app.cycleThinking()}>
-			<!-- A new level rolls up into place, with the eyes' perk. -->
-			{#key app.thinkingLevel}<span class="word" in:fly={{ y: 6, duration: ms(240), easing: backOut }}>{app.thinkingLevel}</span>{/key}
-		</button>
-	{/if}
 </div>
 
 <style>
-	.word {
-		display: inline-block;
-	}
-	.item:not(.model) {
+	.item {
 		flex: none;
 	}
 	/* New chat and History: glyphs, so the message box keeps its room. */
@@ -75,6 +69,11 @@
 		justify-content: center;
 		padding: 3px 6px;
 	}
+	.icon.waiting {
+		padding: 3px 9px;
+		cursor: wait;
+		opacity: 0.7;
+	}
 	.icon svg {
 		width: 11px;
 		height: 11px;
@@ -82,15 +81,6 @@
 		stroke: currentColor;
 		stroke-width: 1.4;
 		stroke-linecap: round;
-	}
-	/* A long model id is cut short; the tooltip has all of it. */
-	.model {
-		flex: 0 1 auto;
-		min-width: 0;
-		max-width: 96px;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 	.stop {
 		display: inline-flex;
@@ -103,11 +93,6 @@
 		color: var(--faint);
 		opacity: 0.55;
 		cursor: help;
-	}
-	/* Before a new chat's first reply, the model's place says when it shows. */
-	.pending {
-		font-style: italic;
-		max-width: 150px;
 	}
 	.square {
 		width: 7px;
