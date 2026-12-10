@@ -269,6 +269,7 @@ mod tests {
             text: text.into(),
             output: ActionOutput::Replace,
             aborted,
+            mood: None,
         }
     }
 

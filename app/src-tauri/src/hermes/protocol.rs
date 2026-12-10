@@ -140,6 +140,9 @@ pub enum Event {
         id: String,
         text: String,
         aborted: bool,
+        /// The mood tag the model began its reply with (`mood`); the face judges the name.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mood: Option<String>,
     },
     /// A reply that outlived a restart of `hermes-acp` goes on: `text` is what it said so far,
     /// and its deltas and end follow as usual.
@@ -170,6 +173,9 @@ pub enum Event {
         text: String,
         output: ActionOutput,
         aborted: bool,
+        /// The mood tag the model began its reply with (`mood`); the face judges the name.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mood: Option<String>,
     },
     Permission {
         request_id: String,
@@ -628,7 +634,8 @@ mod tests {
                 id: "a".into(),
                 text: "x".into(),
                 output: ActionOutput::Replace,
-                aborted: false
+                aborted: false,
+                mood: None
             }
         );
     }

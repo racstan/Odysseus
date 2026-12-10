@@ -16,6 +16,7 @@ mod admin;
 mod home;
 mod install;
 mod manage;
+mod mood;
 pub mod protocol;
 mod rows;
 mod rpc;
@@ -300,6 +301,33 @@ fn admin_ctx(app: &AppHandle) -> Result<admin::Ctx, String> {
     })
 }
 
+/// Asks Hermes's model for a mood tag (`mood`) through Hermes's own `platform_hints.acp.append`.
+/// A marker in the Hermes home holds the hint last written, so `hermes config set` runs only
+/// when the hint changed or the home is new. A refusal is logged and not retried until the hint changes. One at
+/// a time; chats opened before it lands go without tags (the face's fallback rules).
+async fn set_mood_hint(ctx: admin::Ctx) {
+    static RUNNING: AtomicBool = AtomicBool::new(false);
+    if RUNNING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    set_mood_hint_now(&ctx).await;
+    RUNNING.store(false, Ordering::SeqCst);
+}
+
+async fn set_mood_hint_now(ctx: &admin::Ctx) {
+    let hint = mood::hint();
+    let marker = ctx.home.join(".odysseus-mood-hint");
+    if std::fs::read_to_string(&marker).is_ok_and(|text| text == hint) {
+        return;
+    }
+    // Never cut short, and written to the marker whether or not Hermes accepted it: a refusal is
+    // logged once per hint, not retried at every start.
+    if let Err(reason) = admin::cli_patient(ctx, &["config", "set", mood::HINT_KEY, &hint]).await {
+        crate::eventlog::record("mood_hint_refused", &json!(reason));
+    }
+    let _ = std::fs::write(&marker, &hint);
+}
+
 /// Backend settings an older Odysseus kept in `settings.json` move to Hermes once, then leave the
 /// file. Only memory and approvals have a Hermes setting of the same meaning; the rest (model,
 /// keys, voice, search) are Hermes's own already. A failed write keeps them for the next start.
@@ -422,6 +450,8 @@ async fn run_once(app: &AppHandle) -> Outcome {
     );
     if let Ok(ctx) = admin_ctx(app) {
         migrate_legacy(app, &ctx).await;
+        // Off the start path: Hermes's CLI may first spend minutes preparing its dependencies.
+        tauri::async_runtime::spawn(set_mood_hint(ctx.clone()));
         if hermes.reload_gateway.swap(false, Ordering::SeqCst) {
             if let Err(reason) = admin::restart_gateway(&hermes.gateway, &ctx).await {
                 // Tried again at the next start of hermes-acp.
@@ -669,6 +699,7 @@ fn report_failure(app: &AppHandle, command: &Command, message: String) {
                     text: String::new(),
                     output: action.output,
                     aborted: true,
+                    mood: None,
                 },
             );
         }
@@ -753,6 +784,7 @@ mod tests {
             id: "p".into(),
             text: String::new(),
             aborted: true,
+            mood: None,
         };
         assert_eq!(capture_change(&end), Some(false));
         let error = |id: Option<&str>| Event::Error {
@@ -768,6 +800,7 @@ mod tests {
             text: String::new(),
             output: protocol::ActionOutput::Show,
             aborted: false,
+            mood: None,
         };
         assert_eq!(capture_change(&action), Some(false));
         let ready = Event::Status(HermesState::Ready {

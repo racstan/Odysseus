@@ -90,6 +90,28 @@ pub async fn cli(ctx: &Ctx, args: &[&str]) -> Result<String, String> {
     Err(failure_text(&reason, &detail))
 }
 
+/// Like `cli`, but never cut short: no time limit and the process is not killed if this future is
+/// dropped. For a config write that must not be interrupted (Hermes may first spend minutes
+/// preparing its dependencies, and a half-written config would stop it starting).
+pub async fn cli_patient(ctx: &Ctx, args: &[&str]) -> Result<String, String> {
+    let output = ctx
+        .command()
+        .kill_on_drop(false)
+        .args(args)
+        .output()
+        .await
+        .map_err(|e| format!("Couldn't run Hermes: {e}"))?;
+    if output.status.success() {
+        return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
+    }
+    let detail = String::from_utf8_lossy(&output.stderr);
+    let code = output
+        .status
+        .code()
+        .map_or("no exit code".into(), |c| format!("exit {c}"));
+    Err(failure_text(&format!("Hermes refused ({code})"), &detail))
+}
+
 /// Runs `hermes <args>` and gives its exit status and what it printed (stdout, then stderr),
 /// whether or not it succeeded: for commands that answer through their exit code.
 pub async fn cli_status(ctx: &Ctx, args: &[&str]) -> Result<(bool, String), String> {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { afterReply, fallbackLook, HEARTS_COOLDOWN_MS, HeartsGate, isTired, lidFor, lookFor, MOOD_LOOKS, moodLook, saysThanks, SHAKE_STATES, shakeLook, TINTS, type EyeState } from "../src/lib/eyes/look.ts";
+import { afterReply, asMood, fallbackLook, HEARTS_COOLDOWN_MS, HeartsGate, isTired, lidFor, lookFor, MOOD_LOOKS, moodLook, saysThanks, SHAKE_STATES, shakeLook, TINTS, type EyeState } from "../src/lib/eyes/look.ts";
 
 describe("moodLook", () => {
 	test("a mood tag picks the look", () => {
@@ -15,6 +15,15 @@ describe("moodLook", () => {
 	test("without a tag: happy, or hearts after thanks", () => {
 		expect(moodLook(undefined, false)).toBe("happy");
 		expect(moodLook(undefined, true)).toBe("hearts");
+	});
+});
+
+describe("asMood", () => {
+	test("a tag the face knows is its mood", () => {
+		for (const name of ["proud", "neutral", "thinking", "sleepy", "hearts"]) expect(asMood(name)).toBe(name);
+	});
+	test("an unknown or missing tag is none", () => {
+		for (const name of [undefined, "", "smug", "pondering", "idle", "Proud"]) expect(asMood(name)).toBeUndefined();
 	});
 });
 
@@ -224,11 +233,43 @@ describe("relieved after a hard shake", () => {
 describe("fallback rules", () => {
 	test("an apology in the reply is sorry", () => {
 		for (const text of ["Sorry, that didn't work.", "I apologize for the mix-up.", "My mistake! Fixed."]) expect(fallbackLook("do it", text)).toBe("sorry");
-		expect(fallbackLook("do it", "Done. Sorry-free code.")).toBeNull();
+		expect(fallbackLook("do it", "Done. Sorry-free code.")).toBe("proud");
 	});
 	test("a sad user is met with sympathy", () => {
 		for (const text of ["I'm so sad today", "i am feeling really down", "had a rough day", "I failed my exam", "my dog passed away"]) expect(fallbackLook(text, "ok")).toBe("sympathetic");
 		for (const text of ["what's the weather", "the sad song lyrics", "I'm fine"]) expect(fallbackLook(text, "ok")).toBeNull();
+	});
+	test("clear openings of the reply pick a look", () => {
+		const cases: [string, string][] = [
+			["Unfortunately the site is down.", "disappointed"],
+			["Congratulations on the new job!", "excited"],
+			["Wow, that is a big file.", "amazed"],
+			["Whoa, that went fast.", "surprised"],
+			["Done. The tests pass.", "proud"],
+			["All set: the backup ran.", "proud"],
+			["Fixed it - the path was wrong.", "proud"],
+			["Hmm, I'm not sure what that means.", "confused"],
+		];
+		for (const [reply, look] of cases) expect(fallbackLook("ok", reply)).toBe(look);
+	});
+	test("clear words of the user pick a look", () => {
+		const cases: [string, string][] = [
+			["haha that's great", "laughing"],
+			["tell me a joke", "laughing"],
+			["I got the job!", "excited"],
+			["ok good night", "sleepy"],
+			["run rm -rf on the build folder", "nervous"],
+			["force-push it to main", "nervous"],
+		];
+		for (const [user, look] of cases) expect(fallbackLook(user, "Here you go.")).toBe(look);
+	});
+	test("the guesses stay conservative", () => {
+		for (const reply of ["Here is the summary.", "The wow signal was in 1977.", "It's done when the bar fills.", "Sadness is normal."]) expect(fallbackLook("what is it", reply)).toBeNull();
+		for (const user of ["what does lollipop mean", "how do I delete a file", "is the night sky dark"]) expect(fallbackLook(user, "Here you go.")).toBeNull();
+	});
+	test("an apology and a sad user come before the other rules", () => {
+		expect(fallbackLook("haha", "Sorry, done.")).toBe("sorry");
+		expect(fallbackLook("I'm so sad, good night", "Done.")).toBe("sympathetic");
 	});
 	test("hearts too soon after thanks fall back to the given look", () => {
 		const gate = new HeartsGate();

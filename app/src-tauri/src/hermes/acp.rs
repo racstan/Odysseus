@@ -11,6 +11,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde_json::{json, Value};
 
 use super::home;
+use super::mood::{self, MoodFilter};
 use super::protocol::{
     ActionOutput, ActionSpec, Answer, Command, ErrorKind, Event, HistoryEntry, HistoryKind,
     ThreadReason, TranscriptItem,
@@ -70,10 +71,12 @@ pub struct Orphan {
     pub done: Option<String>,
     /// The gateway said the turn still runs.
     pub running: bool,
+    /// The mood tag of what had streamed.
+    mood: Option<String>,
 }
 
 impl Orphan {
-    fn from_turn(turn: Turn, streamed: &str) -> Orphan {
+    fn from_turn(turn: Turn, streamed: &str, mood: Option<String>) -> Orphan {
         let seed = turn.adopted.map(|a| a.seed).unwrap_or_default();
         Orphan {
             id: turn.id,
@@ -82,16 +85,20 @@ impl Orphan {
             text: seed + streamed,
             done: None,
             running: false,
+            mood,
         }
     }
 
     /// The events that end it: done with `text` (what had streamed when that is empty), or
     /// failed when `text` is None.
     fn end_events(&self, text: Option<&str>) -> Vec<Event> {
-        let (text, aborted) = match text {
-            Some(t) if !t.trim().is_empty() => (t.to_string(), false),
-            Some(_) => (self.text.clone(), false),
-            None => (self.text.clone(), true),
+        let (text, aborted, mood) = match text {
+            Some(t) if !t.trim().is_empty() => {
+                let (mood, t) = mood::strip(t);
+                (t, false, mood.or_else(|| self.mood.clone()))
+            }
+            Some(_) => (self.text.clone(), false, self.mood.clone()),
+            None => (self.text.clone(), true, self.mood.clone()),
         };
         let mut events = Vec::new();
         if aborted {
@@ -106,12 +113,14 @@ impl Orphan {
                 id: self.id.clone(),
                 text,
                 aborted,
+                mood,
             },
             Some(output) => Event::ActionEnd {
                 id: self.id.clone(),
                 text,
                 output,
                 aborted,
+                mood,
             },
         });
         events
@@ -126,6 +135,9 @@ struct ActionRun {
     id: String,
     output: ActionOutput,
     text: String,
+    /// Takes the mood tag off the start of the text (`mood`).
+    filter: MoodFilter,
+    mood: Option<String>,
 }
 
 struct PendingPerm {
@@ -371,11 +383,15 @@ impl Link {
                         .pointer("/content/text")
                         .and_then(Value::as_str)
                         .unwrap_or("");
+                    let delta = run.filter.feed(delta);
+                    if let Some(mood) = run.filter.take_mood() {
+                        run.mood = Some(mood);
+                    }
                     if !delta.is_empty() {
-                        run.text.push_str(delta);
+                        run.text.push_str(&delta);
                         events.push(Event::ActionDelta {
                             id: run.id.clone(),
-                            delta: delta.to_string(),
+                            delta,
                         });
                     }
                 }
@@ -620,7 +636,8 @@ impl Link {
             return Some(orphan);
         }
         let turn = st.turn.take()?;
-        Some(Orphan::from_turn(turn, st.view.turn_text()))
+        let mood = st.view.finish_turn();
+        Some(Orphan::from_turn(turn, st.view.turn_text(), mood))
     }
 
     /// Takes back a reply that outlived the last `hermes-acp`. In the current thread, ACP's
@@ -699,7 +716,8 @@ impl Link {
                 return false;
             }
             let turn = st.turn.take().expect("checked");
-            let orphan = Orphan::from_turn(turn, st.view.turn_text());
+            let mood = st.view.finish_turn();
+            let orphan = Orphan::from_turn(turn, st.view.turn_text(), mood);
             if text.is_none() {
                 st.view.mark_aborted();
             }
@@ -1025,7 +1043,8 @@ impl Link {
             let mut st = self.lock();
             if st.turn.as_ref().is_some_and(|t| t.id == id) {
                 let turn = st.turn.take().expect("checked");
-                let orphan = Orphan::from_turn(turn, st.view.turn_text());
+                let mood = st.view.finish_turn();
+                let orphan = Orphan::from_turn(turn, st.view.turn_text(), mood);
                 st.orphan = Some(orphan);
             }
             return;
@@ -1036,6 +1055,7 @@ impl Link {
             let mut st = self.lock();
             let current = st.turn.as_ref().is_some_and(|t| t.id == id);
             let output = st.turn.as_ref().and_then(|t| t.output);
+            let mood = if current { st.view.finish_turn() } else { None };
             let text = if current {
                 st.view.turn_text().to_string()
             } else {
@@ -1049,12 +1069,14 @@ impl Link {
                     id: id.to_string(),
                     text,
                     aborted,
+                    mood: mood.clone(),
                 },
                 Some(output) => Event::ActionEnd {
                     id: id.to_string(),
                     text,
                     output,
                     aborted,
+                    mood: mood.clone(),
                 },
             };
             match result {
@@ -1125,6 +1147,8 @@ impl Link {
                         id: id.to_string(),
                         output,
                         text: String::new(),
+                        filter: MoodFilter::new(),
+                        mood: None,
                     },
                 );
                 let link = self.clone();
@@ -1147,9 +1171,12 @@ impl Link {
     fn finish_action(&self, id: &str, session: &str, result: Result<Value, RpcError>) {
         self.close_perms(session);
         let run = self.lock().actions.remove(session);
-        let (text, output) = run
-            .map(|r| (r.text, r.output))
-            .unwrap_or((String::new(), ActionOutput::Show));
+        let (text, output, mood) = run
+            .map(|mut r| {
+                let left = r.filter.finish();
+                (r.text + &left, r.output, r.mood)
+            })
+            .unwrap_or((String::new(), ActionOutput::Show, None));
         let mut events = Vec::new();
         match result {
             Ok(value) => {
@@ -1159,6 +1186,7 @@ impl Link {
                     text,
                     output,
                     aborted,
+                    mood,
                 });
             }
             Err(error) => {
@@ -1173,6 +1201,7 @@ impl Link {
                     text,
                     output,
                     aborted: true,
+                    mood: None,
                 });
             }
         }
@@ -1236,22 +1265,23 @@ mod tests {
 
     #[test]
     fn an_orphan_keeps_what_streamed_across_restarts() {
-        let orphan = Orphan::from_turn(turn(None, None), "Hello");
+        let orphan = Orphan::from_turn(turn(None, None), "Hello", None);
         assert_eq!((orphan.id.as_str(), orphan.session.as_str()), ("r1", "t1"));
         assert_eq!(orphan.text, "Hello");
         // Taken back once, closed under again: what streamed both times.
-        let again = Orphan::from_turn(turn(Some("Hello"), None), ", world");
+        let again = Orphan::from_turn(turn(Some("Hello"), None), ", world", None);
         assert_eq!(again.text, "Hello, world");
         assert_eq!((again.done.clone(), again.running), (None, false));
     }
 
     #[test]
     fn an_orphan_ends_with_the_gateways_text_or_fails() {
-        let orphan = Orphan::from_turn(turn(None, None), "Partial");
+        let orphan = Orphan::from_turn(turn(None, None), "Partial", None);
         let end = |text: &str, aborted: bool| Event::ReplyEnd {
             id: "r1".into(),
             text: text.into(),
             aborted,
+            mood: None,
         };
         assert_eq!(
             orphan.end_events(Some("Whole answer")),
@@ -1270,7 +1300,7 @@ mod tests {
                 end("Partial", true)
             ]
         );
-        let action = Orphan::from_turn(turn(None, Some(ActionOutput::Show)), "x");
+        let action = Orphan::from_turn(turn(None, Some(ActionOutput::Show)), "x", None);
         assert_eq!(
             action.end_events(Some("y")),
             [Event::ActionEnd {
@@ -1278,8 +1308,25 @@ mod tests {
                 text: "y".into(),
                 output: ActionOutput::Show,
                 aborted: false,
+                mood: None,
             }]
         );
+    }
+
+    #[test]
+    fn an_orphan_ends_with_its_mood_and_without_the_tag() {
+        let orphan = Orphan::from_turn(turn(None, None), "Partial", Some("thinking".into()));
+        let end = |text: &str, mood: &str| Event::ReplyEnd {
+            id: "r1".into(),
+            text: text.into(),
+            aborted: false,
+            mood: Some(mood.into()),
+        };
+        assert_eq!(
+            orphan.end_events(Some("[mood:proud] Whole answer")),
+            [end("Whole answer", "proud")]
+        );
+        assert_eq!(orphan.end_events(Some("")), [end("Partial", "thinking")]);
     }
 
     #[test]

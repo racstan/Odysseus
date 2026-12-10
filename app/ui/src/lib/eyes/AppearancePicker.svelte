@@ -65,7 +65,7 @@
 	import { headHeightFor } from "./headArt.ts";
 	import { BODY_VIEW, figureFor, poseFor } from "./bodyArt.ts";
 	import { HEAD_VIEW } from "./headArt.ts";
-	import type { EyeState } from "./look.ts";
+	import { MOOD_LOOKS, type EyeState } from "./look.ts";
 
 	let {
 		eyes,
@@ -92,13 +92,8 @@
 	/** The look shown in the preview, to see how the mouth, nose and brows move with a mood. */
 	const TRY: { state: EyeState; label: string }[] = [
 		{ state: "idle", label: "Resting" },
-		{ state: "happy", label: "Happy" },
-		{ state: "laughing", label: "Laughing" },
-		{ state: "surprised", label: "Surprised" },
-		{ state: "sad", label: "Sad" },
-		{ state: "angry", label: "Angry" },
-		{ state: "disgusted", label: "Disgusted" },
 		{ state: "thinking", label: "Thinking" },
+		...MOOD_LOOKS.map((look) => ({ state: look, label: look[0].toUpperCase() + look.slice(1) })),
 	];
 	let mood = $state<EyeState>("idle");
 	/** Any of the human figures (head, eyes only, full body): they share the head's parts. */
@@ -354,7 +349,11 @@
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: center;
-		gap: 6px;
+		gap: 4px;
+	}
+	.try .chipbtn.small {
+		padding: 2px 7px;
+		font-size: 11px;
 	}
 	.chipbtn.small {
 		padding: 3px 9px;
