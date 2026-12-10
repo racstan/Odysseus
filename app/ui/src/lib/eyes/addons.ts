@@ -3,7 +3,7 @@
 // what comes out. Lashes and eyebrows are in one eye's 108-unit box (the left eye; the right is
 // mirrored), hair is in the pill's box: x 0…HAIR_VIEW.w, y 0 at the top of the box, pill top
 // edge at y = HAIR_VIEW.top. The mustache and beard are in FACE_VIEW, the pill's own box.
-import type { BeardId, BrowId, HairId, LashId, MustacheId } from "../appearance.ts";
+import type { BeardId, BrowId, HairId, HeadwearId, LashId, MustacheId } from "../appearance.ts";
 import type { EyeState } from "./look.ts";
 
 export type Pt = [number, number];
@@ -443,7 +443,10 @@ export function pathPoints(d: string): [number, number][] {
  */
 export function hairOverhang(kind: HairId): { left: number; right: number; above: number; down: number } {
 	const h = hairShapes(kind);
-	const points = [...h.back, ...h.fills, ...h.strands, ...h.shines, ...(h.ties ?? []), ...(h.tie ? [h.tie.path, h.tie.highlight] : [])].flatMap(pathPoints);
+	return overhangOf([...h.back, ...h.fills, ...h.strands, ...h.shines, ...(h.ties ?? []), ...(h.tie ? [h.tie.path, h.tie.highlight] : [])].flatMap(pathPoints));
+}
+
+function overhangOf(points: [number, number][]): { left: number; right: number; above: number; down: number } {
 	if (points.length === 0) return { left: 0, right: 0, above: 0, down: 0 };
 	const xs = points.map(([x]) => x);
 	const ys = points.map(([, y]) => y);
@@ -461,6 +464,120 @@ export function hairReach(kind: HairId, pillW: number): { left: number; right: n
 	const o = hairOverhang(kind);
 	const px = (units: number) => (units > 0 ? Math.ceil((pillW * units) / HAIR_VIEW.w + 0.5) : 0);
 	return { left: px(o.left), right: px(o.right), above: px(o.above), down: px(o.down) };
+}
+
+/**
+ * Headwear (Settings > Appearance > Headwear), drawn over the hair in the same `HAIR_BOX` units:
+ * a bronze Greek war helmet with cheek guards and a red horsehair crest, or a laurel wreath. The
+ * helmet's face opening leaves the eyes clear (the brow edge stays above them and the cheek guards
+ * stay outside them); the crest is its own group so it can sway while Hermes works.
+ */
+export interface HeadwearArtwork {
+	/** The helmet's bronze shell, in its gradient. */
+	shell: string[];
+	/** Thin darker lines: the brow band and the guards' edges. */
+	trim: string[];
+	/** Small round rivets. */
+	dots: string[];
+	/** Soft light sheen lines. */
+	shines: string[];
+	/** The crest: the holder (bronze), the horsehair (red) and its strands. */
+	crest: { holder: string; hair: string; strands: string[] } | null;
+	/** Laurel leaves, their veins and the branch they grow on. */
+	leaves: string[];
+	veins: string[];
+	stems: string[];
+}
+
+const HELMET: HeadwearArtwork = {
+	shell: [
+		// From the left cheek guard's point, out round the bowl to the right guard's point, then
+		// back along the face opening: the guards' inner edges stay left of x 20 and right of x 72,
+		// the brow edge above y 52. The guards taper to points that turn in toward the chin.
+		"M 16 91 C 6 87 -3 76 -3 62 C -3 44 5 27 22 18.5 C 33 13 59 13 70 18.5 C 87 27 95 44 95 62 C 95 76 86 87 76 91 " +
+			"C 79.5 84 80 76 79.5 69 C 79 61 77 55 72 51.5 C 62 47.5 30 47.5 20 51.5 C 15 55 13 61 12.5 69 C 12 76 12.5 84 16 91 Z",
+	],
+	trim: ["M 8.5 58 C 12 50 24 44.5 46 44 C 68 44.5 80 50 83.5 58", "M 3.5 62 C 3.5 72 8 82 14 87", "M 88.5 62 C 88.5 72 84 82 78 87", "M 46 15.5 L 46 43"],
+	dots: [circle(7, 56, 1.1), circle(85, 56, 1.1), circle(46, 47, 1.1)],
+	shines: ["M 13 34 C 17 26 25 20.5 35 17.5", "M 0.5 60 C 0.5 70 4 79 9 84"],
+	crest: {
+		holder: "M 38 15.5 C 42 11 50 11 54 15.5 L 51.5 17.5 C 48 16 44 16 40.5 17.5 Z",
+		// A tall arc of horsehair from the brow over the crown, its tail falling behind on the right.
+		// Its lower edge runs under the bowl's top, so the bowl hides it.
+		hair: "M 15 22 C 16 8 32 0.5 52 0.5 C 70 0.5 85 8 92 20 C 95 25 95.5 31 93 35 C 90 28 82 22 72 21 C 60 18 32 18 20 22 C 17 22.5 15.5 22.5 15 22 Z",
+		strands: ["M 20 14 C 28 5 44 2.5 60 3.5", "M 26 16 C 38 8 56 6.5 72 10", "M 66 3.5 C 78 6 87 13 91 22", "M 72 9 C 80 12 86 18 89 27"],
+	},
+	leaves: [],
+	veins: [],
+	stems: [],
+};
+
+/** A pointed leaf from `base`, `len` long at `angle` degrees, `w` wide at its middle. */
+function leaf(base: Pt, angle: number, len: number, w: number): { d: string; vein: string } {
+	const dir: Pt = [Math.cos(rad(angle)), Math.sin(rad(angle))];
+	const n: Pt = [-dir[1], dir[0]];
+	const tip: Pt = [base[0] + dir[0] * len, base[1] + dir[1] * len];
+	const mid: Pt = [base[0] + dir[0] * len * 0.5, base[1] + dir[1] * len * 0.5];
+	const side = (k: number) => pt(mid[0] + n[0] * w * k, mid[1] + n[1] * w * k);
+	return {
+		d: `M ${pt(...base)} Q ${side(1)} ${pt(...tip)} Q ${side(-1)} ${pt(...base)} Z`,
+		vein: `M ${pt(...base)} L ${pt(base[0] + dir[0] * len * 0.72, base[1] + dir[1] * len * 0.72)}`,
+	};
+}
+
+/** The laurel's left branch, from beside the pill up to the front of the crown, and its leaves in pairs. */
+function laurel(): HeadwearArtwork {
+	const [a, c, b]: [Pt, Pt, Pt] = [[5, 55], [9, 30], [42, 31.5]];
+	const leaves: string[] = [];
+	const veins: string[] = [];
+	for (const { at, angle } of onQuad(a, c, b, [0.06, 0.18, 0.3, 0.42, 0.54, 0.66, 0.78, 0.88])) {
+		// `angle` is the upward normal; the branch runs 90° round from it, toward the crown.
+		const along = angle + 90;
+		for (const turn of [-38, 38]) {
+			const l = leaf(at, along + turn, 8.5, 3.4);
+			leaves.push(l.d);
+			veins.push(l.vein);
+		}
+	}
+	const stem = `M ${pt(...a)} Q ${pt(...c)} ${pt(...b)}`;
+	return {
+		shell: [],
+		trim: [],
+		dots: [],
+		shines: [],
+		crest: null,
+		leaves: [...leaves, ...leaves.map(mirror)],
+		veins: [...veins, ...veins.map(mirror)],
+		stems: [stem, mirror(stem)],
+	};
+}
+
+const NO_HEADWEAR: HeadwearArtwork = { shell: [], trim: [], dots: [], shines: [], crest: null, leaves: [], veins: [], stems: [] };
+
+/** Headwear as SVG in the `HAIR_BOX`. */
+export function headwearShapes(kind: HeadwearId): HeadwearArtwork {
+	if (kind === "helmet") return HELMET;
+	if (kind === "laurel") return laurel();
+	return NO_HEADWEAR;
+}
+
+/** Every path of a piece of headwear. */
+export function headwearPaths(kind: HeadwearId): string[] {
+	const h = headwearShapes(kind);
+	return [...h.shell, ...h.trim, ...h.dots, ...h.shines, ...(h.crest ? [h.crest.holder, h.crest.hair, ...h.crest.strands] : []), ...h.leaves, ...h.veins, ...h.stems];
+}
+
+/** How far the headwear reaches past the pill, in units, like `hairOverhang`. */
+export function headwearOverhang(kind: HeadwearId): { left: number; right: number; above: number; down: number } {
+	return overhangOf(headwearPaths(kind).flatMap(pathPoints));
+}
+
+/** The room the hair and headwear need together, px, for a pill `pillW` px wide (each side the larger). */
+export function lookReach(hair: HairId, headwear: HeadwearId, pillW: number): { left: number; right: number; above: number; down: number } {
+	const a = hairReach(hair, pillW);
+	const o = headwearOverhang(headwear);
+	const px = (units: number) => (units > 0 ? Math.ceil((pillW * units) / HAIR_VIEW.w + 0.5) : 0);
+	return { left: Math.max(a.left, px(o.left)), right: Math.max(a.right, px(o.right)), above: Math.max(a.above, px(o.above)), down: Math.max(a.down, px(o.down)) };
 }
 
 /**
@@ -510,6 +627,8 @@ export interface FaceArtwork {
 	shines: string[];
 	/** Drawn faint, like a shadow (stubble). */
 	soft: boolean;
+	/** False for shapes that overlap into one silhouette (curls): no edge line between them. */
+	outline?: boolean;
 }
 
 const MUSTACHE_ART: Record<Exclude<MustacheId, "none">, FaceArtwork> = {
@@ -569,6 +688,26 @@ export function beardShapes(kind: BeardId): FaceArtwork {
 			const outer = along(0.08, 0.92, (t) => 0.4 + hang(t) * 0.7);
 			const inner = along(0.92, 0.08, () => -3.2);
 			return { fills: [`M ${line(outer)} L ${line(inner)} Z`], strands: [], shines: [], soft: false };
+		}
+		case "curly": {
+			// Short and close: a band round the chin with tight curls along its edge, the mouth clear.
+			const band = cheeks(0.1, (t) => 0.2 + hang(t) * 0.3, "C 80 35 76 43 67 47 C 59 50 52 48.6 46 48.6 C 40 48.6 33 50 25 47 C 16 43 12 35", 4);
+			// Three rows of tight, overlapping curls (one silhouette, no edge between them), each with
+			// a small dark hook for the curl.
+			const curls: string[] = [];
+			const hooks: string[] = [];
+			const row = (n: number, t0: number, t1: number, out: (t: number) => number, r: number) => {
+				for (let i = 0; i <= n; i++) {
+					const t = t0 + ((t1 - t0) * i) / n;
+					const [x, y] = lowerEdge(t, out(t));
+					curls.push(circle(x, y, r));
+					hooks.push(`M ${pt(x - r * 0.45, y + r * 0.1)} Q ${pt(x - r * 0.1, y - r * 0.6)} ${pt(x + r * 0.45, y - r * 0.05)}`);
+				}
+			};
+			row(11, 0.24, 0.76, () => -4.6, 2.3);
+			row(15, 0.18, 0.82, () => -2.3, 2.3);
+			row(18, 0.13, 0.87, (t) => 0.1 + hang(t) * 0.3, 2.1);
+			return { fills: [band, ...curls], strands: hooks, shines: [], soft: false, outline: false };
 		}
 		case "goatee":
 			return {

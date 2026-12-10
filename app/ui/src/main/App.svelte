@@ -12,7 +12,8 @@
 	import Head from "./Head.svelte";
 	import FaceParts from "../lib/eyes/FaceParts.svelte";
 	import Hair from "../lib/eyes/Hair.svelte";
-	import { beardBelow, hairReach } from "../lib/eyes/addons.ts";
+	import Headwear from "../lib/eyes/Headwear.svelte";
+	import { beardBelow, lookReach } from "../lib/eyes/addons.ts";
 	import { partColours } from "../lib/appearance.ts";
 	import { faceState } from "../lib/appearance.svelte.ts";
 	import Meta from "./Meta.svelte";
@@ -32,9 +33,9 @@
 	// Hair (Settings > Appearance) may rise well above the pill, and long hair falls past its
 	// sides and bottom: while it is on, the window keeps room for it, drawn or not, so showing
 	// and hiding it never moves the window.
-	const hairRoom: HairRoom = $derived(
-		faceState.hair !== "none" ? hairReach(faceState.hair, d.pillW) : NO_HAIR,
-	);
+	// Headwear (a helmet or laurel) sits over the hair and needs the same kind of room.
+	const wearsHair = $derived(faceState.hair !== "none" || faceState.headwear !== "none");
+	const hairRoom: HairRoom = $derived(wearsHair ? lookReach(faceState.hair, faceState.headwear, d.pillW) : NO_HAIR);
 	const strip = $derived(stripFor(app.layout, hairRoom, d.pillH));
 	const side = $derived(sideFor(hairRoom));
 	const stage = $derived(stageSize(d, strip, side));
@@ -62,7 +63,7 @@
 	const above = $derived(app.layout.above);
 	// Hair (an add-on) sits round the eyes, closed or open, and over the open bar where a lock
 	// falls onto it; not where the strip's pills or a bubble above the pill would be.
-	const showHair = $derived(faceState.hair !== "none" && !inStrip && !(above && showBubble));
+	const showHair = $derived(wearsHair && !inStrip && !(above && showBubble));
 	// How far the hair falls over the open bar past the eyes' box: the message box keeps clear of it.
 	const hairIn = $derived(showHair && barOpen ? (app.layout.alignRight ? hairRoom.left : hairRoom.right) : 0);
 	// The mustache and beard sit on the pill's end while the head is pill-high.
@@ -91,6 +92,16 @@
 			requestAnimationFrame(() => requestAnimationFrame(() => (regrow = false)));
 		}
 		lastCorner = now;
+	});
+
+	// A task that finished well (a reply or action ended, not stopped or failed): the headwear
+	// glints once. Counted up so each finish plays it again.
+	let finished = $state(0);
+	let wasBusy = false;
+	$effect(() => {
+		const busy = app.busy;
+		if (wasBusy && !busy && app.reply && !app.reply.aborted && !app.reply.error) finished = untrack(() => finished) + 1;
+		wasBusy = busy;
 	});
 
 	// Loops (pulse, bounce) run while anything is showing or happening, not on the idle pill.
@@ -208,6 +219,7 @@
 		{#if showHair}
 			<div class="hair-anchor" style:width="{d.pillW}px" style:height="{d.pillH}px">
 				<Hair kind={faceState.hair} pillW={d.pillW} colour={colours.hair} open={barOpen} />
+				<Headwear kind={faceState.headwear} pillW={d.pillW} working={app.busy} shimmer={finished} />
 			</div>
 		{/if}
 		{#if showFace}

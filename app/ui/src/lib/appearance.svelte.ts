@@ -2,12 +2,12 @@
 // start and on every settings change, so a pick shows live. Settings and History follow the OS
 // colour scheme instead (`followSystemScheme`), and only note the theme and the Appearance parts
 // for their pill previews (`applyFaceTheme`).
-import { type Appearance, appearanceOf, defaultAppearance, systemVars, type ThemeId, THEMES, themeOf, themeVars } from "./appearance.ts";
+import { type Appearance, appearanceOf, DEFAULT_THEME, defaultAppearance, systemVars, type ThemeId, THEMES, themeOf, themeVars } from "./appearance.ts";
 
 type Looks = { eyes?: { theme?: string } | null; appearance?: Partial<Record<keyof Appearance, unknown>> | null };
 
 /** The theme the eyes sit on (they darken on a light face), and every Appearance part. */
-export const faceState = $state<{ theme: ThemeId } & Appearance>({ theme: "midnight", ...defaultAppearance() });
+export const faceState = $state<{ theme: ThemeId } & Appearance>({ theme: DEFAULT_THEME, ...defaultAppearance() });
 
 let applied: string[] = [];
 

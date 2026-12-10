@@ -40,6 +40,8 @@ export interface Settings {
 	};
 	/** Settings > Appearance (SPEC §4): hair, mustache, beard, lashes and brows with their colours. */
 	appearance: Appearance;
+	/** Which default look the file has been through (settings.rs `LOOK_VERSION`); the shell sets it. */
+	lookVersion?: number;
 	updates: UpdateMode;
 	launchAtLogin: boolean;
 }

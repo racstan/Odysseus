@@ -13,6 +13,10 @@ import {
 	EYE_COLOUR_IDS,
 	eyeColourOf,
 	FIXED_COLOURS,
+	GREEK_BEARD_COLOUR,
+	HEADWEAR_IDS,
+	headwearOf,
+	isGreekLook,
 	DEFAULT_HAIR_COLOUR,
 	defaultAppearance,
 	HAIR_IDS,
@@ -63,10 +67,10 @@ describe("resting tint", () => {
 });
 
 describe("themes", () => {
-	test("an unknown theme reads as midnight, which sets no variables", () => {
-		expect(themeOf("neon")).toBe("midnight");
-		expect(themeOf(undefined)).toBe("midnight");
-		expect(defaultSettings().eyes.theme).toBe("midnight");
+	test("an unknown theme reads as the default, Aegean; midnight sets no variables", () => {
+		expect(themeOf("neon")).toBe("aegean");
+		expect(themeOf(undefined)).toBe("aegean");
+		expect(defaultSettings().eyes.theme).toBe("aegean");
 		expect(themeVars("midnight")).toEqual({});
 	});
 	test("midnight's table matches the defaults in theme.css", () => {
@@ -148,10 +152,18 @@ describe("Settings and History follow the OS scheme, not the theme", () => {
 });
 
 describe("Appearance (hair, mustache, beard, lashes and brows)", () => {
-	test("off by default, and an unknown value reads as none", () => {
+	test("the Greek look by default (helmet, short curly beard), every other part off; an unknown value reads as none", () => {
 		expect(defaultSettings().appearance).toEqual(defaultAppearance());
+		expect(defaultSettings().eyes.theme).toBe("aegean");
 		const d = defaultAppearance();
-		expect([d.hair, d.mustache, d.beard, d.lashes, d.brows]).toEqual(["none", "none", "none", "none", "none"]);
+		expect([d.headwear, d.hair, d.mustache, d.beard, d.lashes, d.brows]).toEqual(["helmet", "none", "none", "curly", "none", "none"]);
+		expect(d.beardColour).toBe(GREEK_BEARD_COLOUR);
+		expect(isGreekLook("aegean", d)).toBe(true);
+		expect(isGreekLook("midnight", d)).toBe(false);
+		expect(isGreekLook("aegean", { ...d, headwear: "laurel" })).toBe(false);
+		expect(headwearOf("crown")).toBe("none");
+		expect(headwearOf(undefined)).toBe("none");
+		for (const id of HEADWEAR_IDS) expect(headwearOf(id)).toBe(id);
 		expect(d.hairColour).toBe(DEFAULT_HAIR_COLOUR);
 		expect(mustacheOf("fu")).toBe("none");
 		expect(beardOf(null)).toBe("none");
@@ -172,13 +184,18 @@ describe("Appearance (hair, mustache, beard, lashes and brows)", () => {
 		expect([...BROW_IDS]).toEqual(["none", "soft", "natural", "thick", "arched"]);
 		expect([...HAIR_IDS]).toEqual(["none", "tuft", "bangs", "bun", "curly", "spiky", "swept", "sidebangs", "bob", "long", "waves", "ponytail", "pigtails"]);
 		expect([...MUSTACHE_IDS]).toEqual(["none", "classic", "handlebar", "pencil", "walrus"]);
-		expect([...BEARD_IDS]).toEqual(["none", "stubble", "goatee", "chinstrap", "full"]);
+		expect([...BEARD_IDS]).toEqual(["none", "stubble", "goatee", "chinstrap", "full", "curly"]);
+		expect([...HEADWEAR_IDS]).toEqual(["none", "helmet", "laurel"]);
 		// settings.rs keeps the same lists and the same default hair colour.
 		const rust = readFileSync(new URL("../../src-tauri/src/settings.rs", import.meta.url), "utf8");
 		const list = (name: string) => JSON.parse(`[${new RegExp(`pub const ${name}: \\[&str; \\d+\\] = \\[([^\\]]*)\\]`).exec(rust)?.[1]?.replace(/,\s*$/, "") ?? ""}]`);
 		expect(list("HAIRS")).toEqual([...HAIR_IDS]);
 		expect(list("MUSTACHES")).toEqual([...MUSTACHE_IDS]);
 		expect(list("BEARDS")).toEqual([...BEARD_IDS]);
+		expect(list("HEADWEARS")).toEqual([...HEADWEAR_IDS]);
+		expect(list("THEMES")).toEqual([...THEME_IDS]);
+		expect(rust).toContain(`DEFAULT_THEME: &str = "aegean"`);
+		expect(rust).toContain(`GREEK_BEARD_COLOUR: &str = "${GREEK_BEARD_COLOUR}"`);
 		expect(rust).toContain(`DEFAULT_HAIR_COLOUR: &str = "${DEFAULT_HAIR_COLOUR}"`);
 		for (const id of BROW_IDS) expect(BROW_LABELS[id]).toBeTruthy();
 	});
@@ -404,7 +421,7 @@ describe("Appearance settings: styles, colours and the beard", () => {
 		expect(a.browColour).toBe("#00FF00");
 	});
 	test("mustache and beard follow the hair colour; lashes and brows are automatic for the face", () => {
-		const a = { ...defaultAppearance(), hairColour: "#D8B46A" };
+		const a = { ...defaultAppearance(), beardColour: null, hairColour: "#D8B46A" };
 		const dark = partColours(a);
 		expect(dark.mustache).toBe("#D8B46A");
 		expect(dark.beard).toBe("#D8B46A");

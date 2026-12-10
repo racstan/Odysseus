@@ -28,6 +28,10 @@ pub struct Settings {
     pub leader_key: Option<String>,
     pub eyes: Eyes,
     pub appearance: Appearance,
+    /// Which default look the file has been through (`LOOK_VERSION`). Missing (0) in files saved
+    /// before the Greek look: `normalize` then moves a look the user never changed to it once.
+    #[serde(default)]
+    pub look_version: u32,
     pub updates: String,
     #[serde(deserialize_with = "lenient_bool")]
     pub launch_at_login: bool,
@@ -70,8 +74,23 @@ pub struct Point {
     pub y: f64,
 }
 
-/// Face themes (SPEC §4); anything else reads as the first, "midnight".
-pub const THEMES: [&str; 6] = ["midnight", "graphite", "snow", "ocean", "rose", "forest"];
+/// Face themes (SPEC §4); anything else reads as the default, "aegean".
+pub const THEMES: [&str; 7] = [
+    "midnight", "graphite", "snow", "ocean", "rose", "forest", "aegean",
+];
+/// The theme of new installs and of looks never changed: the Greek look's sea blue and bronze.
+pub const DEFAULT_THEME: &str = "aegean";
+/// The theme every look had before the Greek look.
+const OLD_DEFAULT_THEME: &str = "midnight";
+/// The default look the settings are on: 1 is the Greek look (the helmet, a short dark curly
+/// beard, the Aegean theme). Files without it are older.
+pub const LOOK_VERSION: u32 = 1;
+/// Worn over the hair; anything else reads as "none".
+pub const HEADWEARS: [&str; 3] = ["none", "helmet", "laurel"];
+/// The Greek look's parts.
+pub const GREEK_HEADWEAR: &str = "helmet";
+pub const GREEK_BEARD: &str = "curly";
+pub const GREEK_BEARD_COLOUR: &str = "#4A3324";
 /// Eye colour choices: the thinking level, a fixed colour, or `custom`; anything else reads as "level".
 pub const EYE_COLOURS: [&str; 8] = [
     "level", "cyan", "lime", "amber", "pink", "violet", "white", "custom",
@@ -96,7 +115,7 @@ pub const HAIRS: [&str; 13] = [
     "pigtails",
 ];
 pub const MUSTACHES: [&str; 5] = ["none", "classic", "handlebar", "pencil", "walrus"];
-pub const BEARDS: [&str; 5] = ["none", "stubble", "goatee", "chinstrap", "full"];
+pub const BEARDS: [&str; 6] = ["none", "stubble", "goatee", "chinstrap", "full", "curly"];
 /// The mouth and nose (docs/EYES.md). Unlike the other parts the mouth is on by default, so a
 /// missing or unknown value reads as the default rather than "none".
 pub const MOUTHS: [&str; 5] = ["none", "line", "cartoon", "cat", "dot"];
@@ -137,6 +156,8 @@ pub struct Eyes {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Appearance {
+    /// One of `HEADWEARS`.
+    pub headwear: String,
     /// One of `HAIRS`.
     pub hair: String,
     pub hair_colour: String,
@@ -163,8 +184,22 @@ pub struct Appearance {
 }
 
 impl Default for Appearance {
+    /// The Greek look: the helmet and a short dark curly beard, every other part off.
     fn default() -> Self {
         Self {
+            beard: GREEK_BEARD.into(),
+            beard_colour: Some(GREEK_BEARD_COLOUR.into()),
+            headwear: GREEK_HEADWEAR.into(),
+            ..Self::plain()
+        }
+    }
+}
+
+impl Appearance {
+    /// Every part off but the mouth: the look before the Greek look.
+    fn plain() -> Self {
+        Self {
+            headwear: HEADWEARS[0].into(),
             hair: HAIRS[0].into(),
             hair_colour: DEFAULT_HAIR_COLOUR.into(),
             mustache: MUSTACHES[0].into(),
@@ -181,9 +216,15 @@ impl Default for Appearance {
             extra: Extra::new(),
         }
     }
-}
 
-impl Appearance {
+    /// The same parts and colours as `other`, the headwear left out (older files have none).
+    fn same_parts(&self, other: &Self) -> bool {
+        let mut a = self.clone();
+        a.headwear = other.headwear.clone();
+        a.extra = other.extra.clone();
+        a == *other
+    }
+
     /// Unknown styles read as "none" (the mouth and nose: as their default), a bad hair colour as the default and a bad part colour as
     /// `None`; colours are upper-cased.
     pub fn normalize(&mut self) {
@@ -198,6 +239,7 @@ impl Appearance {
                 .filter(|c| is_hex_colour(c))
                 .map(|c| c.to_uppercase());
         }
+        style(&mut self.headwear, &HEADWEARS);
         style(&mut self.hair, &HAIRS);
         style(&mut self.mustache, &MUSTACHES);
         style(&mut self.beard, &BEARDS);
@@ -255,7 +297,7 @@ impl Eyes {
             self.collapse_seconds = DEFAULT_COLLAPSE_SECONDS;
         }
         if !THEMES.contains(&self.theme.as_str()) {
-            self.theme = THEMES[0].into();
+            self.theme = DEFAULT_THEME.into();
         }
         if !EYE_COLOURS.contains(&self.eye_colour.as_str()) {
             self.eye_colour = EYE_COLOURS[0].into();
@@ -274,7 +316,7 @@ impl Default for Eyes {
             hidden: false,
             size: "small".into(),
             positions: BTreeMap::new(),
-            theme: THEMES[0].into(),
+            theme: DEFAULT_THEME.into(),
             eye_colour: EYE_COLOURS[0].into(),
             custom_colour: DEFAULT_CUSTOM_COLOUR.into(),
             auto_collapse: true,
@@ -303,6 +345,7 @@ impl Default for Settings {
             leader_key: Some(DEFAULT_LEADER.into()),
             eyes: Eyes::default(),
             appearance: Appearance::default(),
+            look_version: LOOK_VERSION,
             updates: DEFAULT_UPDATES.into(),
             launch_at_login: true,
             extra: Extra::new(),
@@ -380,6 +423,7 @@ impl Settings {
     pub fn normalize(&mut self) {
         self.eyes.normalize();
         self.appearance.normalize();
+        self.adopt_greek_look();
         if !UPDATE_MODES.contains(&self.updates.as_str()) {
             self.updates = DEFAULT_UPDATES.into();
         }
@@ -497,6 +541,33 @@ pub fn save(data_dir: &Path, settings: &Settings) -> std::io::Result<()> {
 /// True when a change affects hotkey registration.
 pub fn hotkeys_changed(old: &Settings, new: &Settings) -> bool {
     old.hotkeys != new.hotkeys || old.leader_key != new.leader_key
+}
+
+impl Settings {
+    /// Once, for a file from before the Greek look: a look the user never changed (the old
+    /// theme and every part as it started) takes the Greek look; any other look is kept as it
+    /// is, with no headwear. Then the file is marked as through it, so this never runs again.
+    fn adopt_greek_look(&mut self) {
+        if self.look_version >= LOOK_VERSION {
+            return;
+        }
+        // A file with no eyes or appearance section reads them as today's defaults: untouched too.
+        let theme = self.eyes.theme.as_str();
+        let untouched = (theme == OLD_DEFAULT_THEME || theme == DEFAULT_THEME)
+            && (self.appearance.same_parts(&Appearance::plain())
+                || self.appearance.same_parts(&Appearance::default()));
+        if untouched {
+            self.eyes.theme = DEFAULT_THEME.into();
+            let extra = std::mem::take(&mut self.appearance.extra);
+            self.appearance = Appearance {
+                extra,
+                ..Appearance::default()
+            };
+        } else {
+            self.appearance.headwear = HEADWEARS[0].into();
+        }
+        self.look_version = LOOK_VERSION;
+    }
 }
 
 /// Scopes `reset` accepts: the Settings pages, and `all`.
@@ -674,16 +745,17 @@ mod tests {
             value["eyes"],
             json!({
                 "hidden": false, "size": "small", "positions": {},
-                "theme": "midnight", "eyeColour": "level", "customColour": "#5EF6F0",
+                "theme": "aegean", "eyeColour": "level", "customColour": "#5EF6F0",
                 "autoCollapse": true, "collapseSeconds": 30
             })
         );
         assert_eq!(
             value["appearance"],
             json!({
+                "headwear": "helmet",
                 "hair": "none", "hairColour": "#5B3B2C",
                 "mustache": "none", "mustacheColour": null,
-                "beard": "none", "beardColour": null,
+                "beard": "curly", "beardColour": "#4A3324",
                 "lashes": "none", "lashColour": null,
                 "brows": "none", "browColour": null,
                 "mouth": "line", "nose": "none", "skin": null
@@ -741,11 +813,86 @@ mod tests {
         assert!(back.get("guideFollowsSelection").is_none());
     }
 
+    /// A whole settings file as an older build wrote it, with every part as the user left it.
+    fn old_file(theme: &str, hair: &str, beard: &str) -> Settings {
+        let mut s: Settings = serde_json::from_value(json!({
+            "version": 1,
+            "eyes": { "theme": theme, "size": "medium", "eyeColour": "amber" },
+            "appearance": {
+                "hair": hair, "hairColour": "#5B3B2C", "mustache": "none", "mustacheColour": null,
+                "beard": beard, "beardColour": null, "lashes": "none", "lashColour": null,
+                "brows": "none", "browColour": null, "mouth": "line", "nose": "none", "skin": null,
+                "sparkle": true
+            }
+        }))
+        .unwrap();
+        s.normalize();
+        s
+    }
+
+    #[test]
+    fn a_look_never_changed_takes_the_greek_look_once() {
+        let s = old_file("midnight", "none", "none");
+        assert_eq!(s.eyes.theme, "aegean");
+        assert_eq!(s.appearance.headwear, "helmet");
+        assert_eq!(s.appearance.beard, "curly");
+        assert_eq!(
+            s.appearance.beard_colour.as_deref(),
+            Some(GREEK_BEARD_COLOUR)
+        );
+        assert_eq!(s.look_version, LOOK_VERSION);
+        // What isn't the look stays, and so do unknown fields.
+        assert_eq!(
+            (s.eyes.size.as_str(), s.eyes.eye_colour.as_str()),
+            ("medium", "amber")
+        );
+        assert_eq!(s.appearance.extra.get("sparkle"), Some(&json!(true)));
+        // Through it once: going back to the old look afterwards is kept.
+        let mut back = s.clone();
+        back.eyes.theme = "midnight".into();
+        back.appearance = Appearance::plain();
+        let text = serde_json::to_string(&back).unwrap();
+        let mut again: Settings = serde_json::from_str(&text).unwrap();
+        again.normalize();
+        assert_eq!(again.eyes.theme, "midnight");
+        assert_eq!(again.appearance.headwear, "none");
+        assert_eq!(again.appearance.beard, "none");
+    }
+
+    #[test]
+    fn a_saved_look_is_kept_with_no_headwear() {
+        for (theme, hair, beard) in [
+            ("ocean", "none", "none"),
+            ("midnight", "tuft", "none"),
+            ("midnight", "none", "full"),
+        ] {
+            let s = old_file(theme, hair, beard);
+            assert_eq!(s.eyes.theme, theme);
+            assert_eq!(s.appearance.hair, hair);
+            assert_eq!(s.appearance.beard, beard);
+            assert_eq!(s.appearance.beard_colour, None);
+            assert_eq!(s.appearance.headwear, "none", "{theme} {hair} {beard}");
+            assert_eq!(s.look_version, LOOK_VERSION);
+        }
+        // A new install starts on the Greek look and is marked as through it.
+        let fresh = Settings::default();
+        assert_eq!(
+            (fresh.eyes.theme.as_str(), fresh.look_version),
+            ("aegean", LOOK_VERSION)
+        );
+        assert_eq!(
+            serde_json::to_value(&fresh).unwrap()["lookVersion"],
+            json!(LOOK_VERSION)
+        );
+    }
+
     #[test]
     fn theme_and_eye_colour_bad_values_read_as_the_default() {
         for t in THEMES {
-            let mut s: Settings =
-                serde_json::from_value(json!({ "eyes": { "theme": t } })).unwrap();
+            let mut s: Settings = serde_json::from_value(
+                json!({ "eyes": { "theme": t }, "lookVersion": LOOK_VERSION }),
+            )
+            .unwrap();
             s.normalize();
             assert_eq!(s.eyes.theme, t);
         }
@@ -760,27 +907,34 @@ mod tests {
         )
         .unwrap();
         s.normalize();
-        assert_eq!(s.eyes.theme, "midnight");
+        assert_eq!(s.eyes.theme, "aegean");
         assert_eq!(s.eyes.eye_colour, "level");
         assert_eq!(s.eyes.custom_colour, "#5EF6F0");
-        // Old files have none of the three: today's look.
+        // Old files have none of the three: today's defaults.
         let old: Settings = serde_json::from_value(json!({ "eyes": { "size": "small" } })).unwrap();
-        assert_eq!(old.eyes.theme, "midnight");
+        assert_eq!(old.eyes.theme, "aegean");
         assert_eq!(old.eyes.eye_colour, "level");
     }
 
     #[test]
-    fn appearance_is_off_by_default_and_bad_values_read_as_defaults() {
+    fn appearance_is_the_greek_look_by_default_and_bad_values_read_as_defaults() {
         let d = Settings::default().appearance;
         assert_eq!(d, Appearance::default());
         assert_eq!(
-            (d.hair.as_str(), d.mustache.as_str(), d.beard.as_str()),
-            ("none", "none", "none")
+            (
+                d.headwear.as_str(),
+                d.hair.as_str(),
+                d.mustache.as_str(),
+                d.beard.as_str()
+            ),
+            ("helmet", "none", "none", "curly")
         );
+        assert_eq!(d.beard_colour.as_deref(), Some(GREEK_BEARD_COLOUR));
         assert_eq!((d.lashes.as_str(), d.brows.as_str()), ("none", "none"));
         assert_eq!(d.hair_colour, DEFAULT_HAIR_COLOUR);
         assert_eq!(d.mustache_colour, None);
         for (key, known) in [
+            ("headwear", &HEADWEARS[..]),
             ("hair", &HAIRS[..]),
             ("mustache", &MUSTACHES[..]),
             ("beard", &BEARDS[..]),
@@ -788,8 +942,10 @@ mod tests {
             ("brows", &BROWS[..]),
         ] {
             for v in known {
-                let mut s: Settings =
-                    serde_json::from_value(json!({ "appearance": { key: v } })).unwrap();
+                let mut s: Settings = serde_json::from_value(
+                    json!({ "appearance": { key: v }, "lookVersion": LOOK_VERSION }),
+                )
+                .unwrap();
                 s.normalize();
                 let back = serde_json::to_value(&s).unwrap();
                 assert_eq!(back["appearance"][key], json!(v), "{key}");
@@ -831,8 +987,10 @@ mod tests {
         );
         for (key, known) in [("mouth", &MOUTHS[..]), ("nose", &NOSES[..])] {
             for v in known {
-                let mut s: Settings =
-                    serde_json::from_value(json!({ "appearance": { key: v } })).unwrap();
+                let mut s: Settings = serde_json::from_value(
+                    json!({ "appearance": { key: v }, "lookVersion": LOOK_VERSION }),
+                )
+                .unwrap();
                 s.normalize();
                 assert_eq!(
                     serde_json::to_value(&s).unwrap()["appearance"][key],

@@ -11,6 +11,11 @@
 		BROW_LABELS,
 		customColourOf,
 		DEFAULT_FACE,
+		DEFAULT_THEME,
+		GREEK_LOOK,
+		HEADWEAR_IDS,
+		HEADWEAR_LABELS,
+		isGreekLook,
 		EYE_COLOUR_IDS,
 		EYE_COLOUR_LABELS,
 		type EyeColourId,
@@ -38,10 +43,11 @@
 	} from "../appearance.ts";
 	import type { Settings } from "../settings.ts";
 	import { SIZES } from "../../main/stage.ts";
-	import { beardBelow, hairAbove, hairReach } from "./addons.ts";
+	import { beardBelow, hairAbove, lookReach } from "./addons.ts";
 	import Eyes from "./Eyes.svelte";
 	import FaceParts from "./FaceParts.svelte";
 	import Hair from "./Hair.svelte";
+	import Headwear from "./Headwear.svelte";
 	import type { EyeState } from "./look.ts";
 
 	let {
@@ -78,6 +84,12 @@
 		{ state: "thinking", label: "Thinking" },
 	];
 	let mood = $state<EyeState>("idle");
+	const greek = $derived(isGreekLook(theme, appearance));
+	/** "Use the Greek look": the helmet, a short dark curly beard and the Aegean theme; the rest stays. */
+	function useGreekLook() {
+		oneyes({ theme: DEFAULT_THEME });
+		onchange({ ...GREEK_LOOK });
+	}
 </script>
 
 {#snippet styles<T extends string>(title: string, ids: readonly T[], labels: Record<T, string>, value: T, pick: (id: T) => void)}
@@ -119,10 +131,11 @@
 
 <div class="appearance">
 	<!-- The chosen theme on the preview only: the Settings page itself follows the OS scheme. -->
-	<div class="preview" style={themeStyle(theme, true)} style:padding-top="{hairAbove(d.pillW)}px" style:padding-bottom="{Math.max(beardBelow(d.pillW), hairReach(appearance.hair, d.pillW).down - d.pillH)}px">
+	<div class="preview" style={themeStyle(theme, true)} style:padding-top="{hairAbove(d.pillW)}px" style:padding-bottom="{Math.max(beardBelow(d.pillW), lookReach(appearance.hair, appearance.headwear, d.pillW).down - d.pillH)}px">
 		<div class="pill" role="img" aria-label="Preview of Odysseus with the chosen hair, eyes and face" style:width="{d.pillW}px" style:height="{d.pillH}px">
 			<Eyes expression={mood} {tint} eyeSize={d.eye} spacing={d.spacing} {theme} lashes={appearance.lashes} brows={appearance.brows} lashColour={appearance.lashColour} browColour={appearance.browColour} mouth={appearance.mouth} nose={appearance.nose} mustache={appearance.mustache} skin={appearance.skin} />
 			<Hair kind={appearance.hair} pillW={d.pillW} colour={inks.hair} />
+			<Headwear kind={appearance.headwear} pillW={d.pillW} />
 			<FaceParts mustache={appearance.mustache} beard={appearance.beard} pillW={d.pillW} pillH={d.pillH} mustacheColour={inks.mustache} beardColour={inks.beard} />
 		</div>
 		<div class="sample" aria-hidden="true">
@@ -134,6 +147,11 @@
 		{#each TRY as t (t.state)}
 			<button type="button" role="radio" aria-checked={mood === t.state} class="chipbtn text small" class:on={mood === t.state} onclick={() => (mood = t.state)}>{t.label}</button>
 		{/each}
+	</div>
+
+	<div class="block greek">
+		<button type="button" class="btn" disabled={greek} onclick={useGreekLook}>Use the Greek look</button>
+		<p class="note">{greek ? "This is the Greek look: a bronze helmet, a short dark curly beard and the Aegean theme." : "A bronze helmet, a short dark curly beard and the Aegean theme. Everything else stays as it is."}</p>
 	</div>
 
 	<div class="block">
@@ -172,6 +190,7 @@
 	</div>
 
 	<!-- Every part on one page, in the order they sit on the face, top to bottom. -->
+		{@render styles("Headwear", HEADWEAR_IDS, HEADWEAR_LABELS, appearance.headwear, (headwear) => onchange({ headwear }))}
 		{@render styles("Hair", HAIR_IDS, HAIR_LABELS, appearance.hair, (hair) => onchange({ hair }))}
 		{@render colours("Hair", appearance.hairColour, appearance.hairColour, (hex) => onchange({ hairColour: hex ?? appearance.hairColour }), null)}
 		{@render styles("Eyebrows", BROW_IDS, BROW_LABELS, appearance.brows, (brows) => onchange({ brows }))}
@@ -346,6 +365,31 @@
 	input[type="color"]::-webkit-color-swatch {
 		border: 0;
 		border-radius: 50%;
+	}
+	/* "Use the Greek look": one button in the accent's bronze-gold, above the theme. */
+	.greek {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+	}
+	.greek .btn {
+		flex: none;
+		height: 32px;
+		padding: 0 14px;
+		border-radius: 7px;
+		border: 1px solid #b07f3a;
+		background: linear-gradient(to bottom, #e9c47a, #c08a3e);
+		color: #241505;
+		font-size: 12.5px;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.greek .btn:disabled {
+		opacity: 0.5;
+		cursor: default;
+	}
+	.greek .note {
+		margin: 0;
 	}
 	.note {
 		margin: 0;
