@@ -66,9 +66,12 @@
 		skin?: string | null;
 		/** A tool step is running: thinking looks busier (life.ts). */
 		working?: boolean;
+		/** Human eyes for the head (HumanHead.svelte): white, with a dark iris that turns inside the
+		 * eye instead of the whole eye moving, and no glow. The look's colour only tints the iris. */
+		human?: boolean;
 	}
 
-	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, follow = [0, 0], theme, lashes, brows, lashColour, browColour, gaze = [0, 0], motion, microScale = 1, hoverStill = false, onsaccade, pressure = 0, mouth, nose, mustache, skin, face = true, working = false }: Props = $props();
+	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, follow = [0, 0], theme, lashes, brows, lashColour, browColour, gaze = [0, 0], motion, microScale = 1, hoverStill = false, onsaccade, pressure = 0, mouth, nose, mustache, skin, face = true, working = false, human = false }: Props = $props();
 
 	const uid = $props.id();
 	const rawLook = $derived(lookFor(expression, tint, motion?.hover.intensity ?? 1));
@@ -120,7 +123,7 @@
 				running.cancel();
 			}
 			onsaccade?.(from, to);
-			const f = saccadeFrames(from, to, eyeSize, saccadeSpeed);
+			const f = saccadeFrames(from, to, eyeSize * gazeK, saccadeSpeed);
 			el.animate(f.keyframes, { id: "saccade", duration: f.duration });
 		});
 	});
@@ -131,6 +134,15 @@
 		const k = 68 * 0.35 * highlightK * (box / 108);
 		return `translate(${(-(shown[0] + aim[0]) * k).toFixed(2)}px, ${(-(shown[1] + aim[1]) * k).toFixed(2)}px)`;
 	});
+	// Human eyes: the whole eye moves a little and the iris the rest of the way, inside the white.
+	const gazeK = $derived(human ? 0.3 : 1);
+	const IRIS_UNITS = 44;
+	const iris = $derived(
+		`translate(${((shown[0] + aim[0] + look.gaze[0]) * IRIS_UNITS).toFixed(2)}px, ${((shown[1] + aim[1] + look.gaze[1]) * IRIS_UNITS).toFixed(2)}px)`,
+	);
+	// Near black, with a hint of the look's colour so moods and thinking levels still read.
+	const irisInk = $derived(`color-mix(in srgb, ${rawLook.colour} 9%, #120B07)`);
+	const HUMAN_LINE = "#4A2A18";
 	// A micro-emotion face scales its tilt and gaze; moods and states keep theirs.
 	const faceK = $derived((expression === "curious" || expression === "squint") && microScale !== 1 ? microScale : 1);
 	// Shaken (Confusion), both eyes always the same size and moving as one, like a jostled head:
@@ -700,13 +712,13 @@
 	<div
 		class="pair"
 		bind:this={pair}
-		style:transform="rotate({look.tilt * faceK}deg) translate({look.gaze[0] * faceK * eyeSize}px, {look.gaze[1] * faceK * eyeSize}px)"
+		style:transform="rotate({look.tilt * faceK}deg) translate({look.gaze[0] * faceK * eyeSize * gazeK}px, {look.gaze[1] * faceK * eyeSize * gazeK}px)"
 	>
 		<div
 			class="follow"
 			class:ease={!saccadeOn}
 			bind:this={gazer}
-			style:transform="translate({shown[0] * eyeSize}px, {shown[1] * eyeSize}px)"
+			style:transform="translate({shown[0] * eyeSize * gazeK}px, {shown[1] * eyeSize * gazeK}px)"
 		>
 			<div class="glancer" bind:this={glancer}>
 				{#each [0, 1] as side}
@@ -747,7 +759,47 @@
 									</filter>
 								</defs>
 
-								{#if shapeOf(side) === "rect"}
+								{#if human && shapeOf(side) === "rect"}
+									<g class="shape" in:morph out:morph={{ out: true }}>
+										<clipPath id="{uid}-white-{side}"><ellipse cx={C} cy={bodyY + bodyH / 2} rx="34" ry={bodyH / 2} /></clipPath>
+										<ellipse cx={C} cy={bodyY + bodyH / 2} rx="34" ry={bodyH / 2} fill="#FFFFFF" />
+										<g clip-path="url(#{uid}-white-{side})">
+											<g class="iris" style:transform={iris}>
+												<circle cx={C + 2} cy="57" r="26" style:fill={irisInk} />
+												<circle cx={C + 2} cy="57" r="13" fill="#050302" />
+												<circle cx={C + 12} cy="45" r="9.5" fill="#FFFFFF" />
+												<circle cx={C - 6} cy="70" r="4.6" fill="#FFFFFF" />
+											</g>
+										</g>
+										<ellipse cx={C} cy={bodyY + bodyH / 2} rx="34" ry={bodyH / 2} fill="none" stroke={HUMAN_LINE} stroke-width="5" />
+										{#if look.sweat && side === 0}
+											<path bind:this={drop} d="M 16 22 Q 22 34 14 40 Q 10 30 16 22 Z" fill="#7FD4FF" opacity="0.9" />
+										{/if}
+										{#if look.tear && side === 1}
+											<path d="M 90 64 Q 96 76 88 82 Q 84 72 90 64 Z" fill="#7FD4FF" opacity="0.9" />
+										{/if}
+									</g>
+								{:else if human && shapeOf(side) === "heart"}
+									<g class="shape" in:morph out:morph={{ out: true }}>
+										<path d={heartPath(C, 56, 62)} fill="#E0566A" stroke={HUMAN_LINE} stroke-width="5" stroke-linejoin="round" />
+									</g>
+								{:else if human && shapeOf(side) === "spiral"}
+									<g class="shape" in:morph out:morph={{ out: true, ms: 320 }}>
+										<g use:reel={reelMode} style:transform-origin="{C}px 54px">
+											<circle cx={C} cy="54" r="31" fill="#FFFFFF" stroke={HUMAN_LINE} stroke-width="5" />
+											<path d={spiralPath(C, 54, 26, 2.6)} fill="none" stroke={HUMAN_LINE} stroke-width="6" stroke-linecap="round" />
+										</g>
+									</g>
+								{:else if human}
+									<!-- Closed or squinting: a dark curve, happy (arc) or sleepy (slit). -->
+									<g class="shape" in:morph out:morph={{ out: true }}>
+										{#if shapeOf(side) === "arc"}
+											<path d={filledArc(C, 68, 74, 46, 30)} fill={HUMAN_LINE} />
+										{:else}
+											<path d={filledArc(C, 64, 72, 16, 11)} fill={HUMAN_LINE} />
+										{/if}
+									</g>
+								{:else if shapeOf(side) === "rect"}
 									<g class="shape" in:morph out:morph={{ out: true }}>
 										{#if look.ring}
 											<rect x="13" y={bodyY - 7} width="82" height={bodyH + 14} rx="25" fill="none" style:stroke={look.colour} stroke-width="2" opacity="0.35" />
@@ -788,7 +840,7 @@
 									</g>
 								{/if}
 							</svg>
-							<div class="shine-layer" style:mask-image={lidMask} style:-webkit-mask-image={lidMask} aria-hidden="true">
+							<div class="shine-layer" class:gone={human} style:mask-image={lidMask} style:-webkit-mask-image={lidMask} aria-hidden="true">
 								<svg class="shine" viewBox="0 0 108 108" width={box} height={box} style:transform={shine}>
 									{#if shapeOf(side) === "rect"}
 										<g class="shape" in:morph out:morph={{ out: true }}>
@@ -886,6 +938,15 @@
 		position: absolute;
 		inset: 0;
 		pointer-events: none;
+	}
+	.shine-layer.gone {
+		display: none;
+	}
+	.iris {
+		transition: transform var(--hl, 260ms) cubic-bezier(0.1, 0.7, 0.3, 1);
+	}
+	.still .iris {
+		transition: none;
 	}
 	.shine {
 		will-change: transform;

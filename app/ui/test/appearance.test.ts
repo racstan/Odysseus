@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
+	AVATAR_IDS,
 	appearanceOf,
 	BEARD_IDS,
 	beardOf,
@@ -185,7 +186,8 @@ describe("Appearance (hair, mustache, beard, lashes and brows)", () => {
 		expect([...HAIR_IDS]).toEqual(["none", "tuft", "bangs", "bun", "curly", "spiky", "swept", "sidebangs", "bob", "long", "waves", "ponytail", "pigtails"]);
 		expect([...MUSTACHE_IDS]).toEqual(["none", "classic", "handlebar", "pencil", "walrus"]);
 		expect([...BEARD_IDS]).toEqual(["none", "stubble", "goatee", "chinstrap", "full", "curly"]);
-		expect([...HEADWEAR_IDS]).toEqual(["none", "helmet", "laurel"]);
+		expect([...HEADWEAR_IDS]).toEqual(["none", "helmet", "laurel", "pilos"]);
+		expect([...AVATAR_IDS]).toEqual(["head", "pill"]);
 		// settings.rs keeps the same lists and the same default hair colour.
 		const rust = readFileSync(new URL("../../src-tauri/src/settings.rs", import.meta.url), "utf8");
 		const list = (name: string) => JSON.parse(`[${new RegExp(`pub const ${name}: \\[&str; \\d+\\] = \\[([^\\]]*)\\]`).exec(rust)?.[1]?.replace(/,\s*$/, "") ?? ""}]`);
@@ -193,6 +195,7 @@ describe("Appearance (hair, mustache, beard, lashes and brows)", () => {
 		expect(list("MUSTACHES")).toEqual([...MUSTACHE_IDS]);
 		expect(list("BEARDS")).toEqual([...BEARD_IDS]);
 		expect(list("HEADWEARS")).toEqual([...HEADWEAR_IDS]);
+		expect(list("AVATARS")).toEqual([...AVATAR_IDS]);
 		expect(list("THEMES")).toEqual([...THEME_IDS]);
 		expect(rust).toContain(`DEFAULT_THEME: &str = "aegean"`);
 		expect(rust).toContain(`GREEK_BEARD_COLOUR: &str = "${GREEK_BEARD_COLOUR}"`);

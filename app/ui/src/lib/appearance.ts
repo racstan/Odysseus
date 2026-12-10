@@ -237,10 +237,28 @@ export const MUSTACHE_IDS = ["none", "classic", "handlebar", "pencil", "walrus"]
 export type MustacheId = (typeof MUSTACHE_IDS)[number];
 export const BEARD_IDS = ["none", "stubble", "goatee", "chinstrap", "full", "curly"] as const;
 export type BeardId = (typeof BEARD_IDS)[number];
-/** Worn over the hair: a bronze Greek war helmet with a red crest, a laurel wreath, or nothing. */
-export const HEADWEAR_IDS = ["none", "helmet", "laurel"] as const;
+/** Worn over the hair: a bronze Greek war helmet with a red crest, a laurel wreath, a felt
+ * traveller's cap (the pilos, on the head only), or nothing. */
+export const HEADWEAR_IDS = ["none", "helmet", "laurel", "pilos"] as const;
 export type HeadwearId = (typeof HEADWEAR_IDS)[number];
-export const HEADWEAR_LABELS: Record<HeadwearId, string> = { none: "None", helmet: "Greek helmet", laurel: "Laurel wreath" };
+export const HEADWEAR_LABELS: Record<HeadwearId, string> = { none: "None", helmet: "Greek helmet", laurel: "Laurel wreath", pilos: "Traveller's cap" };
+/** The pill has no pilos: these are its headwear choices. */
+export const PILL_HEADWEAR_IDS = ["none", "helmet", "laurel"] as const satisfies readonly HeadwearId[];
+
+/** The avatar: a cute human head (the default), or the classic pill with glowing eyes. */
+export const AVATAR_IDS = ["head", "pill"] as const;
+export type AvatarId = (typeof AVATAR_IDS)[number];
+export const AVATAR_LABELS: Record<AvatarId, string> = { head: "Head", pill: "Classic pill" };
+/** The head's height, px: any whole number in this range; `null` follows the bar's size. */
+export const HEAD_SIZE = { min: 64, max: 240 } as const;
+/** The head's height for each bar size, when `headSize` is `null`. */
+export const HEAD_SIZE_AUTO = { small: 92, medium: 112, large: 134 } as const;
+/** The head's own parts, each with its own switch (on by default). */
+export const HEAD_PARTS = ["headHair", "headBeard", "headMustache", "headBrows", "headBlush"] as const;
+export type HeadPart = (typeof HEAD_PARTS)[number];
+export const HEAD_PART_LABELS: Record<HeadPart, string> = { headHair: "Curls", headBeard: "Beard", headMustache: "Mustache", headBrows: "Eyebrows", headBlush: "Rosy cheeks" };
+/** The head's skin when the look has no skin tone of its own: a warm Mediterranean tan. */
+export const HEAD_SKIN = "#D59A6C";
 export const MOUTH_IDS = ["none", "line", "cartoon", "cat", "dot"] as const;
 export type MouthId = (typeof MOUTH_IDS)[number];
 export const NOSE_IDS = ["none", "button", "cat", "curve"] as const;
@@ -266,6 +284,9 @@ export const hairOf = oneOf(HAIR_IDS);
 export const mustacheOf = oneOf(MUSTACHE_IDS);
 export const beardOf = oneOf(BEARD_IDS);
 export const headwearOf = oneOf(HEADWEAR_IDS);
+export const avatarOf = oneOf(AVATAR_IDS);
+/** A head height in px, or `null` (follow the bar's size) for anything that isn't a whole number in range. */
+export const headSizeOf = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) && v >= HEAD_SIZE.min && v <= HEAD_SIZE.max ? v : null);
 /** A missing or unknown mouth or nose reads as the default (the mouth is on by default). */
 export const mouthOf = (id: string | undefined | null): MouthId => ((MOUTH_IDS as readonly string[]).includes(id ?? "") ? (id as MouthId) : DEFAULT_MOUTH);
 export const noseOf = (id: string | undefined | null): NoseId => ((NOSE_IDS as readonly string[]).includes(id ?? "") ? (id as NoseId) : DEFAULT_NOSE);
@@ -287,6 +308,16 @@ export const HAIR_COLOURS = [
 /** Settings > Appearance: every part's style and colour. `null` colours: the mustache and beard
  * follow the hair, the lashes and brows take the automatic colour for the face (skin). */
 export interface Appearance {
+	/** The cute head, or the classic pill. */
+	avatar: AvatarId;
+	/** The head's height in px, or `null` to follow the bar's size (`HEAD_SIZE_AUTO`). */
+	headSize: number | null;
+	/** The head's own parts (`HEAD_PARTS`), each on unless switched off. */
+	headHair: boolean;
+	headBeard: boolean;
+	headMustache: boolean;
+	headBrows: boolean;
+	headBlush: boolean;
 	/** Worn over the hair. */
 	headwear: HeadwearId;
 	hair: HairId;
@@ -317,15 +348,15 @@ export const GREEK_BEARD_COLOUR = "#4A3324";
 
 /** The Greek look: the helmet and a short dark curly beard (and the Aegean theme, `DEFAULT_THEME`).
  * New installs start with it, and so do looks the user never changed (settings.rs migrates them). */
-export const GREEK_LOOK = { headwear: "helmet", beard: "curly", beardColour: GREEK_BEARD_COLOUR } as const satisfies Partial<Appearance>;
+export const GREEK_LOOK = { avatar: "head", headwear: "helmet", beard: "curly", beardColour: GREEK_BEARD_COLOUR } as const satisfies Partial<Appearance>;
 
 export function defaultAppearance(): Appearance {
-	return { ...GREEK_LOOK, hair: "none", hairColour: DEFAULT_HAIR_COLOUR, mustache: "none", mustacheColour: null, lashes: "none", lashColour: null, brows: "none", browColour: null, mouth: DEFAULT_MOUTH, nose: DEFAULT_NOSE, skin: null, crestSway: true, finishGlint: true, greekKey: true };
+	return { ...GREEK_LOOK, headSize: null, headHair: true, headBeard: true, headMustache: true, headBrows: true, headBlush: true, hair: "none", hairColour: DEFAULT_HAIR_COLOUR, mustache: "none", mustacheColour: null, lashes: "none", lashColour: null, brows: "none", browColour: null, mouth: DEFAULT_MOUTH, nose: DEFAULT_NOSE, skin: null, crestSway: true, finishGlint: true, greekKey: true };
 }
 
 /** True when the face already wears the Greek look on the Aegean theme ("Use the Greek look" has nothing to do). */
 export function isGreekLook(theme: string, a: Appearance): boolean {
-	return theme === DEFAULT_THEME && a.headwear === GREEK_LOOK.headwear && a.beard === GREEK_LOOK.beard && a.beardColour === GREEK_LOOK.beardColour;
+	return theme === DEFAULT_THEME && a.avatar === GREEK_LOOK.avatar && a.headwear === GREEK_LOOK.headwear && a.beard === GREEK_LOOK.beard && a.beardColour === GREEK_LOOK.beardColour;
 }
 
 const partColour = (v: unknown): string | null => (isHexColour(v) ? v.toUpperCase() : null);
@@ -338,6 +369,13 @@ export function appearanceOf(raw: Partial<Record<keyof Appearance, unknown>> | u
 	const a = raw ?? {};
 	const str = (v: unknown) => (typeof v === "string" ? v : null);
 	return {
+		avatar: avatarOf(str(a.avatar)),
+		headSize: headSizeOf(a.headSize),
+		headHair: a.headHair !== false,
+		headBeard: a.headBeard !== false,
+		headMustache: a.headMustache !== false,
+		headBrows: a.headBrows !== false,
+		headBlush: a.headBlush !== false,
 		headwear: headwearOf(str(a.headwear)),
 		hair: hairOf(str(a.hair)),
 		hairColour: isHexColour(a.hairColour) ? a.hairColour.toUpperCase() : DEFAULT_HAIR_COLOUR,

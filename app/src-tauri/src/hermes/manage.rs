@@ -9,7 +9,9 @@ use std::path::Path;
 use serde_json::{json, Value};
 
 use super::admin::{self, cli, cli_status, cli_stream, Ctx, Gateway, LONG, QUICK};
-use super::protocol::{AddonKind, Command, ComputerUseDriver, ComputerUseInfo, HermesSettings, ModelChoice};
+use super::protocol::{
+    AddonKind, Command, ComputerUseDriver, ComputerUseInfo, HermesSettings, ModelChoice,
+};
 use super::rows;
 
 /// What an admin command needs: Hermes's two doors.

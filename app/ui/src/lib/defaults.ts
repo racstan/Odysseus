@@ -52,7 +52,7 @@ export function defaultSettings(): Settings {
 		leaderKey: "Ctrl+Alt+Shift",
 		eyes: { hidden: false, size: "small", positions: {}, theme: DEFAULT_THEME, eyeColour: "level", customColour: "#5EF6F0", autoCollapse: true, collapseSeconds: 30 },
 		appearance: defaultAppearance(),
-		lookVersion: 1,
+		lookVersion: 2,
 		updates: "auto",
 		launchAtLogin: true,
 	};

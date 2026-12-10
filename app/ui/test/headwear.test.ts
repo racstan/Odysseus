@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { appearanceOf, defaultAppearance, HEADWEAR_IDS, THEME_IDS } from "../src/lib/appearance.ts";
+import { appearanceOf, defaultAppearance, HEADWEAR_IDS, PILL_HEADWEAR_IDS, THEME_IDS } from "../src/lib/appearance.ts";
 import { beardShapes, FACE_VIEW, HAIR_BOX, HAIR_VIEW, hairReach, headwearOverhang, headwearPaths, headwearShapes, lookReach, pathPoints } from "../src/lib/eyes/addons.ts";
 import { SIZES, shapesFor, sideFor, stageSize, stripFor } from "../src/main/stage.ts";
 
-const worn = HEADWEAR_IDS.filter((id) => id !== "none");
+// The pill wears these; the pilos is the head's only (headArt.ts).
+const worn = PILL_HEADWEAR_IDS.filter((id) => id !== "none");
 // The eyes (with room for gaze) in the hair box, as in the hair tests.
 const eyes = { left: 22, right: 70, top: HAIR_VIEW.top + 15, bottom: HAIR_VIEW.top + 40 };
 
