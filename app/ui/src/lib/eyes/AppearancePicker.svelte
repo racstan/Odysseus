@@ -48,6 +48,7 @@
 	import FaceParts from "./FaceParts.svelte";
 	import Hair from "./Hair.svelte";
 	import Headwear from "./Headwear.svelte";
+	import Switch from "../Switch.svelte";
 	import type { EyeState } from "./look.ts";
 
 	let {
@@ -191,6 +192,18 @@
 
 	<!-- Every part on one page, in the order they sit on the face, top to bottom. -->
 		{@render styles("Headwear", HEADWEAR_IDS, HEADWEAR_LABELS, appearance.headwear, (headwear) => onchange({ headwear }))}
+		{#snippet touch(title: string, desc: string, checked: boolean, set: (on: boolean) => void)}
+			<div class="touch">
+				<div><span class="sub">{title}</span><span class="note">{desc}</span></div>
+				<Switch label={title} {checked} onchange={set} />
+			</div>
+		{/snippet}
+		<div class="block">
+			<span class="title">Greek touches</span>
+			{@render touch("Crest sways while working", "The helmet's crest moves a little while Hermes works.", appearance.crestSway, (crestSway) => onchange({ crestSway }))}
+			{@render touch("Glint when a task finishes", "A gold glint runs across the headwear once.", appearance.finishGlint, (finishGlint) => onchange({ finishGlint }))}
+			{@render touch("Greek-key border", "A thin meander band under the Settings and History headers.", appearance.greekKey, (greekKey) => onchange({ greekKey }))}
+		</div>
 		{@render styles("Hair", HAIR_IDS, HAIR_LABELS, appearance.hair, (hair) => onchange({ hair }))}
 		{@render colours("Hair", appearance.hairColour, appearance.hairColour, (hex) => onchange({ hairColour: hex ?? appearance.hairColour }), null)}
 		{@render styles("Eyebrows", BROW_IDS, BROW_LABELS, appearance.brows, (brows) => onchange({ brows }))}
@@ -365,6 +378,22 @@
 	input[type="color"]::-webkit-color-swatch {
 		border: 0;
 		border-radius: 50%;
+	}
+	/* Greek touches: a label and its switch on each line. */
+	.touch {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 4px 0;
+	}
+	.touch > div {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.touch .note {
+		margin: 0;
 	}
 	/* "Use the Greek look": one button in the accent's bronze-gold, above the theme. */
 	.greek {

@@ -4,8 +4,16 @@
 	import type { HistoryEntry, TranscriptItem } from "../lib/protocol.ts";
 	import "../lib/theme.css";
 	import { followSystemScheme } from "../lib/appearance.svelte.ts";
-	import { onHermes, shell } from "../lib/shell.ts";
+	import { onHermes, onSettingsChanged, shell } from "../lib/shell.ts";
 	import TranscriptList from "../main/TranscriptList.svelte";
+
+	// The Greek-key band under the header (Settings > Appearance > Greek touches), live.
+	let greekKey = $state(true);
+	$effect(() => {
+		void shell.settingsGet().then((s) => (greekKey = s.appearance?.greekKey !== false)).catch(() => {});
+		const off = onSettingsChanged((s) => (greekKey = s.appearance?.greekKey !== false));
+		return () => void off.then((stop) => stop()).catch(() => {});
+	});
 
 	let query = $state("");
 	let entries: HistoryEntry[] = $state([]);
@@ -112,7 +120,7 @@
 	<section aria-label="History preview">
 		{#if error}<p class="feedback" role="alert">{error}</p>{/if}
 		{#if selected}
-			<header class="greek-key">
+			<header class:greek-key={greekKey}>
 				{#if collapsed}
 					<button type="button" class="fold" aria-label="Show the list" title="Show the list" onclick={toggleList}>&rsaquo;</button>
 				{/if}

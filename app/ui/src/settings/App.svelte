@@ -492,7 +492,7 @@
 	<main bind:this={content}>
 		{#if settings}
 			{@const current = pages.find((p) => p.id === page) ?? pages[0]}
-			<header class="greek-key">
+			<header class:greek-key={settings?.appearance.greekKey !== false}>
 				{#if navCollapsed}
 					<button type="button" class="fold open" aria-label="Show the section list" title="Show the section list" onclick={toggleNav}>&rsaquo;</button>
 				{/if}

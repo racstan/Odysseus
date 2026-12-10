@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { HEADWEAR_IDS } from "../src/lib/appearance.ts";
+import { appearanceOf, defaultAppearance, HEADWEAR_IDS, THEME_IDS } from "../src/lib/appearance.ts";
 import { beardShapes, FACE_VIEW, HAIR_BOX, HAIR_VIEW, hairReach, headwearOverhang, headwearPaths, headwearShapes, lookReach, pathPoints } from "../src/lib/eyes/addons.ts";
 import { SIZES, shapesFor, sideFor, stageSize, stripFor } from "../src/main/stage.ts";
 
@@ -78,6 +78,20 @@ describe("Headwear: the Greek helmet and the laurel wreath", () => {
 				}
 			}
 		}
+	});
+});
+
+describe("Every Greek part is optional", () => {
+	test("the touches are on by default, each has its own switch, and a bad value reads as on", () => {
+		const d = defaultAppearance();
+		expect([d.crestSway, d.finishGlint, d.greekKey]).toEqual([true, true, true]);
+		expect(appearanceOf({}).greekKey).toBe(true);
+		expect(appearanceOf({ crestSway: false, finishGlint: false, greekKey: false })).toMatchObject({ crestSway: false, finishGlint: false, greekKey: false });
+		expect(appearanceOf({ crestSway: "yes" }).crestSway).toBe(true);
+		// Just the eyes: no headwear, no beard, and the old theme stays a choice.
+		expect(HEADWEAR_IDS).toContain("none");
+		expect(appearanceOf({ headwear: "none", beard: "none" })).toMatchObject({ headwear: "none", beard: "none" });
+		expect(THEME_IDS).toContain("midnight");
 	});
 });
 

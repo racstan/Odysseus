@@ -179,6 +179,14 @@ pub struct Appearance {
     pub nose: String,
     /// A skin tone `#RRGGBB` for the face in the pill, or `None` for the theme's own face.
     pub skin: Option<String>,
+    /// Greek touches, each on by default: the crest sways while Hermes works, the headwear
+    /// glints when a task finishes, a Greek-key band under the Settings and History headers.
+    #[serde(deserialize_with = "lenient_bool_on")]
+    pub crest_sway: bool,
+    #[serde(deserialize_with = "lenient_bool_on")]
+    pub finish_glint: bool,
+    #[serde(deserialize_with = "lenient_bool_on")]
+    pub greek_key: bool,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -213,6 +221,9 @@ impl Appearance {
             mouth: DEFAULT_MOUTH.into(),
             nose: DEFAULT_NOSE.into(),
             skin: None,
+            crest_sway: true,
+            finish_glint: true,
+            greek_key: true,
             extra: Extra::new(),
         }
     }
@@ -276,6 +287,15 @@ fn lenient_bool<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error
         Value::Bool(b) => b,
         Value::String(s) => matches!(s.trim().to_lowercase().as_str(), "true" | "yes"),
         _ => false,
+    })
+}
+
+/// A switch that is on unless it says off: `false`, or "false"/"no" (any case).
+fn lenient_bool_on<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    Ok(match Value::deserialize(d)? {
+        Value::Bool(b) => b,
+        Value::String(s) => !matches!(s.trim().to_lowercase().as_str(), "false" | "no"),
+        _ => true,
     })
 }
 
@@ -758,7 +778,8 @@ mod tests {
                 "beard": "curly", "beardColour": "#4A3324",
                 "lashes": "none", "lashColour": null,
                 "brows": "none", "browColour": null,
-                "mouth": "line", "nose": "none", "skin": null
+                "mouth": "line", "nose": "none", "skin": null,
+                "crestSway": true, "finishGlint": true, "greekKey": true
             })
         );
         assert_eq!(value["updates"], DEFAULT_UPDATES);
@@ -857,6 +878,21 @@ mod tests {
         assert_eq!(again.eyes.theme, "midnight");
         assert_eq!(again.appearance.headwear, "none");
         assert_eq!(again.appearance.beard, "none");
+    }
+
+    #[test]
+    fn each_greek_touch_has_its_own_switch_on_by_default() {
+        let d = Appearance::default();
+        assert!(d.crest_sway && d.finish_glint && d.greek_key);
+        let s: Settings = serde_json::from_value(json!({ "appearance": {
+            "crestSway": false, "finishGlint": "no", "greekKey": 3
+        } }))
+        .unwrap();
+        assert!(!s.appearance.crest_sway);
+        assert!(!s.appearance.finish_glint);
+        assert!(s.appearance.greek_key);
+        let back = serde_json::to_value(&s).unwrap();
+        assert_eq!(back["appearance"]["crestSway"], json!(false));
     }
 
     #[test]

@@ -219,7 +219,7 @@
 		{#if showHair}
 			<div class="hair-anchor" style:width="{d.pillW}px" style:height="{d.pillH}px">
 				<Hair kind={faceState.hair} pillW={d.pillW} colour={colours.hair} open={barOpen} />
-				<Headwear kind={faceState.headwear} pillW={d.pillW} working={app.busy} shimmer={finished} />
+				<Headwear kind={faceState.headwear} pillW={d.pillW} working={app.busy && faceState.crestSway} shimmer={faceState.finishGlint ? finished : 0} />
 			</div>
 		{/if}
 		{#if showFace}

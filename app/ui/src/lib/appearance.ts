@@ -304,6 +304,12 @@ export interface Appearance {
 	nose: NoseId;
 	/** A skin tone `#RRGGBB` for the face inside the pill, or `null` for the theme's own face (today's look). */
 	skin: string | null;
+	/** Greek touches, each on by default and each with its own switch: the helmet's crest sways
+	 * while Hermes works, the headwear glints once when a task finishes, and a Greek-key band runs
+	 * under the Settings and History headers. */
+	crestSway: boolean;
+	finishGlint: boolean;
+	greekKey: boolean;
 }
 
 /** The short dark curly beard of the Greek look. */
@@ -314,7 +320,7 @@ export const GREEK_BEARD_COLOUR = "#4A3324";
 export const GREEK_LOOK = { headwear: "helmet", beard: "curly", beardColour: GREEK_BEARD_COLOUR } as const satisfies Partial<Appearance>;
 
 export function defaultAppearance(): Appearance {
-	return { ...GREEK_LOOK, hair: "none", hairColour: DEFAULT_HAIR_COLOUR, mustache: "none", mustacheColour: null, lashes: "none", lashColour: null, brows: "none", browColour: null, mouth: DEFAULT_MOUTH, nose: DEFAULT_NOSE, skin: null };
+	return { ...GREEK_LOOK, hair: "none", hairColour: DEFAULT_HAIR_COLOUR, mustache: "none", mustacheColour: null, lashes: "none", lashColour: null, brows: "none", browColour: null, mouth: DEFAULT_MOUTH, nose: DEFAULT_NOSE, skin: null, crestSway: true, finishGlint: true, greekKey: true };
 }
 
 /** True when the face already wears the Greek look on the Aegean theme ("Use the Greek look" has nothing to do). */
@@ -346,6 +352,10 @@ export function appearanceOf(raw: Partial<Record<keyof Appearance, unknown>> | u
 		mouth: mouthOf(str(a.mouth)),
 		nose: noseOf(str(a.nose)),
 		skin: partColour(a.skin),
+		// Missing or not a boolean: on, as by default.
+		crestSway: a.crestSway !== false,
+		finishGlint: a.finishGlint !== false,
+		greekKey: a.greekKey !== false,
 	};
 }
 
