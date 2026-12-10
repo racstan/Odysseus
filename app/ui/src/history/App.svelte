@@ -112,7 +112,7 @@
 	<section aria-label="History preview">
 		{#if error}<p class="feedback" role="alert">{error}</p>{/if}
 		{#if selected}
-			<header>
+			<header class="greek-key">
 				{#if collapsed}
 					<button type="button" class="fold" aria-label="Show the list" title="Show the list" onclick={toggleList}>&rsaquo;</button>
 				{/if}

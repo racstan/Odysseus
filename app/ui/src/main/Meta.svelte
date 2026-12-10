@@ -7,6 +7,7 @@
 	import { backOut, ms } from "../lib/motion.ts";
 	import { effectiveBinding } from "../lib/hotkey.ts";
 	import { modelName } from "../lib/adminview.ts";
+	import { MODEL_PENDING, MODEL_PENDING_HINT, STOP_RESUMED } from "../lib/limits.ts";
 	import { shell } from "../lib/shell.ts";
 	import type { MainState } from "./state.svelte.ts";
 
@@ -23,7 +24,16 @@
 <div class="meta" class:pills={look === "pills"} class:merged={look === "merged"}>
 	{#if app.busy}
 		<!-- While it works: stops it, like Esc. mousedown keeps the focus in the message box. -->
-		<button type="button" class="mono item level stop" title="Stop (Esc)" onmousedown={(event) => event.preventDefault()} onclick={() => app.stop()}>
+		<!-- Greyed, not disabled, for a reply taken back after a reconnect: a disabled button shows no tooltip. -->
+		<button
+			type="button"
+			class="mono item level stop"
+			class:greyed={!app.stoppable}
+			aria-disabled={!app.stoppable}
+			title={app.stoppable ? "Stop (Esc)" : STOP_RESUMED}
+			onmousedown={(event) => event.preventDefault()}
+			onclick={() => app.stoppable && app.stop()}
+		>
 			<span class="square" aria-hidden="true"></span>Stop
 		</button>
 	{/if}
@@ -41,7 +51,8 @@
 	{/if}
 	<!-- In the bar the word "ctx" gives its room to the message; the tooltip says what it is. -->
 	{#if ctx !== null}<span class="mono item" title="Context used">{ctx}%{look === "bar" ? "" : " ctx"}</span>{/if}
-	{#if model}<span class="mono item model" title="This chat's model: {app.threadModel}">{model}</span>{/if}
+	{#if model}<span class="mono item model" title="This chat's model: {app.threadModel}">{model}</span>
+	{:else if app.thinkingLevel !== null}<span class="item model pending" title={MODEL_PENDING_HINT}>{MODEL_PENDING}</span>{/if}
 	{#if app.thinkingLevel !== null}
 		<button type="button" class="mono item level" title={thinkingKey ? `Thinking level (${thinkingKey})` : "Thinking level"} onclick={() => app.cycleThinking()}>
 			<!-- A new level rolls up into place, with the eyes' perk. -->
@@ -86,6 +97,17 @@
 		align-items: center;
 		gap: 5px;
 		color: var(--text);
+	}
+	/* Hermes can't stop it (lib/limits.ts): it looks off, and the tooltip says why. */
+	.stop.greyed {
+		color: var(--faint);
+		opacity: 0.55;
+		cursor: help;
+	}
+	/* Before a new chat's first reply, the model's place says when it shows. */
+	.pending {
+		font-style: italic;
+		max-width: 150px;
 	}
 	.square {
 		width: 7px;

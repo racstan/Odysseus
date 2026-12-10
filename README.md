@@ -14,6 +14,16 @@ Press a key to open a bar and type. Odysseus sends what you say to Hermes Agent 
 
 For how to use it, see [docs/USING.md](docs/USING.md).
 
+## What Hermes can't do yet
+
+Odysseus shows what Hermes does and builds nothing Hermes lacks, so these wait for Hermes. Settings > Hermes and [docs/USING.md](docs/USING.md#what-hermes-cant-do-yet) have the same list.
+
+- **Stop a reply picked up after a reconnect.** If Hermes's connection restarts while it answers, the reply carries on and shows again, but Stop is greyed (hover it to see why) until the reply ends.
+- **Name a new chat's model before it answers.** The bar says "Model shown after the first reply" until then.
+- **List thinking levels with no chat open.** Settings > Model > Thinking then offers Odysseus's own copy of Hermes's levels, and says so.
+- **Voice.** Talking and spoken replies come back in the next version, through Hermes's own speech (TTS).
+- **Winku features Hermes has no part for:** Visuals (charts and pages drawn into a reply), memory undo, clipboard history and hold-to-talk are left out until Hermes offers them.
+
 ## Build from source
 
 See [CONTRIBUTING.md](CONTRIBUTING.md#build-from-source).
