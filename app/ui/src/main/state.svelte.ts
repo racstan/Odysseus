@@ -22,6 +22,7 @@ import type { Settings } from "../lib/settings.ts";
 import { type DroppedImage, newId, onCaret, onHermes, onPointerNear, onSettingsChanged, onUi, shell, type UiEvent, type WindowMode } from "../lib/shell.ts";
 import type { Layout } from "../lib/shell.ts";
 import { odysseusKey, type KeyPress } from "./keys.ts";
+import type { Browse } from "./browse.ts";
 import { AUTO_FOLD_MS, bubbleLinger, collapseAfter, DEFAULT_LAYOUT, mayCollapse, type Dims, type Drawn, dimsFor, shapesFor, sideFor, stageSize, stripFor } from "./stage.ts";
 import { addReasoning, foldReasoning, type ReasoningState } from "./reasoning.ts";
 import {
@@ -455,6 +456,17 @@ export class MainState {
 			await this.loadTranscript();
 		}
 		this.focusTick += 1;
+	}
+
+	/** A step back (dir -1) or forward through the thread from the bar, without sending anything
+	 * (browse.ts): back from the open bar opens the transcript; with it open, the caller scrolls it.
+	 * Nothing while the pill rests, the Hermes card shows or the slash menu has the keys. */
+	browse(dir: -1 | 1): Browse {
+		if (this.showsStatus || this.slashMenuOpen) return null;
+		if (this.mode === "transcript") return "scroll";
+		if (this.mode !== "bar" || dir > 0) return null;
+		void this.toggleTranscript();
+		return "open";
 	}
 
 	async #setMode(mode: WindowMode) {
