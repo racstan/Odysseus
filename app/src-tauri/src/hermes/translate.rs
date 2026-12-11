@@ -575,7 +575,13 @@ impl SessionView {
             return;
         }
         // Each message may begin with a mood tag: it comes off before anything shows.
-        if message_id.is_some() && self.filter_msg.as_deref() != message_id {
+        // A replayed thread sends each message whole and with no messageId: one that follows a
+        // user or tool row is a new message too.
+        let new_message = match message_id {
+            Some(_) => self.filter_msg.as_deref() != message_id,
+            None => !matches!(self.items.last(), None | Some(TranscriptItem::Assistant { .. })),
+        };
+        if new_message {
             let left = self.filter.finish();
             if !left.is_empty() {
                 let previous = self.filter_msg.clone();
@@ -936,6 +942,30 @@ mod tests {
             panic!()
         };
         assert_eq!(text, "Hello");
+    }
+
+    #[test]
+    fn a_replayed_thread_hides_every_reply_s_mood_tag() {
+        // Hermes replays each message whole and without a messageId.
+        let bare = |kind: &str, text: &str| json!({ "sessionUpdate": kind, "content": { "type": "text", "text": text } });
+        let mut view = SessionView::new("s1");
+        for (kind, text) in [
+            ("user_message_chunk", "hi"),
+            ("agent_message_chunk", "[mood:happy] Hello!"),
+            ("user_message_chunk", "and now?"),
+            ("agent_message_chunk", "[mood:neutral] Still here."),
+        ] {
+            view.apply(&bare(kind, text), &Sink::Quiet, 1);
+        }
+        let replies: Vec<&str> = view
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                TranscriptItem::Assistant { text, .. } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(replies, ["Hello!", "Still here."]);
     }
 
     #[test]

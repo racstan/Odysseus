@@ -11,6 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The face shows all its emotions during chats. Odysseus asks Hermes's model, through Hermes's own `platform_hints.acp.append` setting, to begin each reply with a hidden mood tag such as `[mood:proud]`. The tag never shows, not even while the reply streams, and the face takes on that mood. A reply without a tag is read more closely than before: an opening like "Done", "Unfortunately" or "Wow", or a user saying "haha" or "good night", now gives a matching look.
 - Settings > Appearance: the preview offers every emotion, not just eight.
 - Slash commands in the bar: typing `/` lists Odysseus's own commands (`/clear`, `/stop`, `/history`, `/settings`, `/thinking`, `/screenshot`, `/hide`, `/help` and more) with Hermes's commands, skills and plugin commands from its gateway's `commands.catalog`. Tab completes, Enter runs, Esc closes; `/skill` mid-message inserts a skill.
+- Reading back through the chat from the idle bar: with the message box empty, Up or PageUp, or the wheel turned up over the bar, opens the transcript without sending anything; the same keys and the wheel scroll it, and stepping down past the newest message closes it.
 - History: "Delete" removes a past chat for good, through Hermes's `hermes sessions delete`, after asking "Delete for good?". The chat you are in can't be deleted.
 
 ### Changed
@@ -22,6 +23,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Renamed the product from Achilles to Odysseus: repository racstan/Odysseus, app identifier `com.racstan.odysseus`, data folder `%APPDATA%\odysseus` and Hermes home `%APPDATA%\odysseus\hermes`.
 
 ### Fixed
+
+- The transcript and History no longer show mood tags such as `[mood:happy]` on earlier replies of a chat Hermes replays.
 
 - Long tasks no longer stop halfway on a promise ("I'll check the monitors…") with nothing done. Odysseus turns on Hermes's own guard for that in its Hermes home (`agent.intent_ack_continuation: true`), which re-prompts the model to act, and its hint asks the model to act in the same reply.
 
