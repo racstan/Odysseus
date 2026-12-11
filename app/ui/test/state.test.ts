@@ -396,3 +396,35 @@ test("Hide Odysseus menu event and /hide collapse the bar and hide to tray", asy
 	expect(app.mode).toBe("pill");
 	expect(calls.some((c) => c.command === "settings_set")).toBe(false);
 });
+
+test("stepping back from the idle bar opens the transcript without sending anything, and then scrolls it", async () => {
+	const app = await ready();
+	expect(app.browse(-1)).toBeNull(); // the resting pill
+	await app.summon();
+	expect(app.reply).toBeNull();
+	expect(app.browse(1)).toBeNull(); // forward from the bar: nothing to show
+	expect(app.mode).toBe("bar");
+	expect(app.browse(-1)).toBe("open");
+	await Promise.resolve();
+	expect(app.mode).toBe("transcript");
+	expect(calls.some((c) => c.command === "window_mode" && c.args?.mode === "transcript")).toBe(true);
+	expect(sent().some((m) => m.type === "prompt")).toBe(false);
+	expect(app.browse(-1)).toBe("scroll");
+	expect(app.browse(1)).toBe("scroll");
+	// It closes as the transcript always has: Ctrl+J back to the bar.
+	await app.toggleTranscript();
+	expect(app.mode).toBe("bar");
+});
+
+test("stepping back does nothing while the slash menu or the Hermes card has the bar", async () => {
+	const app = await ready();
+	await app.summon();
+	app.setDraftInput("/", 1);
+	expect(app.slashMenuOpen).toBe(true);
+	expect(app.browse(-1)).toBeNull();
+	expect(app.mode).toBe("bar");
+	app.setDraftInput("", 0);
+	hermes({ type: "status", state: "starting", firstRun: true });
+	expect(app.browse(-1)).toBeNull();
+	expect(app.mode).toBe("bar");
+});

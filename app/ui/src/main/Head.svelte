@@ -24,6 +24,7 @@
 	import Meta from "./Meta.svelte";
 	import { shell } from "../lib/shell.ts";
 	import { INPUT_LINES } from "./stage.ts";
+	import { browseDistance, browseKey, scrollTranscript } from "./browse.ts";
 	import type { MainState } from "./state.svelte.ts";
 
 	/** `open`: the bar is showing. `height`: the bar's height, taller than the pill for a long message.
@@ -299,6 +300,14 @@
 				return;
 			}
 		}
+		const press = { key: event.key, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey, meta: event.metaKey };
+		const step = event.isComposing ? null : browseKey(press, (event.currentTarget as HTMLTextAreaElement).value);
+		if (step) {
+			const browse = app.browse(step.dir);
+			if (browse) event.preventDefault();
+			if (browse === "scroll") scrollTranscript((h) => browseDistance(step, h));
+			return;
+		}
 		if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
 			event.preventDefault();
 			if (app.needsHermes) {
@@ -308,6 +317,14 @@
 			}
 			void app.submit(app.draftText);
 		}
+	}
+
+	/** The wheel over the open bar reads back through the thread (browse.ts), unless it scrolls the message box. */
+	function onwheel(event: WheelEvent) {
+		if (!open || event.deltaY === 0) return;
+		const box = (event.target as HTMLElement).closest("textarea");
+		if (box && box.scrollHeight > box.clientHeight) return;
+		if (app.browse(event.deltaY < 0 ? -1 : 1) === "scroll") scrollTranscript(event.deltaY);
 	}
 
 	function onkeyup(event: KeyboardEvent) {
@@ -340,6 +357,7 @@
 	style:--body-w="{width - d.pillW}px"
 	style:--eye="{d.eye}px"
 	style:--drop-tint={app.tint}
+	{onwheel}
 >
 	<!-- The face (skin or the default dark face) under the dot field, so the dots show on it. -->
 	{#if !geo}
