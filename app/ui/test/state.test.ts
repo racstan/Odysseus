@@ -428,3 +428,17 @@ test("stepping back does nothing while the slash menu or the Hermes card has the
 	expect(app.browse(-1)).toBeNull();
 	expect(app.mode).toBe("bar");
 });
+
+test("Continue sends 'Continue' as its own message and keeps the user's draft", async () => {
+	const app = await ready();
+	await app.summon();
+	app.setDraftInput("half typed", 10);
+	await app.continueReply();
+	const prompts = sent().filter((m) => m.type === "prompt") as unknown as { text: string }[];
+	expect(prompts.map((p) => p.text)).toEqual(["Continue"]);
+	expect(app.draftText).toBe("half typed");
+	// While a reply runs there is nothing to continue.
+	calls = [];
+	await app.continueReply();
+	expect(sent().some((m) => m.type === "prompt")).toBe(false);
+});

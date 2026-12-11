@@ -4,12 +4,16 @@
 	import { follow } from "../lib/follow.ts";
 	import Markdown from "../lib/Markdown.svelte";
 	import ReplyView from "./ReplyView.svelte";
+	import ContinueOffer from "./ContinueOffer.svelte";
+	import { offersContinue } from "./unfinished.ts";
 	import type { MainState } from "./state.svelte.ts";
 
 	/** `embedded`: rows only, inside someone else's scroll box (the reply bubble's way back). */
 	let { app, items, live = true, embedded = false }: { app?: MainState; items: TranscriptItem[]; live?: boolean; embedded?: boolean } = $props();
 
 	const showLive = $derived(live && app?.reply && app.reply.kind === "prompt" && !app.reply.done);
+	/** The last reply, now a thread row, stopped on a promise: Continue under it (unfinished.ts). */
+	const offer = $derived(live && !embedded && !!app?.reply && offersContinue(app.reply, app.busy) && items.at(-1)?.kind === "assistant");
 </script>
 
 <!-- It follows the newest message while scrolled to the bottom (lib/follow.ts). -->
@@ -47,6 +51,8 @@
 	{/each}
 	{#if showLive && app?.reply}
 		<div class="assistant"><ReplyView {app} reply={app.reply} /></div>
+	{:else if offer && app}
+		<ContinueOffer {app} />
 	{/if}
 </div>
 

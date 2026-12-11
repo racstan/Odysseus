@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Settings > Appearance: the preview offers every emotion, not just eight.
 - Slash commands in the bar: typing `/` lists Odysseus's own commands (`/clear`, `/stop`, `/history`, `/settings`, `/thinking`, `/screenshot`, `/hide`, `/help` and more) with Hermes's commands, skills and plugin commands from its gateway's `commands.catalog`. Tab completes, Enter runs, Esc closes; `/skill` mid-message inserts a skill.
 - Reading back through the chat from the idle bar: with the message box empty, Up or PageUp, or the wheel turned up over the bar, opens the transcript without sending anything; the same keys and the wheel scroll it, and stepping down past the newest message closes it.
+- A **Continue** link under a reply that stopped on a step it never took ("…then closing the background one."), for the wordings Hermes's act guard doesn't catch. One click sends "Continue".
 - History: "Delete" removes a past chat for good, through Hermes's `hermes sessions delete`, after asking "Delete for good?". The chat you are in can't be deleted.
 
 ### Changed

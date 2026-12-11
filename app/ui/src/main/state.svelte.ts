@@ -525,6 +525,21 @@ export class MainState {
 
 	// ── conversation ──
 
+	/** The reply's Continue button (unfinished.ts): sends "Continue" as a message of its own, and
+	 * keeps what the user was typing, with its attachments, for their own next message. */
+	async continueReply(): Promise<void> {
+		if (this.busy) return;
+		const draft = this.draftText;
+		const selection = this.selectionChip;
+		const image = this.imageChip;
+		this.selectionChip = null;
+		this.imageChip = null;
+		await this.submit("Continue");
+		if (draft && !this.draftText) this.setDraftInput(draft, draft.length);
+		this.selectionChip ??= selection;
+		this.imageChip ??= image;
+	}
+
 	async submit(text: string): Promise<boolean> {
 		const trimmed = text.trim();
 		if (!trimmed && !this.imageChip) {
