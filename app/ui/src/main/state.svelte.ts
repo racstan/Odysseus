@@ -7,6 +7,7 @@ import type {
 	HermesState,
 	ImageAttachment,
 	PermissionOption,
+	SlashCatalog,
 	ThinkingLevel,
 	TranscriptItem,
 } from "../lib/protocol.ts";
@@ -23,6 +24,21 @@ import type { Layout } from "../lib/shell.ts";
 import { odysseusKey, type KeyPress } from "./keys.ts";
 import { AUTO_FOLD_MS, bubbleLinger, collapseAfter, DEFAULT_LAYOUT, mayCollapse, type Dims, type Drawn, dimsFor, shapesFor, sideFor, stageSize, stripFor } from "./stage.ts";
 import { addReasoning, foldReasoning, type ReasoningState } from "./reasoning.ts";
+import {
+	applySlashCompletion,
+	detectSlashTrigger,
+	findRetiredNotice,
+	formatSlashHelp,
+	isBusyAllowedHermesCommand,
+	mergeSlashCatalog,
+	parseCommandInvocation,
+	resolveSettingsSection,
+	SETTINGS_SECTIONS,
+	type LocalCommandId,
+	type SlashCandidate,
+	type SlashDefinition,
+	type SlashTrigger,
+} from "./slash.ts";
 
 export interface LiveTool {
 	toolCallId: string;
@@ -79,6 +95,8 @@ export interface Toast {
 const OFFER_KEY = "odysseus.credentialsOffer";
 
 const UNDO_MS = 5000;
+/** How long typing `/` waits before asking Hermes for the slash catalog again after a failed load. */
+const SLASH_RETRY_MS = 15_000;
 
 /** The eyes' motion tuning: fixed, not a setting. */
 const MOTION = defaultMotion();
@@ -134,6 +152,17 @@ export class MainState {
 	layout: Layout = $state(DEFAULT_LAYOUT);
 	/** The reply bubble under the resting pill (actions, errors). The open bar always shows its reply. */
 	bubbleOpen = $state(false);
+	/** Current text and caret offset in the bar's input, shared for slash autocomplete. */
+	draftText = $state("");
+	draftCursor = $state(0);
+	/** Caret offset requested after inserting a slash completion; cleared by Head.svelte. */
+	pendingCursor: number | null = $state(null);
+	/** Hermes's slash-command, skill, plugin and retired catalog from gateway `commands.catalog`. */
+	slashCatalog: SlashCatalog | null = $state(null);
+	/** Draft text at which the user dismissed the slash dropdown via Esc. */
+	slashDismissedText: string | null = $state(null);
+	/** Highlighted row index in the slash menu. */
+	slashIndex = $state(0);
 
 	/** Hermes is not ready: the bar shows the status card and cannot send. */
 	readonly needsHermes: boolean = $derived(this.hermes !== null && this.hermes.state !== "ready");
@@ -143,6 +172,16 @@ export class MainState {
 	readonly tint: string = $derived(restingTint(this.thinking, this.settings?.eyes.eyeColour, this.settings?.eyes.customColour));
 	readonly lid: number = $derived(lidFor(this.contextPercent));
 	readonly dims: Dims = $derived(dimsFor(this.settings?.eyes.size, typeof screen === "undefined" ? Infinity : screen.availWidth));
+	readonly slashDefinitions: SlashDefinition[] = $derived(mergeSlashCatalog(this.slashCatalog, this.thinkingLevels));
+	readonly slashTrigger: SlashTrigger | null = $derived.by(() => {
+		if (this.mode === "pill" || this.showsStatus || this.needsHermes) return null;
+		if (this.slashDismissedText !== null && this.slashDismissedText === this.draftText) return null;
+		return detectSlashTrigger(this.draftText, this.draftCursor, this.slashDefinitions);
+	});
+	readonly slashMenuOpen: boolean = $derived(this.slashTrigger !== null && this.slashTrigger.candidates.length > 0);
+	readonly activeSlashIndex: number = $derived(
+		this.slashTrigger ? Math.min(this.slashIndex, Math.max(0, this.slashTrigger.candidates.length - 1)) : 0,
+	);
 	/** The conversation before the current reply: what scrolling back in the bubble shows. */
 	readonly older: TranscriptItem[] = $derived.by(() => {
 		const reply = this.reply;
@@ -164,6 +203,12 @@ export class MainState {
 	#bubbleHeld = false;
 	#idleTimer: ReturnType<typeof setTimeout> | undefined;
 	#foldTimer: ReturnType<typeof setTimeout> | undefined;
+	#slashLoading = false;
+	#slashLoaded = false;
+	/** When the last catalog load failed: typing `/` retries only after a pause, not per keystroke. */
+	#slashFailedAt = 0;
+	/** The user moved the slash highlight with the keyboard since the draft last changed. */
+	#slashNavigated = false;
 
 	async init() {
 		await Promise.all([
@@ -258,7 +303,102 @@ export class MainState {
 	#draft = false;
 
 	#mayCollapse(): boolean {
-		return mayCollapse({ busy: this.busy, needsHermes: this.showsStatus, bubbleHeld: this.#bubbleHeld, draft: this.#draft });
+		return mayCollapse({ busy: this.busy, needsHermes: this.showsStatus, bubbleHeld: this.#bubbleHeld, draft: this.#draft || this.draftText.trim().length > 0 });
+	}
+
+	async loadSlashCatalog(force = false) {
+		if (this.#slashLoading) return;
+		if (!force && this.#slashLoaded) return;
+		if (!force && Date.now() - this.#slashFailedAt < SLASH_RETRY_MS) return;
+		this.#slashLoading = true;
+		try {
+			const res = await shell.call<SlashCatalog>({ type: "slash_catalog" });
+			if (res && Array.isArray(res.commands)) {
+				this.slashCatalog = {
+					commands: res.commands,
+					retired: res.retired ?? {},
+				};
+				this.#slashLoaded = true;
+				this.#slashFailedAt = 0;
+			}
+		} catch {
+			this.#slashFailedAt = Date.now();
+			// Retried next time `/` is typed or Hermes emits ready/settings_changed.
+		} finally {
+			this.#slashLoading = false;
+		}
+	}
+
+	setDraftInput(text: string, cursor = text.length) {
+		const changed = text !== this.draftText;
+		this.draftText = text;
+		this.draftCursor = Math.max(0, Math.min(cursor, text.length));
+		if (changed) {
+			this.slashIndex = 0;
+			this.#slashNavigated = false;
+			if (this.slashDismissedText !== null && text !== this.slashDismissedText) {
+				this.slashDismissedText = null;
+			}
+		}
+		if (text.includes("/") && !this.#slashLoaded && !this.needsHermes) {
+			void this.loadSlashCatalog();
+		}
+	}
+
+	dismissSlash() {
+		this.slashDismissedText = this.draftText;
+		this.slashIndex = 0;
+	}
+
+	moveSlashSelection(delta: number, wrap = true) {
+		const count = this.slashTrigger?.candidates.length ?? 0;
+		if (count === 0) return;
+		const cur = this.activeSlashIndex;
+		this.#slashNavigated = true;
+		if (wrap) {
+			this.slashIndex = (((cur + delta) % count) + count) % count;
+		} else {
+			this.slashIndex = Math.max(0, Math.min(count - 1, cur + delta));
+		}
+	}
+
+	pickSlashCandidate(candidate?: SlashCandidate, mode: "complete" | "enter" = "enter") {
+		const trigger = this.slashTrigger;
+		if (!trigger) return;
+		if (mode === "enter" && !candidate && trigger.bareRuns && !this.#slashNavigated) {
+			this.#submitFromMenu(this.draftText.trimEnd(), this.draftText.trimEnd().length);
+			return;
+		}
+		const chosen = candidate ?? trigger.candidates[this.activeSlashIndex];
+		if (!chosen) return;
+
+		if (mode === "enter" && chosen.submitOnEnter) {
+			const completed = applySlashCompletion(this.draftText, trigger, chosen, { trailingSpace: false });
+			this.#submitFromMenu(completed.text, completed.cursor);
+			return;
+		}
+
+		const completed = applySlashCompletion(this.draftText, trigger, chosen, {
+			trailingSpace: chosen.hasSubcommands || !chosen.submitOnEnter || trigger.stage === "inline-skill",
+		});
+		this.draftText = completed.text;
+		this.draftCursor = completed.cursor;
+		this.pendingCursor = completed.cursor;
+		this.slashDismissedText = null;
+		this.slashIndex = 0;
+		this.focusTick += 1;
+	}
+
+	/** Runs `text` from the slash menu; a refused command stays in the bar with the menu closed. */
+	#submitFromMenu(text: string, cursor: number) {
+		void this.submit(text).then((accepted) => {
+			if (!accepted) {
+				this.draftText = text;
+				this.draftCursor = cursor;
+				this.pendingCursor = cursor;
+				this.slashDismissedText = text;
+			}
+		});
 	}
 
 	/** The gentle fold: `folding` slows the bar's close and has the eyes settle (Head.svelte). */
@@ -328,8 +468,12 @@ export class MainState {
 		return this.reply?.permissions?.find((ask) => !ask.decided);
 	}
 
-	/** Esc: dismisses a permission prompt; else stops the reply; else hides the bar (SPEC §5). */
+	/** Esc: dismisses the slash menu; else a permission prompt; else stops the reply; else hides the bar (SPEC §5). */
 	async escape() {
+		if (this.slashMenuOpen) {
+			this.dismissSlash();
+			return;
+		}
 		const ask = this.#asking();
 		if (ask) {
 			await this.decidePermission(ask, null);
@@ -369,9 +513,43 @@ export class MainState {
 
 	// ── conversation ──
 
-	async submit(text: string) {
+	async submit(text: string): Promise<boolean> {
 		const trimmed = text.trim();
-		if (!trimmed && !this.imageChip) return;
+		if (!trimmed && !this.imageChip) {
+			this.setDraftInput("", 0);
+			return true;
+		}
+
+		const retired = findRetiredNotice(trimmed, this.slashCatalog);
+		if (retired) {
+			this.setDraftInput("", 0);
+			this.showToast(retired);
+			return true;
+		}
+
+		const parsed = parseCommandInvocation(trimmed);
+		if (parsed) {
+			if (parsed.localId) {
+				const outcome = await this.#runLocalSlashCommand(parsed.localId, parsed.args);
+				if (outcome === "refused") return false;
+				return true;
+			}
+			if (isBusyAllowedHermesCommand(parsed.command)) {
+				if (!this.busy) {
+					this.showToast("Nothing is running to steer right now.");
+					return false;
+				}
+				if (!parsed.args) {
+					this.showToast("Add a message after /steer to redirect the reply.");
+					return false;
+				}
+			} else if (this.busy) {
+				this.showToast(`Finish or stop the current reply before running ${parsed.command}.`);
+				return false;
+			}
+		}
+
+		this.setDraftInput("", 0);
 		const id = newId("p");
 		const startedAt = Date.now();
 		// A message sent while a reply runs is a steer: the shell redirects the reply (ACP /steer).
@@ -404,6 +582,132 @@ export class MainState {
 			if (running) this.showToast(String(error));
 			else this.#failed(id, String(error));
 		}
+		return true;
+	}
+
+	async #runLocalSlashCommand(localId: LocalCommandId, args: string): Promise<"ok" | "refused"> {
+		switch (localId) {
+			case "clear":
+				this.setDraftInput("", 0);
+				await this.clear();
+				return "ok";
+			case "stop":
+				this.setDraftInput("", 0);
+				if (this.busy) await this.stop();
+				else this.showToast("Nothing is running right now.");
+				return "ok";
+			case "history":
+				this.setDraftInput("", 0);
+				await shell.openWindow("history").catch((e) => this.showToast(String(e)));
+				return "ok";
+			case "transcript":
+				this.setDraftInput("", 0);
+				await this.toggleTranscript();
+				return "ok";
+			case "settings": {
+				if (args) {
+					const section = resolveSettingsSection(args);
+					if (!section) {
+						this.showToast(`Unknown Settings section "${args}". Try: ${SETTINGS_SECTIONS.join(", ")}`);
+						return "refused";
+					}
+					this.setDraftInput("", 0);
+					await shell.openWindow("settings", section).catch((e) => this.showToast(String(e)));
+				} else {
+					this.setDraftInput("", 0);
+					await shell.openWindow("settings").catch((e) => this.showToast(String(e)));
+				}
+				return "ok";
+			}
+			case "thinking": {
+				if (this.busy) {
+					this.showToast("Wait for the current reply to finish before changing the thinking level.");
+					return "refused";
+				}
+				if (!args) {
+					this.setDraftInput("", 0);
+					if (this.thinkingLevel && this.thinkingLevels.length >= 2) {
+						await this.cycleThinking();
+					} else {
+						this.showToast(
+							this.thinkingLevel
+								? `Thinking level: ${this.thinkingLevel}`
+								: "Thinking level is controlled by Hermes.",
+						);
+					}
+					return "ok";
+				}
+				const wanted = args.toLowerCase().split(/\s+/)[0] as ThinkingLevel;
+				if (this.thinkingLevels.length > 0 && !this.thinkingLevels.includes(wanted)) {
+					this.showToast(`Choose one of: ${this.thinkingLevels.join(", ")}`);
+					return "refused";
+				}
+				this.setDraftInput("", 0);
+				await this.setThinking(wanted);
+				return "ok";
+			}
+			case "screenshot":
+				this.setDraftInput("", 0);
+				await this.captureScreenshot();
+				return "ok";
+			case "close":
+				this.setDraftInput("", 0);
+				await this.hide();
+				return "ok";
+			case "hide":
+				this.setDraftInput("", 0);
+				await this.hideOdysseus();
+				return "ok";
+			case "help":
+				this.setDraftInput("", 0);
+				if (this.busy) {
+					this.showToast("Type / to search commands; Esc stops the current reply.");
+				} else {
+					this.reply = {
+						id: newId("help"),
+						kind: "action",
+						title: "Slash commands",
+						text: formatSlashHelp(this.slashDefinitions),
+						done: true,
+						aborted: false,
+						tools: [],
+					};
+					this.nudge();
+				}
+				return "ok";
+		}
+	}
+
+	async setThinking(level: ThinkingLevel) {
+		try {
+			await shell.call({ type: "set_thinking", level });
+			this.showToast(`Thinking level: ${level}`);
+		} catch (error) {
+			this.showToast(`Couldn't change the thinking level: ${String(error)}`);
+		}
+	}
+
+	async captureScreenshot() {
+		try {
+			this.imageChip = await shell.screenshot();
+			this.focusTick += 1;
+		} catch (error) {
+			this.showToast(`Couldn't capture a screenshot: ${String(error)}`);
+		}
+	}
+
+	async hideOdysseus() {
+		const current = this.settings ?? (await shell.settingsGet().catch(() => null));
+		if (current) {
+			const next: Settings = { ...current, eyes: { ...current.eyes, hidden: true } };
+			this.settings = next;
+			try {
+				this.settings = await shell.settingsSet(next);
+			} catch (error) {
+				this.showToast(`Couldn't hide Odysseus: ${String(error)}`);
+			}
+		}
+		await this.hide();
 	}
 
 	/** A command could not even be sent (Hermes is not running): show why where the reply would be. */
@@ -616,6 +920,7 @@ export class MainState {
 				break;
 			}
 			case "menu":
+				if (event.item === "hide_eyes") void this.hide();
 				break;
 			case "update_ready":
 				this.updateReady = event.version;
@@ -656,7 +961,10 @@ export class MainState {
 				const { type: _type, ...state } = message;
 				this.hermes = state;
 				if (message.state === "ready") {
-					if (was !== "ready") void this.#checkOffer(false);
+					if (was !== "ready") {
+						void this.#checkOffer(false);
+						void this.loadSlashCatalog();
+					}
 				} else {
 					// Nothing is running any more.
 					if (this.busy && message.state === "failed") this.busy = false;
@@ -785,6 +1093,9 @@ export class MainState {
 				void this.loadTranscript();
 				break;
 			case "title":
+				break;
+			case "settings_changed":
+				void this.loadSlashCatalog(true);
 				break;
 			case "permission": {
 				const ask: PermissionAsk = { requestId: message.requestId, title: message.title, detail: message.detail, options: message.options };

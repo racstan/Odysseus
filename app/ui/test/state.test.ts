@@ -254,3 +254,145 @@ test("the thread's model is kept from model_changed", async () => {
 	hermes({ type: "model_changed", model: "" });
 	expect(app.threadModel).toBe("");
 });
+
+test("slash catalog loads on ready and reloads on settings_changed", async () => {
+	const app = await ready();
+	results.hermes_call = {
+		commands: [{ name: "/status", description: "Thread status", aliases: [], subcommands: [], kind: "command" }],
+		retired: { "/paste": "Paste images directly." },
+	};
+	hermes({ type: "status", state: "ready", version: "0.23.6" });
+	await new Promise((r) => setTimeout(r, 0));
+	expect(app.slashDefinitions.some((d) => d.name === "/status")).toBe(true);
+
+	results.hermes_call = {
+		commands: [{ name: "/context", description: "Context info", aliases: [], subcommands: [], kind: "command" }],
+		retired: {},
+	};
+	hermes({ type: "settings_changed" });
+	await new Promise((r) => setTimeout(r, 0));
+	expect(app.slashDefinitions.some((d) => d.name === "/context")).toBe(true);
+});
+
+test("/clear, /new, and /reset route through Odysseus clear instead of Hermes prompt", async () => {
+	const app = await ready();
+	for (const cmd of ["/clear", "/new", "/reset"]) {
+		calls = [];
+		const ok = await app.submit(cmd);
+		expect(ok).toBe(true);
+		expect(calls.some((c) => c.command === "hermes_call" && (c.args as { message: { type: string } }).message.type === "clear")).toBe(true);
+		expect(sent()).toEqual([]);
+	}
+});
+
+test("local slash actions handle windows, thinking, screenshot, stop, and /help", async () => {
+	const app = await ready();
+	hermes({ type: "thinking_changed", level: "low", levels: ["none", "low", "high"] });
+
+	expect(await app.submit("/history")).toBe(true);
+	expect(calls.some((c) => c.command === "open_window" && c.args?.name === "history")).toBe(true);
+
+	expect(await app.submit("/settings model")).toBe(true);
+	expect(calls.some((c) => c.command === "open_window" && c.args?.name === "settings" && c.args?.section === "model")).toBe(true);
+
+	expect(await app.submit("/thinking high")).toBe(true);
+	expect(calls.some((c) => c.command === "hermes_call" && (c.args as { message: { type: string; level?: string } }).message.level === "high")).toBe(true);
+
+	results.screenshot = { data: "AAAA", mimeType: "image/png" };
+	expect(await app.submit("/screenshot")).toBe(true);
+	await Promise.resolve();
+	expect(app.imageChip).toEqual({ data: "AAAA", mimeType: "image/png" });
+
+	expect(await app.submit("/help")).toBe(true);
+	expect(app.reply?.title).toBe("Slash commands");
+	expect(app.reply?.text).toContain("`/clear`");
+
+	// /stop cancels while busy and toasts when idle.
+	expect(await app.submit("/stop")).toBe(true);
+	expect(app.toast?.text).toContain("Nothing is running");
+	app.reply = { id: "r1", kind: "prompt", text: "", done: false, aborted: false, tools: [] };
+	app.busy = true;
+	expect(await app.submit("/stop")).toBe(true);
+	expect(sent().some((m) => m.type === "cancel")).toBe(true);
+});
+
+test("mid-turn Hermes commands are refused cleanly unless steering, while Esc dismisses slash menu first", async () => {
+	const app = await ready();
+	await app.summon();
+	app.slashCatalog = {
+		commands: [
+			{ name: "/compress", description: "Compact", aliases: [], subcommands: [], kind: "command" },
+			{ name: "/steer", description: "Steer reply", aliases: ["/s"], subcommands: [], kind: "command" },
+		],
+		retired: { "/paste": "Paste images directly." },
+	};
+
+	// Esc dismisses slash dropdown before closing the bar.
+	app.setDraftInput("/co", 3);
+	expect(app.slashMenuOpen).toBe(true);
+	await app.escape();
+	expect(app.slashMenuOpen).toBe(false);
+	expect(app.mode).toBe("bar");
+
+	// Complete inserts completion without losing bar focus.
+	app.setDraftInput("/thi", 4);
+	expect(app.slashMenuOpen).toBe(true);
+	app.pickSlashCandidate(undefined, "complete");
+	expect(app.draftText).toBe("/thinking ");
+
+	// Enter after `/compress ` runs the bare command, not its first subcommand; an arrowed-to one is picked.
+	app.slashCatalog = {
+		retired: app.slashCatalog?.retired ?? {},
+		commands: [...(app.slashCatalog?.commands ?? []), { name: "/tidy", description: "Tidy", aliases: [], subcommands: ["here", "all"], kind: "command", argumentMode: "mixed" }],
+	};
+	app.setDraftInput("/tidy ", 6);
+	expect(app.slashTrigger?.bareRuns).toBe(true);
+	app.pickSlashCandidate(undefined, "enter");
+	await new Promise((r) => setTimeout(r, 0));
+	expect(sent().some((m) => m.type === "prompt" && (m as { text?: string }).text === "/tidy")).toBe(true);
+	app.setDraftInput("/tidy ", 6);
+	app.moveSlashSelection(1, true);
+	app.pickSlashCandidate(undefined, "enter");
+	expect(app.draftText).toBe("/tidy all ");
+	app.busy = false;
+	calls = [];
+
+	// Retired command warns nicely.
+	expect(await app.submit("/paste")).toBe(true);
+	expect(app.toast?.text).toBe("Paste images directly.");
+
+	// Busy refuses mutating Hermes slash commands without clearing draft, while /steer sends as prompt.
+	app.reply = { id: "p1", kind: "prompt", text: "", done: false, aborted: false, tools: [] };
+	app.busy = true;
+	app.setDraftInput("/compress", 9);
+	expect(await app.submit("/compress")).toBe(false);
+	expect(app.toast?.text).toContain("/compress");
+	expect(sent()).toEqual([]);
+
+	expect(await app.submit("/steer focus on tests")).toBe(true);
+	expect(sent().some((m) => m.type === "prompt")).toBe(true);
+});
+
+test("Hide Odysseus menu event and /hide collapse the bar and hide to tray", async () => {
+	const app = await ready();
+	await app.summon();
+	expect(app.mode).toBe("bar");
+
+	for (const h of listeners.get("ui") ?? []) h({ kind: "menu", item: "hide_eyes" });
+	await new Promise((r) => setTimeout(r, 0));
+	expect(app.mode).toBe("pill");
+	expect(calls.some((c) => c.command === "window_mode" && c.args?.mode === "pill")).toBe(true);
+
+	await app.summon();
+	calls = [];
+	results.settings_set = { ...(results.settings_get as Record<string, unknown>), eyes: { ...(results.settings_get as { eyes: Record<string, unknown> }).eyes, hidden: true } };
+	expect(await app.submit("/hide")).toBe(true);
+	expect(app.mode).toBe("pill");
+	expect(calls.some((c) => c.command === "settings_set" && (c.args?.settings as { eyes: { hidden: boolean } })?.eyes?.hidden === true)).toBe(true);
+
+	await app.summon();
+	calls = [];
+	expect(await app.submit("/close")).toBe(true);
+	expect(app.mode).toBe("pill");
+	expect(calls.some((c) => c.command === "settings_set")).toBe(false);
+});

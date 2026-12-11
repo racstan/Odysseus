@@ -21,6 +21,7 @@
 	import Meta from "./Meta.svelte";
 	import HotkeyHints from "./HotkeyHints.svelte";
 	import ReplyBubble from "./ReplyBubble.svelte";
+	import SlashMenu from "./SlashMenu.svelte";
 	import { AUTO_FOLD_MS, barWidth, GAP, headHeight, type HairRoom, NO_HAIR, sideFor, STRIP, stageSize, stripFor, wideReasons } from "./stage.ts";
 	import { MainState } from "./state.svelte.ts";
 	import TranscriptList from "./TranscriptList.svelte";
@@ -56,6 +57,7 @@
 	const bubbleMax = $derived(d.bubbleMax - (headH - d.pillH));
 	const showReply = $derived(app.reply !== null && (open || app.bubbleOpen));
 	const showHints = $derived(app.hotkeyHints && app.settings !== null);
+	const showSlash = $derived(barOpen && app.slashMenuOpen);
 	// Attachments float as pills of their own on the bubble's side of the bar. Once the message
 	// reaches them the meter and thinking level float off the bar too, to give it the whole bar: into
 	// the strip on the pill's far side, or, with the pill against that screen edge, as one pill
@@ -69,6 +71,7 @@
 	let stripW = $state(0);
 	/** The chips' rows (they wrap when crowded). */
 	let chipsH = $state(0);
+	const chipsOffset = $derived(showChips ? chipsH + 6 : 0);
 	const showBubble = $derived((open && (app.showsStatus || transcript)) || showReply || app.toast !== null || showChips);
 	const above = $derived(app.layout.above);
 	// Hair (an add-on) sits round the eyes, closed or open, and over the open bar where a lock
@@ -133,6 +136,7 @@
 	let bubbleH = $state(0);
 	// The hints draw over the bubble, so the window only has to be as tall as the taller of the two.
 	let hintH = $state(0);
+	let slashH = $state(0);
 	// A hovered selection unrolls over the reply, and past it when the reply is short or gone.
 	let peekH = $state(0);
 	type Drawn = { headW: number; headH: number; bubbleH: number; bubbleW: number; stripW: number; hair: HairRoom; hairRoom: HairRoom; beardH: number; key: string };
@@ -142,9 +146,14 @@
 		const next: Drawn = {
 			headW: barOpen ? barW : d.pillW,
 			headH,
-			bubbleH: Math.max(showBubble ? roomy(bubbleH) : 0, showHints ? Math.ceil(hintH) : 0, showBubble && peekH ? roomy(peekH) : 0),
+			bubbleH: Math.max(
+				showBubble ? roomy(bubbleH) : 0,
+				showHints ? Math.ceil(hintH) : 0,
+				showSlash ? Math.ceil(slashH + chipsOffset) : 0,
+				showBubble && peekH ? roomy(peekH) : 0,
+			),
 			// The hints are as wide as the bar at most.
-			bubbleW: showBubble ? barW : d.barW,
+			bubbleW: showBubble || showSlash ? barW : d.barW,
 			stripW: inStrip ? Math.ceil(stripW) : 0,
 			hair: showHair || figure !== null ? hairRoom : NO_HAIR,
 			hairRoom,
@@ -279,6 +288,30 @@
 			</div>
 		{/if}
 		{/key}
+
+		<!-- Over any reply/transcript below (never hiding chips), and beneath hotkey hints. -->
+		{#if showSlash && app.slashTrigger}
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<div
+				class="bubble slash-bubble"
+				style:width="{barW}px"
+				style:--chips-offset="{chipsOffset}px"
+				bind:offsetHeight={slashH}
+				onpointerenter={() => app.holdBubble(true)}
+				onpointerleave={() => app.holdBubble(false)}
+				in:pop={{ y: above ? 6 : -6, duration: 160, from: 0.96 }}
+				out:fly={{ duration: ms(90), opacity: 0 }}
+			>
+				<SlashMenu
+					trigger={app.slashTrigger}
+					activeIndex={app.activeSlashIndex}
+					maxHeight={Math.max(140, bubbleMax - chipsOffset)}
+					busy={app.busy}
+					onhover={(index) => (app.slashIndex = index)}
+					onpick={(item) => app.pickSlashCandidate(item, item.submitOnEnter ? "enter" : "complete")}
+				/>
+			</div>
+		{/if}
 
 		<!-- Over the bubble, not in its column: the chat keeps its size while the hints show. -->
 		{#if showHints && app.settings}
@@ -471,6 +504,31 @@
 		transform-origin: 0 100%;
 	}
 	.right.above .hint-bubble {
+		transform-origin: 100% 100%;
+	}
+	.slash-bubble {
+		position: absolute;
+		z-index: 3;
+		top: calc(var(--gap) + var(--chips-offset, 0px));
+		left: 0;
+		max-height: calc(var(--bubble-max) - var(--chips-offset, 0px));
+		overflow: hidden;
+		background: rgb(var(--surface-rgb));
+		border: 1px solid rgb(var(--ink) / 0.1);
+		box-shadow: 0 8px 24px rgb(0 0 0 / 0.24);
+		transform-origin: 0 0;
+	}
+	.right .slash-bubble {
+		left: auto;
+		right: 0;
+		transform-origin: 100% 0;
+	}
+	.above .slash-bubble {
+		top: auto;
+		bottom: calc(var(--gap) + var(--chips-offset, 0px));
+		transform-origin: 0 100%;
+	}
+	.right.above .slash-bubble {
 		transform-origin: 100% 100%;
 	}
 	.toast {

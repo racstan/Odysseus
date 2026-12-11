@@ -4,7 +4,7 @@
 //   ?notasks=1      no scheduled tasks
 //   ?nodriver=1     the computer-use driver is not installed (installing it works after a few lines)
 //   ?driverfail=1   installing the driver fails
-import type { AddonHit, AddonInfo, AddonKind, AddonPage, Command, ComputerUseInfo, HermesSettings, ProviderInfo, TaskInfo } from "./protocol.ts";
+import type { AddonHit, AddonInfo, AddonKind, AddonPage, Command, ComputerUseInfo, HermesSettings, ProviderInfo, SlashCatalog, TaskInfo } from "./protocol.ts";
 
 const params = new URLSearchParams(location.search);
 const PAGE = 20;
@@ -67,7 +67,7 @@ export function createMockAdmin(changed: () => void, progress: (line: string) =>
 	return (message: Command): unknown => {
 		const admin = [
 			"hermes_settings", "models_refresh", "model_set", "sign_in", "memory_set", "approvals_set", "thinking_default_set", "computer_use", "computer_use_set", "computer_use_install", "tasks_list", "task_set",
-			"addons_list", "addon_set", "addon_remove", "addon_browse", "addon_install",
+			"addons_list", "addon_set", "addon_remove", "addon_browse", "addon_install", "slash_catalog",
 		];
 		if (!admin.includes(message.type)) return undefined;
 		if (params.has("hermesdown")) throw "Hermes is not installed";
@@ -135,6 +135,17 @@ export function createMockAdmin(changed: () => void, progress: (line: string) =>
 				lists[message.kind] = [...lists[message.kind], addon(name, hit?.description ?? "", true, message.kind === "skills" ? "hub" : message.kind === "plugins" ? "user" : "config", true)];
 				break;
 			}
+			case "slash_catalog":
+				return {
+					commands: [
+						{ name: "/new", description: "Start a new thread (fresh session ID + history)", aliases: ["/reset"], subcommands: [], kind: "command" },
+						{ name: "/status", description: "Show Hermes session status and usage", aliases: [], subcommands: [], kind: "command" },
+						{ name: "/compress", description: "Compress conversation context", aliases: ["/compact"], subcommands: ["here", "--preview"], kind: "command", argumentMode: "mixed" },
+						{ name: "/skills", description: "Inspect, approve, or manage skills", aliases: [], subcommands: ["pending", "approve", "reject", "diff", "approval"], allowedSubcommands: ["pending", "approve", "reject", "diff", "approval"], kind: "command", argumentMode: "options" },
+						...lists.skills.filter((s) => s.enabled).map((s) => ({ name: `/${s.name}`, description: s.description || "Run skill", aliases: [], subcommands: [], kind: "skill" as const, usage: 1, origin: s.source })),
+					],
+					retired: { "/paste": "Paste or drop images straight into the bar instead." },
+				} satisfies SlashCatalog;
 			default:
 				return undefined;
 		}

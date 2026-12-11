@@ -1,6 +1,8 @@
 //! The messages between the UI and the shell's Hermes bridge. `app/ui/src/lib/protocol.ts` is the
 //! source of truth; this file mirrors it with serde (tagged by `type`, camelCase fields).
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::capture::{ImageAttachment, NowLine};
@@ -301,6 +303,8 @@ pub enum Command {
         kind: AddonKind,
         identifier: String,
     },
+    /// The slash-command and skill catalog (`commands.catalog`) from Hermes's gateway.
+    SlashCatalog,
 }
 
 impl Command {
@@ -326,6 +330,7 @@ impl Command {
                 | Command::AddonRemove { .. }
                 | Command::AddonBrowse { .. }
                 | Command::AddonInstall { .. }
+                | Command::SlashCatalog
         )
     }
 
@@ -342,6 +347,7 @@ impl Command {
                     | Command::AddonsList { .. }
                     | Command::AddonBrowse { .. }
                     | Command::SignIn { .. }
+                    | Command::SlashCatalog
             )
     }
 
@@ -581,6 +587,52 @@ pub struct HistoryEntry {
     /// ms since epoch; 0 when Hermes gives none.
     pub updated_at: u64,
     pub current: bool,
+}
+
+/// `SlashCommandEntry::kind`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SlashCommandKind {
+    Command,
+    Skill,
+    Plugin,
+    User,
+}
+
+/// `SlashCommandEntry::argument_mode`: how arguments behave in the bar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SlashArgumentMode {
+    Options,
+    Text,
+    Mixed,
+}
+
+/// One slash command, skill, plugin command or user command Hermes offers (`SlashCommandEntry`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SlashCommandEntry {
+    pub name: String,
+    pub description: String,
+    pub aliases: Vec<String>,
+    pub subcommands: Vec<String>,
+    pub kind: SlashCommandKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub argument_mode: Option<SlashArgumentMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowed_subcommands: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
+}
+
+/// Hermes's slash-command catalog (`SlashCatalog`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SlashCatalog {
+    pub commands: Vec<SlashCommandEntry>,
+    pub retired: BTreeMap<String, String>,
 }
 
 /// The answer to a `permission` Event. `option_id` null means dismissed.
@@ -861,6 +913,59 @@ mod computer_use_tests {
         assert_eq!(
             serde_json::to_value(&line).unwrap(),
             json!({ "type": "install_progress", "line": "x" })
+        );
+    }
+}
+
+#[cfg(test)]
+mod slash_catalog_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn slash_catalog_command_is_admin_and_does_not_reload() {
+        let cmd: Command = serde_json::from_value(json!({ "type": "slash_catalog" })).unwrap();
+        assert!(cmd.is_admin());
+        assert!(!cmd.changes_settings());
+        assert!(!cmd.needs_reload());
+        assert!(!cmd.needs_link());
+    }
+
+    #[test]
+    fn slash_catalog_uses_camel_case_and_omits_optional_none_fields() {
+        let catalog = SlashCatalog {
+            commands: vec![SlashCommandEntry {
+                name: "/skills".into(),
+                description: "Inspect skills".into(),
+                aliases: vec![],
+                subcommands: vec!["pending".into(), "approve".into()],
+                kind: SlashCommandKind::Command,
+                argument_mode: Some(SlashArgumentMode::Options),
+                allowed_subcommands: Some(vec!["pending".into(), "approve".into()]),
+                usage: None,
+                origin: None,
+            }],
+            retired: [("/paste".into(), "Paste directly instead.".into())]
+                .into_iter()
+                .collect(),
+        };
+        let value = serde_json::to_value(&catalog).unwrap();
+        assert_eq!(
+            value,
+            json!({
+                "commands": [{
+                    "name": "/skills",
+                    "description": "Inspect skills",
+                    "aliases": [],
+                    "subcommands": ["pending", "approve"],
+                    "kind": "command",
+                    "argumentMode": "options",
+                    "allowedSubcommands": ["pending", "approve"]
+                }],
+                "retired": {
+                    "/paste": "Paste directly instead."
+                }
+            })
         );
     }
 }

@@ -3,13 +3,13 @@
 //! tested with sample answers. What the answers mean is Hermes's business: nothing is decided
 //! here beyond what to display.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::Value;
 
 use super::protocol::{
     AddonHit, AddonInfo, AddonPage, ApprovalMode, ComputerUseDriver, ModelChoice, ProviderInfo,
-    TaskInfo,
+    SlashArgumentMode, SlashCatalog, SlashCommandEntry, SlashCommandKind, TaskInfo,
 };
 
 /// The toolset that lets Hermes use the computer; `hermes-acp` leaves it out.
@@ -290,6 +290,217 @@ pub fn plugins(result: &Value) -> Vec<AddonInfo> {
         .collect();
     list.sort_by_key(|p| !p.removable);
     list
+}
+
+/// Built-in commands handled directly by `hermes-acp` (`acp_adapter/gateway_commands.py`),
+/// even when marked `cli_only` or omitted from `slash.exec`.
+const ACP_SLASH_ROUTES: [&str; 9] = [
+    "/help",
+    "/model",
+    "/tools",
+    "/compress",
+    "/title",
+    "/undo",
+    "/retry",
+    "/new",
+    "/clear",
+];
+
+/// Ink-TUI-only extras (`tui_gateway/command_discovery.py`) and mid-turn input commands
+/// (`/steer`, `/queue`) that Odysseus omits because messages sent mid-reply already steer
+/// automatically.
+const UNSUPPORTED_SLASH_COMMANDS: [&str; 4] = ["/logs", "/mouse", "/queue", "/steer"];
+
+fn parse_argument_mode(value: Option<&Value>) -> Option<SlashArgumentMode> {
+    match value.and_then(Value::as_str) {
+        Some("options") => Some(SlashArgumentMode::Options),
+        Some("text") => Some(SlashArgumentMode::Text),
+        Some("mixed") => Some(SlashArgumentMode::Mixed),
+        _ => None,
+    }
+}
+
+/// Shapes Hermes's `commands.catalog` response into the UI's `SlashCatalog`.
+pub fn slash_catalog(raw: &Value) -> SlashCatalog {
+    let commands_meta = raw.get("commands").and_then(Value::as_object);
+    let skills_map = raw.get("skills").and_then(Value::as_object);
+    let plugin_map = raw.get("plugin_commands").and_then(Value::as_object);
+    let sub_map = raw.get("sub").and_then(Value::as_object);
+
+    let mut aliases_by_canon: HashMap<String, Vec<String>> = HashMap::new();
+    if let Some(canon) = raw.get("canon").and_then(Value::as_object) {
+        for (alias, target) in canon {
+            let Some(target_str) = target.as_str() else {
+                continue;
+            };
+            let alias_lower = alias.to_lowercase();
+            let target_lower = target_str.to_lowercase();
+            if alias_lower != target_lower {
+                aliases_by_canon
+                    .entry(target_lower)
+                    .or_default()
+                    .push(alias_lower);
+            }
+        }
+        for list in aliases_by_canon.values_mut() {
+            list.sort();
+            list.dedup();
+        }
+    }
+
+    let mut user_names: HashSet<String> = HashSet::new();
+    let mut category_pairs: Vec<(String, String)> = Vec::new();
+    for section in rows(raw, "categories") {
+        let cat_name = text(section, "name");
+        for pair in rows(section, "pairs") {
+            let Some(arr) = pair.as_array() else {
+                continue;
+            };
+            let Some(key) = arr.first().and_then(Value::as_str) else {
+                continue;
+            };
+            let desc = arr.get(1).and_then(Value::as_str).unwrap_or("");
+            if cat_name == "User commands" {
+                user_names.insert(key.to_lowercase());
+            }
+            category_pairs.push((key.to_string(), desc.to_string()));
+        }
+    }
+
+    let mut raw_pairs: Vec<(String, String)> = rows(raw, "pairs")
+        .iter()
+        .filter_map(|pair| {
+            let arr = pair.as_array()?;
+            let key = arr.first()?.as_str()?.to_string();
+            let desc = arr.get(1).and_then(Value::as_str).unwrap_or("").to_string();
+            Some((key, desc))
+        })
+        .collect();
+    if raw_pairs.is_empty() {
+        raw_pairs = category_pairs;
+    }
+
+    let mut commands = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    for (key, desc) in raw_pairs {
+        let trimmed = key.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let name = if trimmed.starts_with('/') {
+            trimmed.to_string()
+        } else {
+            format!("/{trimmed}")
+        };
+        let lower = name.to_lowercase();
+        if UNSUPPORTED_SLASH_COMMANDS.contains(&lower.as_str()) || !seen.insert(lower.clone()) {
+            continue;
+        }
+        let bare = name.trim_start_matches('/');
+        let skill_info = skills_map.and_then(|m| m.get(&name).or_else(|| m.get(&lower)));
+        let is_plugin = plugin_map.is_some_and(|m| m.contains_key(bare) || m.contains_key(&name));
+        let kind = if skill_info.is_some() {
+            SlashCommandKind::Skill
+        } else if is_plugin {
+            SlashCommandKind::Plugin
+        } else if user_names.contains(&lower) {
+            SlashCommandKind::User
+        } else {
+            SlashCommandKind::Command
+        };
+
+        let meta = commands_meta.and_then(|m| m.get(&name).or_else(|| m.get(&lower)));
+        let allowed_subcommands = meta
+            .and_then(|m| m.get("desktop_subcommands"))
+            .and_then(Value::as_array)
+            .map(|list| {
+                list.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+                    .collect::<Vec<_>>()
+            });
+
+        if kind == SlashCommandKind::Command {
+            if let Some(subs) = &allowed_subcommands {
+                if subs.is_empty() {
+                    continue;
+                }
+            } else {
+                // Hermes: `desktop` None = offered, "hidden" = runs but kept out of its own
+                // popover (Odysseus still lists it), any other value is why it isn't offered.
+                let desktop = meta.and_then(|m| m.get("desktop")).and_then(Value::as_str);
+                let hidden_on_desktop = desktop.is_some_and(|d| !d.is_empty() && d != "hidden");
+                if hidden_on_desktop && lower != "/tools" {
+                    continue;
+                }
+            }
+            let in_acp = ACP_SLASH_ROUTES.contains(&lower.as_str());
+            let slash_exec = meta
+                .and_then(|m| m.get("slash_exec"))
+                .and_then(Value::as_bool);
+            if !in_acp && slash_exec == Some(false) {
+                continue;
+            }
+        }
+
+        let mut subcommands: Vec<String> = sub_map
+            .and_then(|m| m.get(&name).or_else(|| m.get(&lower)))
+            .and_then(Value::as_array)
+            .map(|list| {
+                list.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let Some(allowed) = &allowed_subcommands {
+            let allowed_set: HashSet<String> = allowed.iter().map(|s| s.to_lowercase()).collect();
+            subcommands.retain(|s| allowed_set.contains(&s.to_lowercase()));
+            for item in allowed {
+                if !subcommands.iter().any(|s| s.eq_ignore_ascii_case(item)) {
+                    subcommands.push(item.clone());
+                }
+            }
+        }
+
+        let usage = skill_info
+            .and_then(|s| s.get("usage"))
+            .and_then(Value::as_u64);
+        let origin = skill_info
+            .and_then(|s| s.get("origin"))
+            .and_then(Value::as_str)
+            .map(str::to_string);
+
+        commands.push(SlashCommandEntry {
+            aliases: aliases_by_canon.remove(&lower).unwrap_or_default(),
+            argument_mode: parse_argument_mode(meta.and_then(|m| m.get("argument_mode"))),
+            allowed_subcommands,
+            description: first_line(&desc),
+            kind,
+            name,
+            origin,
+            subcommands,
+            usage,
+        });
+    }
+
+    let mut retired = BTreeMap::new();
+    if let Some(map) = raw.get("retired").and_then(Value::as_object) {
+        for (old, notice) in map {
+            if let Some(notice_str) = notice.as_str() {
+                let key = if old.starts_with('/') {
+                    old.to_lowercase()
+                } else {
+                    format!("/{}", old.to_lowercase())
+                };
+                retired.insert(key, first_line(notice_str));
+            }
+        }
+    }
+
+    SlashCatalog { commands, retired }
 }
 
 /// The `name` Hermes wants to remove the plugin with this `id` (its key).
@@ -723,5 +934,107 @@ mod tests {
         assert_eq!(odd.problem.as_deref(), Some("Traceback boom"));
         assert!(computer_use_driver("", false).problem.is_some());
         assert_eq!(computer_use_driver("", true), ComputerUseDriver::default());
+    }
+
+    #[test]
+    fn slash_catalog_parses_commands_aliases_skills_plugins_and_retired() {
+        let raw = json!({
+            "pairs": [
+                ["/new", "Start a new thread\nSecond line"],
+                ["/tools", "Inspect tools"],
+                ["/skills", "Inspect or approve skills"],
+                ["/steer", "Steer the running reply"],
+                ["/queue", "Queue a prompt for the next turn"],
+                ["/save", "Save checkpoint"],
+                ["/quit", "Exit CLI"],
+                ["/logs", "TUI logs"],
+                ["/mouse", "TUI mouse"],
+                ["/team", "Custom user prompt"],
+                ["/notes:sync", "Plugin sync command"],
+                ["/github-pr", "Review a pull request"],
+                ["/future", "Not offered for a new reason"],
+                ["/model", "Switch model"]
+            ],
+            "categories": [
+                { "name": "Session", "pairs": [["/new", "Start a new thread"]] },
+                { "name": "User commands", "pairs": [["/team", "Custom user prompt"]] }
+            ],
+            "commands": {
+                "/tools": { "desktop": "settings", "slash_exec": false },
+                "/skills": {
+                    "argument_mode": "options",
+                    "desktop_subcommands": ["pending", "approve"],
+                    "slash_exec": true
+                },
+                "/save": { "slash_exec": false },
+                "/steer": { "slash_exec": false },
+                "/queue": { "slash_exec": false },
+                "/quit": { "desktop": "terminal", "slash_exec": true },
+                "/future": { "desktop": "some-new-reason", "slash_exec": true },
+                "/model": { "desktop": "hidden", "slash_exec": true }
+            },
+            "canon": {
+                "/clear": "/new",
+                "/reset": "/new",
+                "/exit": "/quit"
+            },
+            "sub": {
+                "/skills": ["browse", "pending", "install"],
+                "/team": ["daily", "weekly"]
+            },
+            "skills": {
+                "/github-pr": { "usage": 7, "origin": "user" }
+            },
+            "plugin_commands": {
+                "notes:sync": { "description": "Sync" }
+            },
+            "retired": {
+                "paste": "Drag or paste images directly.\nMore detail"
+            }
+        });
+
+        let parsed = slash_catalog(&raw);
+        let names: Vec<&str> = parsed.commands.iter().map(|c| c.name.as_str()).collect();
+        // /tools stays via ACP_SLASH_ROUTES; /save skipped (slash_exec:false), /quit skipped (desktop:terminal),
+        // /logs, /mouse, /steer & /queue skipped (UNSUPPORTED_SLASH_COMMANDS).
+        assert_eq!(
+            names,
+            vec![
+                "/new",
+                "/tools",
+                "/skills",
+                "/team",
+                "/notes:sync",
+                "/github-pr",
+                "/model"
+            ]
+        );
+
+        let new_cmd = &parsed.commands[0];
+        assert_eq!(new_cmd.description, "Start a new thread");
+        assert_eq!(new_cmd.kind, SlashCommandKind::Command);
+        assert_eq!(new_cmd.aliases, vec!["/clear", "/reset"]);
+
+        let skills_cmd = &parsed.commands[2];
+        assert_eq!(skills_cmd.argument_mode, Some(SlashArgumentMode::Options));
+        assert_eq!(skills_cmd.subcommands, vec!["pending", "approve"]);
+        assert_eq!(
+            skills_cmd.allowed_subcommands.as_deref(),
+            Some(&["pending".to_string(), "approve".to_string()][..])
+        );
+
+        assert_eq!(parsed.commands[3].kind, SlashCommandKind::User);
+        assert_eq!(parsed.commands[3].subcommands, vec!["daily", "weekly"]);
+        assert_eq!(parsed.commands[4].kind, SlashCommandKind::Plugin);
+
+        let skill = &parsed.commands[5];
+        assert_eq!(skill.kind, SlashCommandKind::Skill);
+        assert_eq!(skill.usage, Some(7));
+        assert_eq!(skill.origin.as_deref(), Some("user"));
+
+        assert_eq!(
+            parsed.retired.get("/paste").map(String::as_str),
+            Some("Drag or paste images directly.")
+        );
     }
 }
