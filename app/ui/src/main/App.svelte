@@ -25,6 +25,7 @@
 	import { AUTO_FOLD_MS, barWidth, GAP, headHeight, type HairRoom, NO_HAIR, sideFor, STRIP, stageSize, stripFor, wideReasons } from "./stage.ts";
 	import { MainState } from "./state.svelte.ts";
 	import TranscriptList from "./TranscriptList.svelte";
+	import { atEnd, endGuard } from "./browse.ts";
 
 	const app = new MainState();
 	void app.init();
@@ -205,6 +206,13 @@
 		if ((event.target as HTMLElement).closest("button, a, summary, details, input, textarea, select")) return;
 		void app.summon();
 	}
+
+	// Turning the wheel down past the newest message closes the transcript (browse.ts EndGuard).
+	function transcriptWheel(event: WheelEvent) {
+		if (event.deltaY === 0) return;
+		const list = (event.currentTarget as HTMLElement).querySelector<HTMLElement>(".list");
+		if (list && endGuard.step(event.deltaY > 0, atEnd(list), performance.now(), true)) void app.toggleTranscript();
+	}
 </script>
 
 <!-- Any of these over Odysseus keeps the open bar from folding away when idle. -->
@@ -273,7 +281,7 @@
 				{#if open && app.showsStatus}
 					<div class="bubble pad scroll"><Status {app} /></div>
 				{:else if transcript}
-					<div class="bubble transcript"><TranscriptList {app} items={app.transcript} /></div>
+					<div class="bubble transcript" onwheel={transcriptWheel}><TranscriptList {app} items={app.transcript} /></div>
 				{:else if showReply && app.reply}
 					<div class="bubble reply-box" class:resting={!open}><ReplyBubble {app} reply={app.reply} max={bubbleMax - (showChips ? chipsH + 6 : 0)} bind:browsing /></div>
 				{/if}

@@ -305,7 +305,7 @@
 		if (step) {
 			const browse = app.browse(step.dir);
 			if (browse) event.preventDefault();
-			if (browse === "scroll") scrollTranscript((h) => browseDistance(step, h));
+			if (browse === "scroll" && scrollTranscript((h) => browseDistance(step, h), false) === "end") void app.toggleTranscript();
 			return;
 		}
 		if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
@@ -324,7 +324,7 @@
 		if (!open || event.deltaY === 0) return;
 		const box = (event.target as HTMLElement).closest("textarea");
 		if (box && box.scrollHeight > box.clientHeight) return;
-		if (app.browse(event.deltaY < 0 ? -1 : 1) === "scroll") scrollTranscript(event.deltaY);
+		if (app.browse(event.deltaY < 0 ? -1 : 1) === "scroll" && scrollTranscript(event.deltaY, true) === "end") void app.toggleTranscript();
 	}
 
 	function onkeyup(event: KeyboardEvent) {
