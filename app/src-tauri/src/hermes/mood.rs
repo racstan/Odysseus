@@ -41,10 +41,16 @@ pub const MOODS: &[&str] = &[
 /// under `acp` never reaches the model.
 pub const HINT_KEY: &str = "platform_hints.local.append";
 
-/// What the marker in the Hermes home holds once `hint` is written under `HINT_KEY`: both, so a
-/// new key or a new hint writes again.
+/// Hermes's own "said it would act, then stopped" guard. Its default (`auto`) runs it only for
+/// Codex-style models; Odysseus's models narrate an action and end the turn without the tool call
+/// ("I'll check the monitors…"), so the companion's home turns it on for every model.
+pub const ACT_GUARD: (&str, &str) = ("agent.intent_ack_continuation", "true");
+
+/// What the marker in the Hermes home holds once `hint` is written under `HINT_KEY` (and
+/// `ACT_GUARD` set): all of it, so a new key, value or hint writes again.
 pub fn marker_text(hint: &str) -> String {
-    format!("{HINT_KEY}\n{hint}")
+    let (key, value) = ACT_GUARD;
+    format!("{HINT_KEY}\n{hint}\n{key}={value}")
 }
 
 /// What the model is told. One line: it goes through `hermes config set`.
@@ -53,7 +59,8 @@ pub fn hint() -> String {
         "You are shown to the user as an animated face. Begin every reply with one hidden mood \
          tag written exactly as [mood:NAME] (for example [mood:sad]), where NAME is one of: {}. Pick the one that fits the feeling of your \
          reply (neutral when none fits). The app removes the tag before the user sees the reply, \
-         so never mention or explain it.",
+         so never mention or explain it. When you say you will do something, do it in the same \
+         reply with your tools: never end a reply on a promise to act.",
         MOODS.join(", ")
     )
 }
@@ -305,6 +312,14 @@ mod tests {
         let old_marker = hint();
         assert_ne!(marker_text(&hint()), old_marker);
         assert!(marker_text(&hint()).starts_with("platform_hints.local.append\n"));
+    }
+
+    #[test]
+    fn the_act_guard_is_on_for_every_model_and_in_the_marker() {
+        // Hermes reads "true" as on for every api mode ("auto" = Codex-style models only).
+        assert_eq!(ACT_GUARD, ("agent.intent_ack_continuation", "true"));
+        assert!(marker_text(&hint()).ends_with("\nagent.intent_ack_continuation=true"));
+        assert!(hint().contains("never end a reply on a promise to act"));
     }
 
     #[test]
