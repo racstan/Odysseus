@@ -6,6 +6,8 @@
 	import Working from "./Working.svelte";
 	import type { MainState, Reply } from "./state.svelte.ts";
 	import { toolVerb } from "./tools.ts";
+	import { offersContinue } from "./unfinished.ts";
+	import ContinueOffer from "./ContinueOffer.svelte";
 
 	let { app, reply }: { app: MainState; reply: Reply } = $props();
 
@@ -71,6 +73,10 @@
 
 	{#if reply.aborted}
 		<p class="note">Stopped.</p>
+	{/if}
+
+	{#if offersContinue(reply, app.busy) && app.reply?.id === reply.id}
+		<ContinueOffer {app} />
 	{/if}
 
 	{#if reply.error}
