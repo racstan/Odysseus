@@ -73,7 +73,7 @@ Odysseus shows what Hermes does and builds nothing Hermes lacks, so these wait f
 
 ## The right-click menu
 
-Right-click the eyes for Settings, History, Hide eyes and Quit. When an update is ready, it also shows Restart to update.
+Right-click the eyes for Settings, History, Hide Odysseus and Quit. When an update is ready, it also shows Restart to update.
 
 ## Updates
 

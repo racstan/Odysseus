@@ -77,20 +77,32 @@
 	let dots: Dots | undefined = $state();
 	let input: HTMLTextAreaElement | undefined = $state();
 	let meta: HTMLElement | undefined = $state();
-	let text = $state("");
 
 	$effect(() => app.eyes.attach(eyes));
 
 	// The open bar does not fold while there is a draft.
-	$effect(() => app.setDraft(text.trim().length > 0));
+	$effect(() => app.setDraft(app.draftText.trim().length > 0));
 
 	$effect(() => {
 		void app.focusTick;
 		input?.focus({ preventScroll: true });
 	});
 
+	$effect(() => {
+		const pos = app.pendingCursor;
+		if (pos === null || !input) return;
+		untrack(() => {
+			app.pendingCursor = null;
+			input?.setSelectionRange(pos, pos);
+			input?.focus({ preventScroll: true });
+		});
+	});
+
 	const d = $derived(app.dims);
-	const shown = $derived(text);
+	const shown = $derived(app.draftText);
+	const activeSlashId = $derived(
+		app.slashMenuOpen ? app.slashTrigger?.candidates[app.activeSlashIndex]?.id : undefined,
+	);
 	// Travelling to the pointer, the eyes lean the way they are going.
 	const lean = $derived.by(() => {
 		const t = app.travelling;
@@ -109,9 +121,11 @@
 		const add = app.insert;
 		if (add === null) return;
 		untrack(() => {
-			const before = text.trimEnd();
-			text = before ? `${before} ${add} ` : `${add} `;
+			const before = app.draftText.trimEnd();
+			const next = before ? `${before} ${add} ` : `${add} `;
 			app.insert = null;
+			app.setDraftInput(next, next.length);
+			app.pendingCursor = next.length;
 		});
 	});
 
@@ -242,7 +256,49 @@
 		if (app.folding) untrack(() => eyes?.perk(0, true));
 	});
 
+	function syncDraft(el: HTMLTextAreaElement) {
+		app.setDraftInput(el.value, el.selectionStart ?? el.value.length);
+	}
+
 	function onkeydown(event: KeyboardEvent) {
+		if (app.slashMenuOpen && !event.isComposing && !event.ctrlKey && !event.altKey && !event.metaKey) {
+			if (event.key === "ArrowDown") {
+				event.preventDefault();
+				app.moveSlashSelection(1, true);
+				return;
+			}
+			if (event.key === "ArrowUp") {
+				event.preventDefault();
+				app.moveSlashSelection(-1, true);
+				return;
+			}
+			if (event.key === "PageDown") {
+				event.preventDefault();
+				app.moveSlashSelection(6, false);
+				return;
+			}
+			if (event.key === "PageUp") {
+				event.preventDefault();
+				app.moveSlashSelection(-6, false);
+				return;
+			}
+			if (event.key === "Tab" && !event.shiftKey) {
+				event.preventDefault();
+				app.pickSlashCandidate(undefined, "complete");
+				return;
+			}
+			if (event.key === "Escape") {
+				event.preventDefault();
+				event.stopPropagation();
+				app.dismissSlash();
+				return;
+			}
+			if (event.key === "Enter" && !event.shiftKey) {
+				event.preventDefault();
+				app.pickSlashCandidate(undefined, "enter");
+				return;
+			}
+		}
 		if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
 			event.preventDefault();
 			if (app.needsHermes) {
@@ -250,9 +306,13 @@
 				document.querySelector<HTMLElement>(".status button")?.focus();
 				return;
 			}
-			const value = text;
-			text = "";
-			void app.submit(value);
+			void app.submit(app.draftText);
+		}
+	}
+
+	function onkeyup(event: KeyboardEvent) {
+		if (event.key === "ArrowLeft" || event.key === "ArrowRight" || event.key === "Home" || event.key === "End") {
+			syncDraft(event.currentTarget as HTMLTextAreaElement);
 		}
 	}
 </script>
@@ -365,10 +425,13 @@
 					placeholder={app.needsHermes ? "Hermes is not ready" : app.busy ? "Steer the reply" : "Ask anything"}
 					disabled={app.needsHermes}
 					aria-label="Message"
+					aria-autocomplete="list"
+					aria-controls={app.slashMenuOpen ? "slash-menu" : undefined}
+					aria-activedescendant={activeSlashId}
 					{onkeydown}
-					oninput={(event) => {
-						text = event.currentTarget.value;
-					}}
+					{onkeyup}
+					onclick={(event) => syncDraft(event.currentTarget)}
+					oninput={(event) => syncDraft(event.currentTarget)}
 				></textarea>
 			</div>
 

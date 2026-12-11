@@ -200,6 +200,10 @@ impl Admin<'_> {
                 self.install(*kind, identifier.trim()).await?;
                 Ok(Value::Null)
             }
+            Command::SlashCatalog => {
+                let result = self.rpc("commands.catalog", json!({})).await?;
+                to_value(&rows::slash_catalog(&result))
+            }
             _ => Err("Not a Settings command".into()),
         }
     }

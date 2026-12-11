@@ -203,6 +203,27 @@ export interface AddonPage {
 	totalPages: number;
 }
 
+export type SlashCommandKind = "command" | "skill" | "plugin" | "user";
+
+export type SlashArgumentMode = "options" | "text" | "mixed";
+
+export interface SlashCommandEntry {
+	name: string;
+	description: string;
+	aliases: string[];
+	subcommands: string[];
+	kind: SlashCommandKind;
+	argumentMode?: SlashArgumentMode;
+	allowedSubcommands?: string[];
+	usage?: number;
+	origin?: string;
+}
+
+export interface SlashCatalog {
+	commands: SlashCommandEntry[];
+	retired: Record<string, string>;
+}
+
 // ───────────────────────────── UI → shell ─────────────────────────────
 
 export type Command =
@@ -289,7 +310,9 @@ export type Command =
 	/** Result data: AddonPage. Only for skills (the hub) and mcp (the catalog). `page` is 1-based. */
 	| { type: "addon_browse"; kind: AddonKind; query?: string; page?: number }
 	/** Plugins take a catalog name or `owner/repo`; skills and mcp the `identifier` of an AddonHit. */
-	| { type: "addon_install"; kind: AddonKind; identifier: string };
+	| { type: "addon_install"; kind: AddonKind; identifier: string }
+	/** Result data: SlashCatalog from Hermes's gateway (`commands.catalog`). */
+	| { type: "slash_catalog" };
 
 /** The answer to a `permission` Event. `optionId` null = dismissed (Hermes treats it as not allowed). */
 export interface Answer {

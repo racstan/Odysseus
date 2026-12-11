@@ -182,6 +182,33 @@ pub struct Link {
     deliberate: AtomicBool,
 }
 
+/// Whether `text` invokes a Hermes slash command (starts with `/name` with no second `/`).
+/// Paths like `/etc/hosts` or prose containing `/skill` return `false`.
+pub fn is_slash_command(text: &str) -> bool {
+    let stripped = text.trim_start();
+    let Some(rest) = stripped.strip_prefix('/') else {
+        return false;
+    };
+    let token = rest.split(char::is_whitespace).next().unwrap_or("");
+    !token.is_empty() && !token.contains('/')
+}
+
+/// Drops a leading `/steer` or `/s` command prefix when steering a running turn.
+pub fn strip_steer_prefix(text: &str) -> &str {
+    let stripped = text.trim_start();
+    let Some(rest) = stripped.strip_prefix('/') else {
+        return text;
+    };
+    let token_end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+    let token = &rest[..token_end];
+    if (token.eq_ignore_ascii_case("steer") || token.eq_ignore_ascii_case("s"))
+        && token_end < rest.len()
+    {
+        return rest[token_end..].trim_start();
+    }
+    text
+}
+
 fn blocks(text: &str, images: &[ImageAttachment]) -> Value {
     let mut list = vec![json!({ "type": "text", "text": text })];
     for image in images {
@@ -958,11 +985,13 @@ impl Link {
     ) -> Result<Value, String> {
         let running = self.lock().turn.is_some();
         if running {
-            return self.steer(text, images).await;
+            return self.steer(strip_steer_prefix(text), images).await;
         }
         let mut full = text.to_string();
-        if let Some(line) = now.and_then(translate::now_text) {
-            full.push_str(&line);
+        if !is_slash_command(text) {
+            if let Some(line) = now.and_then(translate::now_text) {
+                full.push_str(&line);
+            }
         }
         self.start_turn(id, text, blocks(&full, images), images.len() as u32, None);
         Ok(json!({ "steered": false }))
@@ -1362,6 +1391,30 @@ mod tests {
                 { "type": "image", "data": "AAAA", "mimeType": "image/png" }
             ])
         );
+    }
+
+    #[test]
+    fn slash_detection_matches_commands_and_skips_paths() {
+        assert!(is_slash_command("/status"));
+        assert!(is_slash_command("  /model sonnet"));
+        assert!(is_slash_command("/github-pr fix #12"));
+        assert!(!is_slash_command(""));
+        assert!(!is_slash_command("/"));
+        assert!(!is_slash_command("/   foo"));
+        assert!(!is_slash_command("/etc/hosts check this"));
+        assert!(!is_slash_command("hello /github-pr"));
+    }
+
+    #[test]
+    fn steer_prefix_is_stripped_only_when_leading_with_argument() {
+        assert_eq!(
+            strip_steer_prefix("/steer focus on tests"),
+            "focus on tests"
+        );
+        assert_eq!(strip_steer_prefix("  /S check logs"), "check logs");
+        assert_eq!(strip_steer_prefix("/steer"), "/steer");
+        assert_eq!(strip_steer_prefix("/status"), "/status");
+        assert_eq!(strip_steer_prefix("plain message"), "plain message");
     }
 
     /// A real `hermes-acp` end to end. Run by hand:

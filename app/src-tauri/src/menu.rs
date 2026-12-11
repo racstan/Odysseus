@@ -21,7 +21,7 @@ pub fn show_context_menu(app: &AppHandle) -> Result<(), String> {
                 &MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?,
                 &MenuItem::with_id(app, "history", "History", true, None::<&str>)?,
                 &PredefinedMenuItem::separator(app)?,
-                &MenuItem::with_id(app, "hide_eyes", "Hide eyes", true, None::<&str>)?,
+                &MenuItem::with_id(app, "hide_eyes", "Hide Odysseus", true, None::<&str>)?,
                 &PredefinedMenuItem::separator(app)?,
                 &MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?,
             ],
@@ -56,7 +56,12 @@ pub fn on_menu_event(app: &AppHandle, event: MenuEvent) {
             let _ = window::open_page(app, Page::History, None);
             return;
         }
-        "hide_eyes" => toggle(|s| s.eyes.hidden = true),
+        "hide_eyes" => {
+            toggle(|s| s.eyes.hidden = true);
+            if let Err(e) = window::set_mode(app, window::Mode::Pill) {
+                eprintln!("odysseus: hide: {e}");
+            }
+        }
         "update_restart" => {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
@@ -85,7 +90,7 @@ pub fn set_tray_visible(app: &AppHandle, visible: bool) {
     if app.tray_by_id(TRAY_ID).is_some() {
         return;
     }
-    let mut builder = TrayIconBuilder::with_id(TRAY_ID).tooltip("Odysseus: click to show the eyes");
+    let mut builder = TrayIconBuilder::with_id(TRAY_ID).tooltip("Odysseus: click to show");
     if let Some(icon) = app.default_window_icon() {
         builder = builder.icon(icon.clone());
     }
