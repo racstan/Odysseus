@@ -301,7 +301,8 @@ fn admin_ctx(app: &AppHandle) -> Result<admin::Ctx, String> {
     })
 }
 
-/// Asks Hermes's model for a mood tag (`mood`) through Hermes's own platform hint (`mood::HINT_KEY`).
+/// Asks Hermes's model for a mood tag (`mood`) through Hermes's own platform hint (`mood::HINT_KEY`),
+/// and turns on Hermes's guard against replies that announce an action and stop (`mood::ACT_GUARD`).
 /// A marker in the Hermes home holds the key and hint last written, so `hermes config set` runs only
 /// when either changed or the home is new. A refusal is logged and not retried until the hint changes. One at
 /// a time; chats opened before it lands go without tags (the face's fallback rules).
@@ -325,6 +326,10 @@ async fn set_mood_hint_now(ctx: &admin::Ctx) {
     // logged once per hint, not retried at every start.
     if let Err(reason) = admin::cli_patient(ctx, &["config", "set", mood::HINT_KEY, &hint]).await {
         crate::eventlog::record("mood_hint_refused", &json!(reason));
+    }
+    let (key, value) = mood::ACT_GUARD;
+    if let Err(reason) = admin::cli_patient(ctx, &["config", "set", key, value]).await {
+        crate::eventlog::record("act_guard_refused", &json!(reason));
     }
     let _ = std::fs::write(&marker, &written);
 }
