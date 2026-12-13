@@ -306,39 +306,46 @@ fn admin_ctx(app: &AppHandle) -> Result<admin::Ctx, String> {
 /// A marker in the Hermes home holds the key and hint last written, so `hermes config set` runs only
 /// when either changed or the home is new. A refusal is logged and not retried until the hint changes. One at
 /// a time; chats opened before it lands go without tags (the face's fallback rules).
-async fn set_mood_hint(ctx: admin::Ctx) {
+async fn set_mood_hint(app: AppHandle, ctx: admin::Ctx) {
     static RUNNING: AtomicBool = AtomicBool::new(false);
     if RUNNING.swap(true, Ordering::SeqCst) {
         return;
     }
     set_mood_hint_now(&ctx).await;
-    default_computer_use(&ctx).await;
+    if default_computer_use(&ctx).await {
+        // A chat opened before the list landed keeps the old tools: reload once nothing runs.
+        app.state::<Hermes>().mark_changed();
+    }
     RUNNING.store(false, Ordering::SeqCst);
 }
 
 /// Computer use is on by default: once per Hermes home, `computer_use` joins Hermes's agent-link
 /// toolsets unless the user already set that list (`rows::computer_use_default`). Hermes reads the
-/// list when a chat starts. A marker keeps it to one try; an unreadable answer tries again next start.
-async fn default_computer_use(ctx: &admin::Ctx) {
+/// list when it builds a chat. A marker keeps it to one try; an unreadable answer tries again next
+/// start. True when the list was written, so the chat already open can be reloaded with it.
+async fn default_computer_use(ctx: &admin::Ctx) -> bool {
     let marker = ctx.home.join(".odysseus-computer-use-default");
     if marker.exists() {
-        return;
+        return false;
     }
     let args = ["config", "get", "platform_toolsets", "--json"];
     let Ok(out) = admin::cli_patient(ctx, &args).await else {
-        return;
+        return false;
     };
     if rows::parse_json(&out).is_none() {
-        return;
+        return false;
     }
+    let mut wrote = false;
     if let Some(list) = rows::computer_use_default(&out) {
         let value = json!(list).to_string();
         let set = ["config", "set", "platform_toolsets.acp", &value, "--force"];
-        if let Err(reason) = admin::cli_patient(ctx, &set).await {
-            crate::eventlog::record("computer_use_default_refused", &json!(reason));
+        match admin::cli_patient(ctx, &set).await {
+            Ok(_) => wrote = true,
+            Err(reason) => crate::eventlog::record("computer_use_default_refused", &json!(reason)),
         }
     }
     let _ = std::fs::write(&marker, "");
+    wrote
 }
 
 async fn set_mood_hint_now(ctx: &admin::Ctx) {
@@ -483,7 +490,7 @@ async fn run_once(app: &AppHandle) -> Outcome {
     if let Ok(ctx) = admin_ctx(app) {
         migrate_legacy(app, &ctx).await;
         // Off the start path: Hermes's CLI may first spend minutes preparing its dependencies.
-        tauri::async_runtime::spawn(set_mood_hint(ctx.clone()));
+        tauri::async_runtime::spawn(set_mood_hint(app.clone(), ctx.clone()));
         if hermes.reload_gateway.swap(false, Ordering::SeqCst) {
             if let Err(reason) = admin::restart_gateway(&hermes.gateway, &ctx).await {
                 // Tried again at the next start of hermes-acp.
