@@ -112,6 +112,15 @@ pub fn with_computer_use(toolsets: &[String], on: bool) -> Vec<String> {
     list
 }
 
+/// The `acp` list that turns computer use on by default, from `config get platform_toolsets
+/// --json`: only when the answer reads and holds no `acp` list, so the user never chose. A list
+/// the user set (computer use off included) stays theirs.
+pub fn computer_use_default(output: &str) -> Option<Vec<String>> {
+    let value = parse_json(output)?;
+    let unset = value.is_null() || (value.is_object() && value.get("acp").is_none());
+    unset.then(|| with_computer_use(&[ACP_DEFAULT.to_string()], true))
+}
+
 /// What `hermes computer-use status` printed (`success`: it exited 0) as the driver's state.
 pub fn computer_use_driver(output: &str, success: bool) -> ComputerUseDriver {
     let line = output
@@ -904,6 +913,19 @@ mod tests {
             with_computer_use(&default, true),
             ["hermes-acp", "computer_use"]
         );
+    }
+
+    #[test]
+    fn computer_use_is_on_by_default_until_the_user_chooses() {
+        let on = Some(vec!["hermes-acp".to_string(), "computer_use".to_string()]);
+        assert_eq!(computer_use_default(r#"{"cli": ["hermes-cli"]}"#), on);
+        assert_eq!(computer_use_default("null"), on);
+        // The user's own list, off included, stays.
+        assert_eq!(computer_use_default(r#"{"acp": ["hermes-acp"]}"#), None);
+        assert_eq!(computer_use_default(r#"{"acp": []}"#), None);
+        // An answer that doesn't read changes nothing.
+        assert_eq!(computer_use_default("error: no such key"), None);
+        assert_eq!(computer_use_default(""), None);
     }
 
     #[test]

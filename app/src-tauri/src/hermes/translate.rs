@@ -579,7 +579,10 @@ impl SessionView {
         // user or tool row is a new message too.
         let new_message = match message_id {
             Some(_) => self.filter_msg.as_deref() != message_id,
-            None => !matches!(self.items.last(), None | Some(TranscriptItem::Assistant { .. })),
+            None => !matches!(
+                self.items.last(),
+                None | Some(TranscriptItem::Assistant { .. })
+            ),
         };
         if new_message {
             let left = self.filter.finish();

@@ -312,7 +312,33 @@ async fn set_mood_hint(ctx: admin::Ctx) {
         return;
     }
     set_mood_hint_now(&ctx).await;
+    default_computer_use(&ctx).await;
     RUNNING.store(false, Ordering::SeqCst);
+}
+
+/// Computer use is on by default: once per Hermes home, `computer_use` joins Hermes's agent-link
+/// toolsets unless the user already set that list (`rows::computer_use_default`). Hermes reads the
+/// list when a chat starts. A marker keeps it to one try; an unreadable answer tries again next start.
+async fn default_computer_use(ctx: &admin::Ctx) {
+    let marker = ctx.home.join(".odysseus-computer-use-default");
+    if marker.exists() {
+        return;
+    }
+    let args = ["config", "get", "platform_toolsets", "--json"];
+    let Ok(out) = admin::cli_patient(ctx, &args).await else {
+        return;
+    };
+    if rows::parse_json(&out).is_none() {
+        return;
+    }
+    if let Some(list) = rows::computer_use_default(&out) {
+        let value = json!(list).to_string();
+        let set = ["config", "set", "platform_toolsets.acp", &value, "--force"];
+        if let Err(reason) = admin::cli_patient(ctx, &set).await {
+            crate::eventlog::record("computer_use_default_refused", &json!(reason));
+        }
+    }
+    let _ = std::fs::write(&marker, "");
 }
 
 async fn set_mood_hint_now(ctx: &admin::Ctx) {
