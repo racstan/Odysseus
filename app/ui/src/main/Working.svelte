@@ -4,12 +4,21 @@
 	import { untrack } from "svelte";
 
 	/**
-	 * `since`: when the work started, ms since the epoch; defaults to when this appeared. `slow`:
-	 * after SLOW_MS a faint note says it is taking a while, with a Stop button (and, at the highest
-	 * thinking level, that a lower one answers sooner).
+	 * `since`: when the work started, ms since the epoch; defaults to when this appeared. After
+	 * PATIENT_MS a faint note says plainly that answers come from Hermes and take a moment, so a
+	 * wait doesn't look like a hang. `slow`: after SLOW_MS that note becomes "Taking a while." with
+	 * a Stop button (and, at the highest thinking level, that a lower one answers sooner).
+	 * `quiet`: only the notes, no label or timer (a running tool already shows what is happening).
 	 */
-	let { label, since, slow }: { label: string; since?: number; slow?: { onstop: () => void; highest: boolean } } = $props();
+	let {
+		label = "",
+		since,
+		slow,
+		quiet = false,
+	}: { label?: string; since?: number; slow?: { onstop: () => void; highest: boolean }; quiet?: boolean } = $props();
 
+	/** When the note that Hermes takes a moment appears, ms. */
+	const PATIENT_MS = 3_000;
 	/** When the note that it is taking a while appears, ms. */
 	const SLOW_MS = 60_000;
 
@@ -26,12 +35,16 @@
 	});
 </script>
 
-<p class="working" role="status"><span class="shimmer">{label}</span><span class="elapsed mono" aria-hidden="true">{elapsed}</span></p>
+{#if !quiet}
+	<p class="working" role="status"><span class="shimmer">{label}</span><span class="elapsed mono" aria-hidden="true">{elapsed}</span></p>
+{/if}
 {#if slow && now - start >= SLOW_MS}
 	<p class="slow">
 		<span>Taking a while.{slow.highest ? " A lower thinking level answers sooner." : ""}</span>
 		<button type="button" onmousedown={(event) => event.preventDefault()} onclick={() => slow.onstop()}>Stop</button>
 	</p>
+{:else if now - start >= PATIENT_MS}
+	<p class="slow" role="status">Talking to Hermes takes a few moments. Please wait.</p>
 {/if}
 
 <style>

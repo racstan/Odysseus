@@ -23,7 +23,10 @@
 
 	const asking = $derived(reply.permissions?.some((ask) => !ask.decided) ?? false);
 	/** "Thinking" with its timer: nothing written yet, nothing asked, no tool running. */
-	const showWorking = $derived(!reply.text && !reply.done && !reply.error && !asking && !reply.tools.some((tool) => tool.ok === null));
+	const runningTool = $derived(reply.tools.find((tool) => tool.ok === null)?.toolCallId);
+	const showWorking = $derived(!reply.text && !reply.done && !reply.error && !asking && runningTool === undefined);
+	/** A tool is running and nothing waits on the user: the notes time from when this tool started. */
+	const toolRunning = $derived(!reply.done && !reply.error && !asking && runningTool !== undefined);
 	/** A provider problem: the Hermes card (and its one-time offer) is where to fix it. */
 	const fixable = $derived(reply.error?.kind === "auth");
 
@@ -60,6 +63,11 @@
 
 	{#if showWorking}
 		<Working label="Thinking" since={reply.startedAt} slow={app.stoppable ? { onstop: () => app.stop(), highest: false } : undefined} />
+	{:else if toolRunning}
+		<!-- A tool's own verb shimmers; only the waiting notes, timed from when it started. -->
+		{#key runningTool}
+			<Working quiet slow={app.stoppable ? { onstop: () => app.stop(), highest: false } : undefined} />
+		{/key}
 	{/if}
 	{#if reply.reasoning}
 		<Reasoning text={reply.reasoning} live={reply.reasoningLive === true && !reply.done} />

@@ -17,6 +17,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Computer use is on by default, so Hermes can click and type without first finding the switch in Settings > Add-ons. Turning it off there stays off.
+- While a reply waits on Hermes (nothing written yet, or a tool running), a faint note says "Talking to Hermes takes a few moments. Please wait." so the bar doesn't look stuck.
 - The right-click menu's "Hide eyes" is now "Hide Odysseus", and it folds the open bar too.
 - The input bar no longer shows the model and thinking-level chips; both are set in Settings > Model. The thinking-level hotkey still works and says the new level in a toast.
 - The + (New chat) button reads "Please wait…" and is disabled while Hermes opens the new chat, then goes back to normal.
