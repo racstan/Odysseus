@@ -50,6 +50,11 @@
 		<p class="label">{reply.title}</p>
 	{/if}
 
+	{#if app.reply?.id === reply.id && app.replyStatus}
+		<!-- What the reply is doing on the user's word: stopping, or taking a steer. -->
+		<p class="status" role="status"><span class:shimmer={app.replyStatus.endsWith("…")}>{app.replyStatus}</span></p>
+	{/if}
+
 	{#each reply.tools as tool (tool.toolCallId)}
 		<details class="tool way-{toolWay(tool.toolCallId)}" class:failed={tool.ok === false} class:running={tool.ok === null}>
 			<summary title={tool.summary}>
@@ -275,6 +280,11 @@
 		60% {
 			translate: 3px 0;
 		}
+	}
+	.status {
+		margin: 0;
+		font-size: 12px;
+		color: var(--muted);
 	}
 	.waiting,
 	.note {

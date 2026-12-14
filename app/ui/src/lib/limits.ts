@@ -2,10 +2,6 @@
 // (the bar, Settings > Hermes > Thinking) and the list in Settings > Hermes. docs/ARCHITECTURE.md
 // has the technical side (the "Hermes limit" notes); docs/USING.md and README.md repeat the list.
 
-/** The greyed Stop's hover text while the reply was taken back after Hermes's connection restarted. */
-export const STOP_RESUMED =
-	"Hermes can't stop this reply: it was picked up again after Hermes's connection restarted, and Hermes only stops replies it started on this connection. It ends on its own.";
-
 /** By the thinking select in Settings while no chat is open. */
 export const THINKING_COPY =
 	"No chat is open, so Hermes can't list its levels: these are Odysseus's copy of them, and your model may not take every one.";
@@ -17,10 +13,6 @@ export interface Limit {
 
 /** Settings > Hermes > "What Hermes can't do yet", in this order. */
 export const HERMES_LIMITS: Limit[] = [
-	{
-		title: "Stop a reply picked up after a reconnect",
-		detail: "If Hermes's connection restarts while it answers, the reply carries on and shows again, but Stop is greyed until it ends.",
-	},
 	{
 		title: "Name a new chat's model before it answers",
 		detail: "The bar shows the model after the chat's first reply.",
@@ -38,8 +30,3 @@ export const HERMES_LIMITS: Limit[] = [
 		detail: "Visuals (charts and pages drawn into a reply), memory undo, clipboard history and hold-to-talk are left out until Hermes offers them.",
 	},
 ];
-
-/** A reply that may be stopped: one is running and it wasn't picked up again after a reconnect. */
-export function canStop(busy: boolean, reply: { resumed?: boolean; done?: boolean } | null): boolean {
-	return busy && !(reply?.resumed && !reply.done);
-}

@@ -89,6 +89,18 @@ impl Orphan {
         }
     }
 
+    /// The events that end it as stopped by the user: what had streamed, aborted, no error.
+    fn stopped_events(&self) -> Vec<Event> {
+        let mut events = self.end_events(Some(""));
+        for event in &mut events {
+            match event {
+                Event::ReplyEnd { aborted, .. } | Event::ActionEnd { aborted, .. } => *aborted = true,
+                _ => {}
+            }
+        }
+        events
+    }
+
     /// The events that end it: done with `text` (what had streamed when that is empty), or
     /// failed when `text` is None.
     fn end_events(&self, text: Option<&str>) -> Vec<Event> {
@@ -165,6 +177,8 @@ struct State {
     /// The current turn, set aside when `hermes-acp` closed under it (`finish_turn`), until the
     /// shell takes it (`orphan_turn`).
     orphan: Option<Orphan>,
+    /// The id of the turn the user asked to stop: however it then ends, it ends as stopped.
+    stop_asked: Option<String>,
 }
 
 pub enum Open {
@@ -266,6 +280,7 @@ impl Link {
                 config_options: Value::Null,
                 gateway_model: None,
                 orphan: None,
+                stop_asked: None,
             }),
             deliberate: AtomicBool::new(false),
         });
@@ -617,6 +632,13 @@ impl Link {
         }
     }
 
+    /// The reply running in the thread: its id, and whether this link took it back from an
+    /// earlier `hermes-acp` (then ACP's cancel can't stop it).
+    pub fn running_turn(&self) -> Option<(String, bool)> {
+        let st = self.lock();
+        st.turn.as_ref().map(|t| (t.id.clone(), t.adopted.is_some()))
+    }
+
     /// Nothing is running in the thread or in an action: Hermes can be reloaded now.
     pub fn is_idle(&self) -> bool {
         let st = self.lock();
@@ -743,13 +765,19 @@ impl Link {
                 return false;
             }
             let turn = st.turn.take().expect("checked");
+            let stopped = st.stop_asked.as_deref() == Some(turn.id.as_str());
             let mood = st.view.finish_turn();
             let orphan = Orphan::from_turn(turn, st.view.turn_text(), mood);
-            if text.is_none() {
+            if text.is_none() || stopped {
                 st.view.mark_aborted();
             }
-            orphan
+            (orphan, stopped)
         };
+        let (orphan, stopped) = orphan;
+        if stopped {
+            self.emit_all(orphan.stopped_events());
+            return true;
+        }
         self.emit_all(orphan.end_events(text));
         true
     }
@@ -936,6 +964,10 @@ impl Link {
                     .await
             }
             Command::Cancel => {
+                {
+                    let mut st = self.lock();
+                    st.stop_asked = st.turn.as_ref().map(|t| t.id.clone());
+                }
                 self.cancel();
                 Ok(Value::Null)
             }
@@ -1083,6 +1115,7 @@ impl Link {
         {
             let mut st = self.lock();
             let current = st.turn.as_ref().is_some_and(|t| t.id == id);
+            let stop_asked = st.stop_asked.as_deref() == Some(id);
             let output = st.turn.as_ref().and_then(|t| t.output);
             let mood = if current { st.view.finish_turn() } else { None };
             let text = if current {
@@ -1110,8 +1143,9 @@ impl Link {
             };
             match result {
                 Ok(value) => {
-                    let aborted =
-                        value.get("stopReason").and_then(Value::as_str) == Some("cancelled");
+                    // Stopped through the gateway (`session.interrupt`), ACP may not say cancelled.
+                    let aborted = stop_asked
+                        || value.get("stopReason").and_then(Value::as_str) == Some("cancelled");
                     if aborted && current {
                         st.view.mark_aborted();
                     }

@@ -162,6 +162,41 @@ test("Esc cancels a running reply, then hides the bar", async () => {
 	expect(sent()).toEqual([{ type: "cancel" }]);
 });
 
+test("Stop says Stopping… until the reply ends, and more presses send nothing more", async () => {
+	const app = await ready();
+	app.reply = { id: "p1", kind: "prompt", text: "", done: false, aborted: false, tools: [] };
+	app.busy = true;
+	expect(app.replyStatus).toBe(null);
+	await app.stop();
+	await app.stop();
+	await app.escape();
+	expect(sent()).toEqual([{ type: "cancel" }]);
+	expect(app.stopping).toBe(true);
+	expect(app.replyStatus).toBe("Stopping…");
+	hermes({ type: "reply_end", id: "p1", text: "", aborted: true });
+	expect(app.stopping).toBe(false);
+	expect(app.replyStatus).toBe(null);
+	// A reply picked up after a reconnect stops like any other.
+	hermes({ type: "reply_resumed", id: "p1", text: "so far" });
+	app.busy = true;
+	app.stopAsked = null;
+	await app.stop();
+	expect(sent()).toEqual([{ type: "cancel" }, { type: "cancel" }]);
+});
+
+test("a steer says Steering… on its way, then that Hermes took it", async () => {
+	const app = await ready();
+	app.reply = { id: "p1", kind: "prompt", text: "", done: false, aborted: false, tools: [], startedAt: 1, ask: { text: "first", images: 0 } };
+	app.busy = true;
+	const steering = app.submit("make it cats");
+	await new Promise((r) => setTimeout(r, 0));
+	await steering;
+	expect(app.steersSending).toBe(0);
+	expect(app.replyStatus).toBe("Steered: Hermes reads it after its current step");
+	await app.stop();
+	expect(app.replyStatus).toBe("Stopping…");
+});
+
 test("a reply streams in and ends; an error shows under it", async () => {
 	const app = await ready();
 	app.reply = { id: "p1", kind: "prompt", text: "", done: false, aborted: false, tools: [] };

@@ -49,6 +49,8 @@ const HEALTHY: Duration = Duration::from_secs(5 * 60);
 /// Several changes within this long make one reload.
 const RELOAD_DEBOUNCE: Duration = Duration::from_millis(1500);
 const RELOAD_POLL: Duration = Duration::from_millis(500);
+/// How long Stop gives ACP's cancel before it stops the reply through Hermes's gateway too.
+const STOP_FALLBACK: Duration = Duration::from_secs(3);
 
 /// Managed state: the one Hermes bridge. It remembers the last status so a window that opens
 /// later (Settings, or the main window loading after the shell started) can ask for it.
@@ -73,6 +75,9 @@ pub struct Hermes {
     /// The current thread's session id, none while Hermes is not up: what the thread watcher
     /// (`admin::watch_thread`) follows.
     thread: tokio::sync::watch::Sender<Option<String>>,
+    /// When Stop last asked the thread watcher to stop the current thread's turn through the
+    /// gateway (`session.interrupt`).
+    stop: tokio::sync::watch::Sender<Option<Instant>>,
     /// A reply `hermes-acp` closed under while the gateway runs it on, until the next link takes
     /// it back (`run_once`). The watcher notes meanwhile whether it still runs or ended.
     orphan: Mutex<Option<acp::Orphan>>,
@@ -224,10 +229,12 @@ async fn reload_loop(app: AppHandle) {
 /// `hermes-acp` still runs.
 async fn watch_loop(app: AppHandle) {
     let thread = app.state::<Hermes>().thread.subscribe();
+    let stop = app.state::<Hermes>().stop.subscribe();
     let ctx_app = app.clone();
     admin::watch_thread(
         move || admin_ctx(&ctx_app),
         thread,
+        stop,
         |watch| on_watch(&app, watch),
     )
     .await;
@@ -595,6 +602,10 @@ pub async fn handle(app: &AppHandle, command: &Command) -> Result<Value, String>
             hermes.restart_now();
             Ok(Value::Null)
         }
+        Command::Cancel => {
+            stop(app).await;
+            Ok(Value::Null)
+        }
         Command::CredentialsOffer => {
             let (home, user) = homes(app);
             Ok(json!({ "available": home::credentials_offer(&home, user.as_deref()) }))
@@ -626,6 +637,43 @@ pub async fn handle(app: &AppHandle, command: &Command) -> Result<Value, String>
             link.handle(other).await
         }
     }
+}
+
+/// Stop: ACP's `session/cancel` for what this `hermes-acp` started, and Hermes's gateway
+/// `session.interrupt` (through the thread watcher) for a reply ACP can't cancel: one taken back
+/// after a restart, or set aside while no link runs. A reply ACP's cancel hasn't ended within
+/// `STOP_FALLBACK` is stopped through the gateway too.
+async fn stop(app: &AppHandle) {
+    let hermes = app.state::<Hermes>();
+    let running = hermes.link().and_then(|link| link.running_turn());
+    if let Some(link) = hermes.link() {
+        let _ = link.handle(&Command::Cancel).await;
+    }
+    let set_aside = hermes.orphan().is_some();
+    match running {
+        Some((_, true)) => interrupt_turn(&hermes),
+        None if set_aside => interrupt_turn(&hermes),
+        Some((id, false)) => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(STOP_FALLBACK).await;
+                let hermes = app.state::<Hermes>();
+                let still = hermes
+                    .link()
+                    .and_then(|link| link.running_turn())
+                    .is_some_and(|(now, _)| now == id);
+                if still {
+                    interrupt_turn(&hermes);
+                }
+            });
+        }
+        None => {}
+    }
+}
+
+fn interrupt_turn(hermes: &Hermes) {
+    crate::eventlog::record("gateway_interrupt", &Value::Null);
+    hermes.stop.send_replace(Some(Instant::now()));
 }
 
 /// Why History won't delete the chat you are in (Hermes refuses an active session too).

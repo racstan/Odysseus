@@ -622,22 +622,32 @@ impl Attachments {
 /// never the shared `Gateway`, whose calls skip events. It stays attached to a thread `LINGER`
 /// after a switch, so a late review summary still shows. `on_watch` gets what it learns. It
 /// reconnects when the socket is lost and runs until the sender of `thread` is dropped.
+///
+/// It is also how Stop reaches a turn ACP can't cancel (one `hermes-acp` took back after a
+/// restart): each new value of `stop` (when it was asked) sends `session.interrupt` for the
+/// current thread. A request older than `STOP_FRESH`, or made while the socket was down, is
+/// dropped, so it never stops a later turn.
 pub async fn watch_thread(
     ctx: impl Fn() -> Result<Ctx, String>,
     thread: tokio::sync::watch::Receiver<Option<String>>,
+    stop: tokio::sync::watch::Receiver<Option<Instant>>,
     on_watch: impl FnMut(Watch),
 ) {
     let open = || async {
         let ctx = ctx()?;
         connect(&ctx).await
     };
-    watch_with(open, thread, on_watch).await;
+    watch_with(open, thread, stop, on_watch).await;
 }
+
+/// How long a Stop request stays good for the watcher.
+const STOP_FRESH: Duration = Duration::from_secs(10);
 
 /// `watch_thread` with the gateway socket opened by `open` (a test opens one to a stand-in).
 async fn watch_with<Open, Opening>(
     open: Open,
     mut thread: tokio::sync::watch::Receiver<Option<String>>,
+    mut stop: tokio::sync::watch::Receiver<Option<Instant>>,
     mut on_watch: impl FnMut(Watch),
 ) where
     Open: Fn() -> Opening,
@@ -660,6 +670,9 @@ async fn watch_with<Open, Opening>(
             }
         };
         failures = 0;
+        // A Stop asked while the socket was down is stale by now.
+        stop.borrow_and_update();
+        let mut stop_live = true;
         let mut attached = Attachments::default();
         // The thread a failed resume was for: not asked again until the thread changes.
         let mut refused: Option<String> = None;
@@ -717,6 +730,20 @@ async fn watch_with<Open, Opening>(
                     }
                 }
                 _ = sleep_until(deadline), if deadline.is_some() => {}
+                asked = stop.changed(), if stop_live => {
+                    if asked.is_err() {
+                        stop_live = false;
+                        continue;
+                    }
+                    let at = *stop.borrow_and_update();
+                    let fresh = at.is_some_and(|at| at.elapsed() < STOP_FRESH);
+                    if let (true, Some(current)) = (fresh, attached.current.as_ref()) {
+                        next_id += 1;
+                        if interrupt(&mut socket, next_id, current).await.is_err() {
+                            break 'socket;
+                        }
+                    }
+                }
                 frame = socket.next() => match frame {
                     Some(Ok(Message::Text(text))) => {
                         let Ok(frame) = serde_json::from_str::<Value>(text.as_str()) else { continue };
@@ -738,6 +765,17 @@ async fn sleep_until(deadline: Option<Instant>) {
     if let Some(deadline) = deadline {
         tokio::time::sleep_until(deadline.into()).await;
     }
+}
+
+/// `session.interrupt` for the attached thread (Hermes's own Stop, the way its command line
+/// stops a turn); the answer is not waited for. The turn's end comes as `message.complete`.
+async fn interrupt(socket: &mut Socket, id: u64, attached: &Attached) -> Result<(), ()> {
+    let request = json!({ "jsonrpc": "2.0", "id": id, "method": "session.interrupt",
+        "params": { "session_id": attached.session_id } });
+    socket
+        .send(Message::text(request.to_string()))
+        .await
+        .map_err(drop)
 }
 
 /// `session.detach` for one attachment; the answer is not waited for.
@@ -1067,7 +1105,8 @@ mod tests {
                     .map_err(|e| e.to_string())
             }
         };
-        let watcher = tokio::spawn(watch_with(open, followed, move |w| {
+        let (stop, stop_rx) = tokio::sync::watch::channel(None);
+        let watcher = tokio::spawn(watch_with(open, followed, stop_rx, move |w| {
             let _ = seen_tx.send(w);
         }));
         let model = |t: &str| Watch::Model {
@@ -1084,6 +1123,9 @@ mod tests {
                 running: true
             }
         );
+        // Stop: a stale request is dropped, a fresh one interrupts g1 (the id Hermes resolved).
+        stop.send_replace(Instant::now().checked_sub(Duration::from_secs(60)));
+        stop.send_replace(Some(Instant::now()));
         // Events carry the id Hermes resolved, g1.
         push.send(event(
             "review.summary",
@@ -1126,8 +1168,8 @@ mod tests {
         assert_eq!(next(&mut seen).await, learned("Noted"));
         assert_eq!(
             *asked.lock().unwrap(),
-            ["session.resume t1", "session.resume t2"],
-            "t1 is not detached at once"
+            ["session.resume t1", "session.interrupt g1", "session.resume t2"],
+            "Stop interrupts once; t1 is not detached at once"
         );
         drop(thread);
         tokio::time::timeout(Duration::from_secs(5), watcher)
