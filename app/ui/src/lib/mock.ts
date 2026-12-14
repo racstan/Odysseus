@@ -501,7 +501,7 @@ export function createMockShell(): ShellImpl {
 					const fields: Record<string, (keyof Settings)[]> = {
 						actions: ["actions"],
 						keys: ["hotkeys", "leaderKey"],
-						app: ["launchAtLogin", "updates"],
+						app: ["launchAtLogin", "newChatOnLaunch", "updates"],
 					};
 					if (scope === "all") settings = d;
 					else if (scope === "appearance") settings = { ...s, appearance: d.appearance, eyes: { ...d.eyes, positions: s.eyes.positions } };

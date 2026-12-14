@@ -1,6 +1,6 @@
 # Odysseus: spec
 
-A small, always-available desktop assistant that lives as a pair of glowing eyes at the edge of the screen. Summon it with a key and type; it answers in a bubble. Hermes Agent does the thinking: it is the whole backend ([ADR 0001](adr/0001-hermes-is-the-whole-backend.md)). Odysseus adds the face, the hotkeys, the screen and selection access, and the paste-back. It can rewrite selected text in place and keeps one thread going until you clear it. It is open source, has no login, and sends no telemetry.
+A small, always-available desktop assistant that lives as a pair of glowing eyes at the edge of the screen. Summon it with a key and type; it answers in a bubble. Hermes Agent does the thinking: it is the whole backend ([ADR 0001](adr/0001-hermes-is-the-whole-backend.md)). Odysseus adds the face, the hotkeys, the screen and selection access, and the paste-back. It can rewrite selected text in place and keeps one thread going until you clear it; with Settings > App > New chat each launch (`newChatOnLaunch`, off by default) every launch starts a new thread instead, while reloads after a Settings change still resume the current one. It is open source, has no login, and sends no telemetry.
 
 Voice (talk and speech) is not in this version. It comes back through Hermes's own speech support.
 

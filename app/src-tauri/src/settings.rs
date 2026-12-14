@@ -35,6 +35,9 @@ pub struct Settings {
     pub updates: String,
     #[serde(deserialize_with = "lenient_bool")]
     pub launch_at_login: bool,
+    /// Each launch starts a new chat instead of resuming the last one (reloads still resume).
+    #[serde(deserialize_with = "lenient_bool")]
+    pub new_chat_on_launch: bool,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -396,6 +399,7 @@ impl Default for Settings {
             look_version: LOOK_VERSION,
             updates: DEFAULT_UPDATES.into(),
             launch_at_login: true,
+            new_chat_on_launch: false,
             extra: Extra::new(),
         }
     }
@@ -655,6 +659,7 @@ pub fn reset(current: &Settings, scope: &str) -> Result<Settings, String> {
         }
         "app" => {
             s.launch_at_login = d.launch_at_login;
+            s.new_chat_on_launch = d.new_chat_on_launch;
             s.updates = d.updates;
         }
         "all" => {
@@ -1342,6 +1347,7 @@ mod tests {
             .positions
             .insert("sig".into(), Point { x: 1.0, y: 2.0 });
         s.launch_at_login = false;
+        s.new_chat_on_launch = true;
         s.updates = "notify".into();
         s.extra.insert("future".into(), json!("kept"));
         s
@@ -1366,6 +1372,9 @@ mod tests {
         assert!(!s.launch_at_login);
         let s: Settings = serde_json::from_str(r#"{"launchAtLogin": "yes"}"#).unwrap();
         assert!(s.launch_at_login);
+        assert!(!s.new_chat_on_launch);
+        let s: Settings = serde_json::from_str(r#"{"newChatOnLaunch": "true"}"#).unwrap();
+        assert!(s.new_chat_on_launch);
     }
 
     #[test]
@@ -1392,6 +1401,7 @@ mod tests {
 
         let s = r("app");
         assert!(s.launch_at_login);
+        assert!(!s.new_chat_on_launch);
         assert_eq!(s.updates, d.updates);
         assert_eq!(s.eyes.size, "large");
 
