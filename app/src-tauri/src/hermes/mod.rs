@@ -76,6 +76,9 @@ pub struct Hermes {
     /// A reply `hermes-acp` closed under while the gateway runs it on, until the next link takes
     /// it back (`run_once`). The watcher notes meanwhile whether it still runs or ended.
     orphan: Mutex<Option<acp::Orphan>>,
+    /// A thread has been opened since Odysseus launched: later starts (reloads) resume it, even
+    /// with "New chat each launch" on.
+    opened: AtomicBool,
 }
 
 impl Hermes {
@@ -535,7 +538,10 @@ async fn run_once(app: &AppHandle) -> Outcome {
     // cuts the wait short.
     let setup = async {
         let version = link.initialize().await?;
-        link.open_first_thread().await?;
+        let fresh =
+            !hermes.opened.load(Ordering::SeqCst) && app.state::<Store>().get().new_chat_on_launch;
+        link.open_first_thread(fresh).await?;
+        hermes.opened.store(true, Ordering::SeqCst);
         Ok::<String, String>(version)
     };
     let version = tokio::select! {

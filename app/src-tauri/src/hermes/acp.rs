@@ -326,9 +326,9 @@ impl Link {
             .to_string())
     }
 
-    /// Resumes the saved thread, or starts a new one.
-    pub async fn open_first_thread(&self) -> Result<(), String> {
-        if let Some(id) = home::read_thread_id(&self.data_dir) {
+    /// Resumes the saved thread, or starts a new one (always, with `fresh`).
+    pub async fn open_first_thread(&self, fresh: bool) -> Result<(), String> {
+        if let Some(id) = home::read_thread_id(&self.data_dir).filter(|_| !fresh) {
             if self
                 .open_thread(Open::Resume(id), ThreadReason::Resume)
                 .await
@@ -1444,7 +1444,7 @@ mod tests {
                 .unwrap();
             let version = link.initialize().await.unwrap();
             println!("VERSION {version}");
-            link.open_first_thread().await.unwrap();
+            link.open_first_thread(false).await.unwrap();
 
             // Answers every permission question with "deny".
             let answering = link.clone();
@@ -1603,7 +1603,7 @@ mod tests {
                     .await
                     .unwrap();
                 link.initialize().await.unwrap();
-                link.open_first_thread().await.unwrap();
+                link.open_first_thread(false).await.unwrap();
                 link
             }
         };

@@ -77,6 +77,8 @@ Right-click the eyes for Settings, History, Hide Odysseus and Quit. When an upda
 
 ## Updates
 
+Odysseus picks up your last chat when it opens. To start fresh every time instead, turn on "New chat each launch" in Settings > App; past chats stay in History.
+
 Odysseus updates itself from GitHub Releases. It checks each update against Odysseus' signing key, then installs it when you quit or restart. You can switch this to "Tell me" or "Off" in Settings > App.
 
 ## Linux

@@ -55,5 +55,6 @@ export function defaultSettings(): Settings {
 		lookVersion: 2,
 		updates: "auto",
 		launchAtLogin: true,
+		newChatOnLaunch: false,
 	};
 }

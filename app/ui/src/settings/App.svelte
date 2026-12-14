@@ -902,6 +902,13 @@
 					</div>
 					<div class="row">
 						<div class="label">
+							<span class="title">New chat each launch</span>
+							<span class="desc">Start fresh every time Odysseus opens instead of picking up the last chat. Past chats stay in History.</span>
+						</div>
+						<Switch label="Start a new chat each time Odysseus opens" checked={settings.newChatOnLaunch} onchange={(v) => save({ newChatOnLaunch: v })} />
+					</div>
+					<div class="row">
+						<div class="label">
 							<span class="title">Updates</span>
 							<span class="desc" class:bad={update.state === "error"}>{updateLine(update)}</span>
 						</div>

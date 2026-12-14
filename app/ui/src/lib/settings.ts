@@ -44,4 +44,6 @@ export interface Settings {
 	lookVersion?: number;
 	updates: UpdateMode;
 	launchAtLogin: boolean;
+	/** Each launch starts a new chat instead of resuming the last one. */
+	newChatOnLaunch: boolean;
 }

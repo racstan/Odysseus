@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Settings > App has "New chat each launch": when on, every launch starts a new chat instead of resuming the last one. Off by default.
 - The face shows all its emotions during chats. Odysseus asks Hermes's model, through Hermes's own `platform_hints.acp.append` setting, to begin each reply with a hidden mood tag such as `[mood:proud]`. The tag never shows, not even while the reply streams, and the face takes on that mood. A reply without a tag is read more closely than before: an opening like "Done", "Unfortunately" or "Wow", or a user saying "haha" or "good night", now gives a matching look.
 - Settings > Appearance: the preview offers every emotion, not just eight.
 - Slash commands in the bar: typing `/` lists Odysseus's own commands (`/clear`, `/stop`, `/history`, `/settings`, `/thinking`, `/screenshot`, `/hide`, `/help` and more) with Hermes's commands, skills and plugin commands from its gateway's `commands.catalog`. Tab completes, Enter runs, Esc closes; `/skill` mid-message inserts a skill.
