@@ -5,7 +5,6 @@
 	// one pill beside the attachments ("merged").
 	// The model and thinking level are set only in Settings > Model, so they take no room here.
 	import { effectiveBinding } from "../lib/hotkey.ts";
-	import { STOP_RESUMED } from "../lib/limits.ts";
 	import { shell } from "../lib/shell.ts";
 	import type { MainState } from "./state.svelte.ts";
 
@@ -19,17 +18,17 @@
 <div class="meta" class:pills={look === "pills"} class:merged={look === "merged"}>
 	{#if app.busy}
 		<!-- While it works: stops it, like Esc. mousedown keeps the focus in the message box. -->
-		<!-- Greyed, not disabled, for a reply taken back after a reconnect: a disabled button shows no tooltip. -->
+		<!-- Once pressed it says Stopping… until the reply ends; more presses send nothing more. -->
 		<button
 			type="button"
 			class="mono item level stop"
-			class:greyed={!app.stoppable}
-			aria-disabled={!app.stoppable}
-			title={app.stoppable ? "Stop (Esc)" : STOP_RESUMED}
+			class:greyed={app.stopping}
+			aria-disabled={app.stopping}
+			title={app.stopping ? "Stopping: waiting for Hermes to end the reply" : "Stop (Esc)"}
 			onmousedown={(event) => event.preventDefault()}
-			onclick={() => app.stoppable && app.stop()}
+			onclick={() => app.stop()}
 		>
-			<span class="square" aria-hidden="true"></span>Stop
+			<span class="square" aria-hidden="true"></span>{app.stopping ? "Stopping…" : "Stop"}
 		</button>
 	{/if}
 	{#if !app.busy}
@@ -88,11 +87,11 @@
 		gap: 5px;
 		color: var(--text);
 	}
-	/* Hermes can't stop it (lib/limits.ts): it looks off, and the tooltip says why. */
+	/* Stop is on its way: it looks off until the reply ends. */
 	.stop.greyed {
 		color: var(--faint);
 		opacity: 0.55;
-		cursor: help;
+		cursor: progress;
 	}
 	.square {
 		width: 7px;

@@ -17,7 +17,6 @@ import { defaultMotion } from "../lib/eyes/motion.ts";
 import { applyAppearance } from "../lib/appearance.svelte.ts";
 import { restingTint } from "../lib/appearance.ts";
 import { asMood, fallbackLook, lidFor, saysThanks } from "../lib/eyes/look.ts";
-import { canStop, STOP_RESUMED } from "../lib/limits.ts";
 import type { Settings } from "../lib/settings.ts";
 import { type DroppedImage, newId, onCaret, onHermes, onPointerNear, onSettingsChanged, onUi, shell, type UiEvent, type WindowMode } from "../lib/shell.ts";
 import type { Layout } from "../lib/shell.ts";
@@ -98,6 +97,10 @@ const OFFER_KEY = "odysseus.credentialsOffer";
 const UNDO_MS = 5000;
 /** How long typing `/` waits before asking Hermes for the slash catalog again after a failed load. */
 const SLASH_RETRY_MS = 15_000;
+/** Stop pressed again within this long does nothing more: the first press is still on its way. */
+const STOP_AGAIN_MS = 5_000;
+/** How long the bar says a steer reached Hermes. */
+const STEER_NOTE_MS = 6_000;
 
 /** The eyes' motion tuning: fixed, not a setting. */
 const MOTION = defaultMotion();
@@ -125,6 +128,13 @@ export class MainState {
 	contextPercent: number | null = $state(null);
 	reply: Reply | null = $state(null);
 	busy = $state(false);
+	/** The reply Stop was pressed for, and when: it says Stopping… until it ends. */
+	stopAsked: { id: string; at: number } | null = $state(null);
+	/** Steers on their way to Hermes: the reply says Steering… meanwhile. */
+	steersSending = $state(0);
+	/** Hermes took the last steer (it reads it after its current step): said for a moment. */
+	steerNoted = $state(false);
+	#steerNoteTimer: ReturnType<typeof setTimeout> | undefined;
 	transcript: TranscriptItem[] = $state([]);
 	transcriptLoading = $state(false);
 	selectionChip: string | null = $state(null);
@@ -498,20 +508,34 @@ export class MainState {
 		await this.hide();
 	}
 
-	/** Whether Stop works now: something runs and Hermes can cancel it (lib/limits.ts). */
+	/** Whether Stop works now: something runs. */
 	get stoppable(): boolean {
-		return canStop(this.busy, this.reply);
+		return this.busy;
 	}
 
-	/** Stops the work in hand, like Esc: the running reply is cancelled. A reply taken back after
-	 *  a reconnect can't be (a Hermes limit), and a toast says why. */
+	/** Stop was pressed for the reply that runs, which hasn't ended yet. */
+	get stopping(): boolean {
+		return this.busy && this.stopAsked !== null && this.stopAsked.id === (this.reply?.id ?? "");
+	}
+
+	/** What the running reply is doing on the user's word, for the line above it; null when nothing. */
+	get replyStatus(): string | null {
+		if (!this.busy) return null;
+		if (this.stopping) return "Stopping…";
+		if (this.steersSending > 0) return "Steering…";
+		if (this.steerNoted) return "Steered: Hermes reads it after its current step";
+		return null;
+	}
+
+	/** Stops the work in hand, like Esc. The shell cancels it through ACP, and through Hermes's
+	 *  gateway when ACP can't. Presses while the first is on its way send nothing more. */
 	async stop() {
 		if (!this.busy) return;
-		if (!this.stoppable) {
-			this.showToast(STOP_RESUMED);
-			return;
-		}
-		await shell.send({ type: "cancel" }).catch(() => {});
+		const id = this.reply?.id ?? "";
+		const asked = this.stopAsked;
+		if (asked && asked.id === id && Date.now() - asked.at < STOP_AGAIN_MS) return;
+		this.stopAsked = { id, at: Date.now() };
+		await shell.send({ type: "cancel" }).catch((error) => this.showToast(String(error)));
 	}
 
 	/** Odysseus' keys, pressed in the bar: true if the key was Odysseus'. */
@@ -603,13 +627,24 @@ export class MainState {
 				: { kind: "user", id: `local-${id}`, text: prompt, images: images?.length ?? 0, at: Date.now() };
 			this.transcript = [...this.transcript, row];
 		} else void this.loadTranscript();
+		if (running) this.steersSending += 1;
 		try {
 			await shell.send({ type: "prompt", id, text: prompt, now, images });
+			if (running) this.#noteSteer();
 		} catch (error) {
 			if (running) this.showToast(String(error));
 			else this.#failed(id, String(error));
+		} finally {
+			if (running) this.steersSending = Math.max(0, this.steersSending - 1);
 		}
 		return true;
+	}
+
+	/** Hermes took a steer: the reply says so for a moment. */
+	#noteSteer() {
+		this.steerNoted = true;
+		clearTimeout(this.#steerNoteTimer);
+		this.#steerNoteTimer = setTimeout(() => (this.steerNoted = false), STEER_NOTE_MS);
 	}
 
 	async #runLocalSlashCommand(localId: LocalCommandId, args: string): Promise<"ok" | "refused"> {

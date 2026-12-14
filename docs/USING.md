@@ -66,7 +66,6 @@ Changes apply from the next reply: Odysseus waits until nothing is running, then
 
 Odysseus shows what Hermes does and builds nothing Hermes lacks, so these wait for Hermes. Settings > Hermes has the same list.
 
-- **Stop a reply picked up after a reconnect.** If Hermes's connection restarts while it answers, the reply carries on and shows again, but Stop is greyed (hover it to see why) until the reply ends.
 - **List thinking levels with no chat open.** Settings > Model > Thinking then offers Odysseus's own copy of Hermes's levels, and says so.
 - **Voice.** Talking and spoken replies come back in the next version, through Hermes's own speech (TTS).
 - **Winku features Hermes has no part for:** Visuals (charts and pages drawn into a reply), memory undo, clipboard history and hold-to-talk are left out until Hermes offers them.
